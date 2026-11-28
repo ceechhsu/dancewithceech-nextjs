@@ -4,6 +4,82 @@ import {saveLocalTake,listLocalTakes,videoFingerprint,reuseLocalEvidence} from '
 import {marchingTimingDefault} from './timeline.mjs';
 import {LessonNavigation,backDestination} from './lesson-navigation.mjs';
 const $=id=>document.getElementById(id);
+const navToggle=$('navToggle'),navigationPanel=$('navigationPanel');
+const learnFree=$('practiceLearnFree'),learnFreeToggle=$('learnFreeToggle'),learnFreeLinks=$('practiceLearnFreeLinks');
+const desktopNav=window.matchMedia('(min-width: 1280px)');
+let previousBodyOverflow;
+
+document.querySelector('.site-skip-link').addEventListener('click',event=>{
+ event.preventDefault();
+ const main=$('main-content');
+ main.focus({preventScroll:true});
+ main.scrollIntoView();
+});
+
+function showLearnFree(open){
+ learnFreeLinks.toggleAttribute('data-open',open);
+ learnFreeToggle.setAttribute('aria-expanded',String(open));
+}
+
+function showSiteNav(open){
+ if(open===navigationPanel.hasAttribute('data-open'))return;
+ navigationPanel.toggleAttribute('data-open',open);
+ navToggle.setAttribute('aria-expanded',String(open));
+ navToggle.setAttribute('aria-label',open?'Close menu':'Open menu');
+ if(open){
+  previousBodyOverflow=document.body.style.overflow;
+  document.body.style.overflow='hidden';
+  navigationPanel.querySelector('.nav-book-mobile').focus();
+ }else{
+  document.body.style.overflow=previousBodyOverflow;
+ }
+}
+
+function closeHeaderMenus(){
+ showSiteNav(false);
+ showLearnFree(false);
+}
+
+navToggle.addEventListener('click',()=>showSiteNav(!navigationPanel.hasAttribute('data-open')));
+learnFreeToggle.addEventListener('click',()=>showLearnFree(!learnFreeLinks.hasAttribute('data-open')));
+learnFree.addEventListener('focusout',event=>{
+ if(!learnFree.contains(event.relatedTarget))showLearnFree(false);
+});
+navigationPanel.addEventListener('click',event=>{
+ if(!event.target.closest('a'))return;
+ if(navigationPanel.hasAttribute('data-open'))navToggle.focus();
+ closeHeaderMenus();
+});
+document.addEventListener('pointerdown',event=>{
+ if(!navToggle.contains(event.target)&&!navigationPanel.contains(event.target))showSiteNav(false);
+ if(!learnFree.contains(event.target))showLearnFree(false);
+});
+document.addEventListener('keydown',event=>{
+ if(navigationPanel.hasAttribute('data-open')){
+  if(event.key==='Escape'){
+   event.preventDefault();
+   showSiteNav(false);
+   navToggle.focus();
+  }
+  if(event.key==='Tab'){
+   const controls=[navToggle,...navigationPanel.querySelectorAll('a[href],button:not([disabled])')];
+   const last=controls.filter(control=>control.getClientRects().length).at(-1);
+   if(event.shiftKey&&document.activeElement===navToggle){
+    event.preventDefault();
+    last.focus();
+   }else if(!event.shiftKey&&document.activeElement===last){
+    event.preventDefault();
+    navToggle.focus();
+   }
+  }
+ }else if(event.key==='Escape'&&learnFreeLinks.hasAttribute('data-open')){
+  event.preventDefault();
+  showLearnFree(false);
+  learnFreeToggle.focus();
+ }
+});
+desktopNav.addEventListener('change',closeHeaderMenus);
+
 const screens=['library','lesson','watch','setup','take'];
 const challengeToken=new URLSearchParams(location.search).get('challenge');
 let acceptedChallenge=null,challengeLoadedAt=0;
@@ -16,6 +92,7 @@ const activeCapture=()=>controller&&['starting','preparing','recording','finishi
 function screen(name,{replace=false,fromHistory=false}={}){
  if(!fromHistory&&navigation.current&&(navigation.current.dwcScreen!==name||navigation.current.lessonId!==lesson?.id||replace))navigation.open(name,lesson?.id,{replace});
  if(name==='library'){acceptedChallenge=null;document.body.classList.remove('challenge-recording');$('activeChallengeBanner')?.remove();}
+ if(currentScreen!==name)closeHeaderMenus();
  currentScreen=name;for(const id of screens)$(id+'Screen').hidden=id!==name;
  const destination=backDestination(name,lesson?.title);
  $('flowNav').hidden=!destination;$('flowBackLabel').textContent=destination?.label||'';
@@ -387,9 +464,3 @@ async function showLocalComparisons(){
  }catch{/* Recording still works when storage is unavailable. */}
 }
 showLocalComparisons();
-
-const navToggle=$('navToggle'),siteNav=$('siteNav');
-function closeNav(){siteNav.hidden=true;navToggle.setAttribute('aria-expanded','false');navToggle.setAttribute('aria-label','Open menu');}
-navToggle.addEventListener('click',()=>{const open=siteNav.hidden;siteNav.hidden=!open;navToggle.setAttribute('aria-expanded',String(open));navToggle.setAttribute('aria-label',open?'Close menu':'Open menu');});
-document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!siteNav.hidden){closeNav();navToggle.focus();}});
-document.addEventListener('click',event=>{if(!event.target.closest('.site-header'))closeNav();});

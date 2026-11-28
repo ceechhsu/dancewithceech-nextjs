@@ -1,5 +1,5 @@
 import { businessSchema } from "@/lib/private-lesson-details";
-import Nav from "@/components/Nav";
+import Nav from "@/components/approved-pages/Nav";
 import Footer from "@/components/Footer";
 import ContactForm from "./ContactForm";
 
@@ -26,14 +26,13 @@ export const metadata = {
 const schema = businessSchema;
 
 export default function ContactPage() {
-  return (
-    <main className="min-h-screen" style={{ backgroundColor: "var(--background)", color: "var(--foreground)" }}>
+  return <>
+    <Nav />
+    <main id="main-content" tabIndex={-1} className="min-h-screen" style={{ backgroundColor: "var(--background)", color: "var(--foreground)" }}>
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }}
       />
-
-      <Nav />
 
       {/* HEADER */}
       <section className="pt-40 pb-16 px-6 text-center">
@@ -147,5 +146,5 @@ export default function ContactPage() {
       <Footer />
 
     </main>
-  );
+  </>;
 }

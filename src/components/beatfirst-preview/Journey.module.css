@@ -10,6 +10,7 @@
 .saveStatus { min-height:18px; text-align:center; font-size:10px; color:#a6acb9; margin-top:10px; }
 .journey { grid-column:1; grid-row:2 / span 2; min-width:0; }
 .leaderboardSlot { grid-column:2; grid-row:2; min-width:0; width:100%; scroll-margin-top:20px; }
+.withSiteNavigation :is(.gameSlot, .leaderboardSlot, .journey, .account) { scroll-margin-top:88px; }
 .engagementLayout { grid-template-areas:'intro game' 'rewards game' 'journey leaderboard' 'journey account'; }
 .engagementLayout[data-accounts=false] { grid-template-areas:'intro game' 'rewards game' 'journey account'; }
 .engagementLayout .intro { grid-area:intro; }

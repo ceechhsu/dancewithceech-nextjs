@@ -1,7 +1,7 @@
 import ConsultationBooking from "@/components/ConsultationBooking";
 import { LessonIntroduction, LessonProcess, CelebrationLessons, SpecializedLessons, LessonFaqs, LessonLocation } from "@/components/PrivateLessonDetails";
 import { buildLessonSchema, lessonFaqs, instructorSchema } from "@/lib/private-lesson-details";
-import Nav from "@/components/Nav";
+import Nav from "@/components/approved-pages/Nav";
 import Footer from "@/components/Footer";
 import Image from "next/image";
 import Link from "next/link";
@@ -34,15 +34,14 @@ export const metadata = {
 export default async function PrivateLessonsPage() {
   const reviewSummary = await getReviewSummary();
 
-  return (
-    <main className="min-h-screen" style={{ backgroundColor: "var(--background)", color: "var(--foreground)" }}>
+  return <>
+    <Nav />
+    <main id="main-content" tabIndex={-1} className="min-h-screen" style={{ backgroundColor: "var(--background)", color: "var(--foreground)" }}>
 
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify({
         "@context": "https://schema.org",
         "@graph": [...buildLessonSchema("/private-lessons", "Private dance lessons in San Jose and online", lessonFaqs)["@graph"], instructorSchema],
       }).replace(/</g, "\\u003c") }} />
-      <Nav />
-
       {/* HERO */}
       <section className="pt-40 pb-0 px-6">
         <div className="max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-12 items-center">
@@ -294,5 +293,5 @@ title="Ceech teaching knee pop footwork"
       <Footer />
 
     </main>
-  );
+  </>;
 }

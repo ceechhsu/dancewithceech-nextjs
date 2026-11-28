@@ -1,7 +1,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { aboutProfileSchema } from "@/lib/private-lesson-details";
-import Nav from "@/components/Nav";
+import Nav from "@/components/approved-pages/Nav";
 
 export const metadata = {
   title: "About Ceech | Hip-Hop Dance Instructor | DanceWithCeech",
@@ -24,12 +24,11 @@ export const metadata = {
 };
 
 export default function AboutPage() {
-  return (
-    <main className="min-h-screen" style={{ backgroundColor: "var(--background)", color: "var(--foreground)" }}>
+  return <>
+    <Nav />
+    <main id="main-content" tabIndex={-1} className="min-h-screen" style={{ backgroundColor: "var(--background)", color: "var(--foreground)" }}>
 
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(aboutProfileSchema).replace(/</g, "\\u003c") }} />
-      <Nav />
-
       {/* HERO */}
       <section className="pt-40 pb-24 px-6 text-center">
         <div className="text-sm font-medium tracking-widest uppercase mb-4" style={{ color: "var(--accent-primary)" }}>
@@ -339,5 +338,5 @@ export default function AboutPage() {
       </footer>
 
     </main>
-  );
+  </>;
 }

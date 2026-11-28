@@ -1,10 +1,10 @@
 import Link from 'next/link'
-import Nav from '@/components/Nav'
+import Nav from '@/components/approved-pages/Nav'
 
 export default function NotFound() {
-  return (
-    <main className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--background)', color: 'var(--foreground)' }}>
-      <Nav />
+  return <>
+    <Nav />
+    <main id="main-content" tabIndex={-1} className="min-h-screen flex flex-col" style={{ backgroundColor: 'var(--background)', color: 'var(--foreground)' }}>
       <div className="flex-1 flex flex-col items-center justify-center px-4 text-center">
         <div className="text-xs font-bold uppercase tracking-widest mb-4" style={{ color: 'var(--accent-primary)' }}>
           404
@@ -40,5 +40,5 @@ export default function NotFound() {
         </div>
       </div>
     </main>
-  )
+  </>
 }

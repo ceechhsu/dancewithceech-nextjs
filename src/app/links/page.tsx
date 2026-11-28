@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
+import Nav from "@/components/approved-pages/Nav";
 import LinksContent from "./LinksContent";
 
 export const metadata: Metadata = {
@@ -9,9 +10,10 @@ export const metadata: Metadata = {
 };
 
 export default function LinksPage() {
-  return (
+  return <>
+    <Nav position="sticky" />
     <Suspense fallback={null}>
       <LinksContent />
     </Suspense>
-  );
+  </>;
 }

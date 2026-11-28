@@ -1,6 +1,6 @@
 import Link from "next/link";
 import Image from "next/image";
-import Nav from "@/components/Nav";
+import Nav from "@/components/approved-pages/Nav";
 import Footer from "@/components/Footer";
 import { notFound } from "next/navigation";
 import { marked } from "marked";
@@ -173,15 +173,14 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
     </div>
   ) : null;
 
-  return (
-    <main className="min-h-screen" style={{ backgroundColor: "var(--background)", color: "var(--foreground)" }}>
+  return <>
+    <Nav />
+    <main id="main-content" tabIndex={-1} className="min-h-screen" style={{ backgroundColor: "var(--background)", color: "var(--foreground)" }}>
 
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(articleSchema) }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbSchema) }} />
       {faqSchema && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema) }} />}
       {videoSchema && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(videoSchema) }} />}
-
-      <Nav />
 
       <article className="pt-36 pb-24 px-6 max-w-2xl mx-auto">
 
@@ -308,5 +307,5 @@ export default async function PostPage({ params }: { params: Promise<{ slug: str
       <Footer />
 
     </main>
-  );
+  </>;
 }

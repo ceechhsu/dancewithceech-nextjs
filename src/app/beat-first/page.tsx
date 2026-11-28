@@ -1,5 +1,7 @@
 import BeatFirstJourney from '@/components/beatfirst-preview/BeatFirstJourney'
 import BeatFirstGuide from '@/components/beatfirst-preview/BeatFirstGuide'
+import Nav from '@/components/approved-pages/Nav'
+import styles from '@/components/approved-pages/PageScope.module.css'
 import { beatFirstAccountsEnabled, beatFirstEngagementEnabled, isBeatFirstStaging } from '@/lib/beatfirst-engagement-config'
 
 const beatFirstMetadata = {
@@ -42,8 +44,19 @@ const beatFirstSchema = {
 }
 
 export default function BeatFirstPage() {
+  const staging = isBeatFirstStaging()
   return <>
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(beatFirstSchema) }} />
-    <BeatFirstJourney engagementEnabled={beatFirstEngagementEnabled()} accountsEnabled={beatFirstAccountsEnabled()}><BeatFirstGuide /></BeatFirstJourney>
+    {!staging && <>
+      <a href="#main-content" className={styles.skipLink}>Skip to content</a>
+      <Nav position="sticky" />
+    </>}
+    <BeatFirstJourney
+      engagementEnabled={beatFirstEngagementEnabled()}
+      accountsEnabled={beatFirstAccountsEnabled()}
+      showTrainerHeader={staging}
+    >
+      <BeatFirstGuide />
+    </BeatFirstJourney>
   </>
 }

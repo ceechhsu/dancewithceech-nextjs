@@ -2,7 +2,7 @@
   "files": [
     {
       "name": "account.js",
-      "sha256": "21276885e835d507e42b3bd4d398c616df25178a580efe957396cb9148063dc4"
+      "sha256": "642c0b9996f6cddaad3b558edaa4b0a4b33413529d5517ffcf1232aae62cd075"
     },
     {
       "name": "analysis-waiting-loop.mp3",
@@ -54,7 +54,7 @@
     },
     {
       "name": "index.html",
-      "sha256": "908c76308a16d34835206640d65a319ce660a89c69e73025765e9d0294d54492"
+      "sha256": "29aaaa1c6d5814c703815e6be933e752840c7254fc84f0d7b6468af0a179264b"
     },
     {
       "name": "lesson-navigation.mjs",
@@ -126,7 +126,7 @@
     },
     {
       "name": "profile.html",
-      "sha256": "8a71c76a5c98e62c61a49d462bc78f8b9b9f49d361d1e35ce1587c4c0a412976"
+      "sha256": "620fb71e53eba3945057d022a57574930abb8617492a4da167484bed30bbc819"
     },
     {
       "name": "profile.mjs",
@@ -135,6 +135,10 @@
     {
       "name": "recorder.mjs",
       "sha256": "34300dc956ef1b122e1c24811a17cdcf3865cfa1a79b1d9272879a79800a372d"
+    },
+    {
+      "name": "site-navigation.css",
+      "sha256": "b50a0ef430d0189a100af1ebe9d0cef2ed368d44a6461366918e6c82c5d8c649"
     },
     {
       "name": "style.css",
@@ -162,11 +166,11 @@
     },
     {
       "name": "trainer.css",
-      "sha256": "bdcbb78760b5dfa75eb2db9d3124cbb817ec9f51786fccab8ac5ef02917a60dd"
+      "sha256": "e779ea46feec8705e6b3c6879db1228852a2e69c4ba3f823012dde8c1e15a09d"
     },
     {
       "name": "trainer.js",
-      "sha256": "a6daa5a973170d902e3b16b97267dd3116c985e1b98f1f13d0e7b187a62240b7"
+      "sha256": "e988a6dafa26dcd791d67dd4657830feec76ef0e9b7ac9f3265ca8723d4f53cf"
     },
     {
       "name": "trial-assets/mp4box.js",

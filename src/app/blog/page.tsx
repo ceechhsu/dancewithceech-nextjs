@@ -1,4 +1,4 @@
-import Nav from '@/components/Nav';
+import Nav from '@/components/approved-pages/Nav';
 import Footer from '@/components/Footer';
 import BlogLibrary from '@/components/BlogLibrary';
 import { getAllPosts } from '@/lib/posts';
@@ -32,5 +32,5 @@ export default async function BlogPage({ searchParams }: { searchParams: Promise
   const params = await searchParams;
   const query = readBlogQuery(params);
   const overview = !params.view && !query.q && query.topic === 'all' && query.page === 1;
-  return <><Nav /><main><BlogLibrary posts={getAllPosts()} query={query} overview={overview} /></main><Footer /></>;
+  return <><Nav /><main id="main-content" tabIndex={-1}><BlogLibrary posts={getAllPosts()} query={query} overview={overview} /></main><Footer /></>;
 }

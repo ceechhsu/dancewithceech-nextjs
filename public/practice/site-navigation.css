@@ -1,0 +1,284 @@
+:root {
+  --site-header-height: 69px;
+}
+
+body {
+  padding-top: var(--site-header-height);
+}
+
+.site-navigation {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 50;
+  background: var(--bg);
+  border-bottom: 1px solid #1f1f1f;
+}
+
+.site-navigation .site-header {
+  gap: 12px;
+  min-height: calc(var(--site-header-height) - 1px);
+  padding: 12px 16px;
+  border: 0;
+}
+
+.site-navigation .site-brand {
+  flex-shrink: 0;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 1.05rem;
+  letter-spacing: -.02em;
+}
+
+.site-navigation .site-brand img {
+  width: 36px;
+  height: 36px;
+  border-radius: 0;
+}
+
+.site-navigation .nav-toggle {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 44px;
+  min-height: 44px;
+  margin-left: auto;
+  padding: 0;
+  color: white;
+  background: transparent;
+}
+
+.nav-toggle[aria-expanded="false"] .close-icon,
+.nav-toggle[aria-expanded="true"] .open-icon {
+  display: none;
+}
+
+.site-navigation a:focus-visible,
+.site-navigation button:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid #93c5fd;
+  outline-offset: 3px;
+}
+
+.site-skip-link {
+  position: fixed;
+  top: -100px;
+  left: 16px;
+  z-index: 100;
+  padding: 12px 20px;
+  border: 2px solid #60a5fa;
+  border-radius: 8px;
+  color: var(--ink);
+  background: var(--bg);
+}
+
+.site-skip-link:focus {
+  top: 12px;
+}
+
+#main-content {
+  scroll-margin-top: var(--site-header-height);
+}
+
+.site-menu {
+  position: fixed;
+  inset: var(--site-header-height) 0 0;
+  display: none;
+  flex-direction: column;
+  gap: 4px;
+  padding: 20px 24px;
+  overflow-y: auto;
+  color: #d4d4d8;
+  background: #09090b;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.site-menu[data-open] {
+  display: flex;
+}
+
+.site-links,
+.learn-free-links {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.site-menu a,
+.site-menu button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  text-decoration: none;
+}
+
+.site-menu a:hover,
+.site-menu button:hover {
+  color: white;
+}
+
+.site-menu button {
+  min-width: 44px;
+}
+
+.site-menu .nav-book {
+  justify-content: center;
+  padding: .65rem 1rem;
+  border-radius: 8px;
+  color: white;
+  background: var(--brand);
+  font-weight: 600;
+}
+
+.site-menu .nav-book:hover {
+  background: #1d4ed8;
+}
+
+.site-menu .nav-book-mobile {
+  flex-shrink: 0;
+  margin-bottom: 12px;
+}
+
+.site-menu .nav-book-desktop,
+.learn-free > button {
+  display: none;
+}
+
+.learn-free-label {
+  margin: 12px 0 0;
+  color: #a1a1aa;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .05em;
+  text-transform: uppercase;
+}
+
+.learn-free-links a {
+  padding-left: 12px;
+}
+
+.site-links > a[href="/profile"] {
+  min-height: 48px;
+  color: #fde68a;
+  font-weight: 600;
+}
+
+.site-account:not(:has(.account-signin, form:not([hidden]))) {
+  display: none;
+}
+
+.site-account {
+  margin-top: 12px;
+  padding-top: 12px;
+  padding-bottom: 128px;
+  border-top: 1px solid #ffffff1a;
+  font-size: 12px;
+}
+
+/* The trainer inserts its existing sign-in link with inline appearance styles. */
+.site-account .account-signin {
+  padding: 0 !important;
+  border: 0 !important;
+  font-size: inherit !important;
+  text-transform: capitalize;
+}
+
+.site-navigation .header-profile {
+  min-width: 0;
+}
+
+.site-navigation .profile-greeting {
+  max-width: 12rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .site-navigation .profile-greeting {
+    display: none;
+  }
+}
+
+@media (min-width: 640px) {
+  .site-navigation .site-header {
+    padding-inline: 24px;
+  }
+}
+
+@media (min-width: 1280px) {
+  .site-navigation .nav-toggle,
+  .site-menu .nav-book-mobile,
+  .learn-free-label,
+  .learn-free-links:not([data-open]),
+  .site-links > a[href="/profile"] {
+    display: none;
+  }
+
+  .site-navigation .header-profile {
+    order: 1;
+    margin-left: 0;
+  }
+
+  .site-menu {
+    position: static;
+    display: flex;
+    margin-left: auto;
+    padding: 0;
+    overflow: visible;
+    color: #9ca3af;
+    background: transparent;
+    white-space: nowrap;
+  }
+
+  .site-links {
+    flex-direction: row;
+    align-items: center;
+    gap: 20px;
+  }
+
+  .site-menu .nav-book-desktop,
+  .learn-free > button {
+    display: inline-flex;
+    gap: 4px;
+  }
+
+  .learn-free {
+    position: relative;
+  }
+
+  .learn-free-links {
+    position: absolute;
+    top: calc(100% + 12px);
+    left: 0;
+    width: 18rem;
+    padding: 8px;
+    border: 1px solid #ffffff26;
+    border-radius: 12px;
+    color: #d4d4d8;
+    background: #09090b;
+    box-shadow: 0 12px 32px #0006;
+    white-space: normal;
+  }
+
+  .learn-free-links a {
+    padding: 12px 16px;
+    border-radius: 8px;
+  }
+
+  .learn-free-links a:hover,
+  .learn-free-links a:focus-visible {
+    color: white;
+    background: #ffffff1a;
+  }
+
+  .site-account {
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+}

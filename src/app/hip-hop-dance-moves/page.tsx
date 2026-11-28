@@ -1,4 +1,4 @@
-import Nav from "@/components/Nav";
+import Nav from "@/components/approved-pages/Nav";
 import Footer from "@/components/Footer";
 import Link from "next/link";
 import Image from "next/image";
@@ -28,10 +28,9 @@ export const metadata = {
 export default function HipHopMovesPage() {
   const posts = getAllPosts().filter((p) => p.category === "hip-hop-dance-moves");
 
-  return (
-    <main className="min-h-screen" style={{ backgroundColor: "var(--background)", color: "var(--foreground)" }}>
-      <Nav />
-
+  return <>
+    <Nav />
+    <main id="main-content" tabIndex={-1} className="min-h-screen" style={{ backgroundColor: "var(--background)", color: "var(--foreground)" }}>
       <section className="pt-40 pb-12 px-6 text-center">
         <div className="text-sm font-medium tracking-widest uppercase mb-4" style={{ color: "var(--accent-primary)" }}>
           Dance Style
@@ -110,5 +109,5 @@ export default function HipHopMovesPage() {
 
       <Footer />
     </main>
-  );
+  </>;
 }

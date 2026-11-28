@@ -1,7 +1,7 @@
 import ConsultationBooking from "@/components/ConsultationBooking";
 import { LessonFaqs } from "@/components/PrivateLessonDetails";
 import { buildLessonSchema, bayAreaFaqs } from "@/lib/private-lesson-details";
-import Nav from "@/components/Nav";
+import Nav from "@/components/approved-pages/Nav";
 import Footer from "@/components/Footer";
 import Link from "next/link";
 import { formatReviewProof, getReviewSummary } from "@/lib/reviews";
@@ -29,11 +29,10 @@ export const metadata = {
 export default async function BayAreaPrivateLessonsPage() {
   const reviewSummary = await getReviewSummary();
 
-  return (
-    <main className="min-h-screen" style={{ backgroundColor: "var(--background)", color: "var(--foreground)" }}>
+  return <>
+    <Nav />
+    <main id="main-content" tabIndex={-1} className="min-h-screen" style={{ backgroundColor: "var(--background)", color: "var(--foreground)" }}>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(buildLessonSchema("/private-lessons/bay-area", "Bay Area private dance lessons", bayAreaFaqs, true)).replace(/</g, "\\u003c") }} />
-
-      <Nav />
 
       {/* HERO */}
       <section className="pt-40 pb-12 px-6">
@@ -199,5 +198,5 @@ export default async function BayAreaPrivateLessonsPage() {
 
       <Footer />
     </main>
-  );
+  </>;
 }
