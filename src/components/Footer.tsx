@@ -17,6 +17,7 @@ export default function Footer() {
           <ul className="flex flex-col gap-2 text-sm" style={{ color: 'var(--muted)' }}>
             <li><Link href="/beat-first" prefetch={false} className="hover:text-white transition-colors">BeatFirst</Link></li>
             <li><Link href="/private-lessons" prefetch={false} className="hover:text-white transition-colors">Private Lessons</Link></li>
+            <li><Link href="/dance-floor-ready" prefetch={false} className="hover:text-white transition-colors">Online Lessons</Link></li>
             <li><Link href="/private-lessons/san-jose" prefetch={false} className="hover:text-white transition-colors">San Jose Lessons</Link></li>
             <li><Link href="/private-lessons/bay-area" prefetch={false} className="hover:text-white transition-colors">Bay Area Lessons</Link></li>
           </ul>

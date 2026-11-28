@@ -6,7 +6,9 @@ import { canSeeAttendance } from "@/lib/attendance/navigation";
 import Link from "next/link";
 import SiteLogo from "@/components/SiteLogo";
 import ShopNavLink from "@/components/ShopNavLink";
+import LessonNavLinks from "@/components/LessonNavLinks";
 import MobileMenu from "@/components/approved-pages/MobileMenu";
+import ConsultationLink from "./ConsultationLink";
 import UserMenu from "@/components/UserMenu";
 import SignInButton from "@/components/SignInButton";
 import LearnFreeMenu from "@/components/approved-pages/LearnFreeMenu";
@@ -22,9 +24,11 @@ type NavUser = {
 
 type Props = {
   user?: NavUser | null;
+  position?: "fixed" | "sticky";
+  directConsultation?: boolean;
 };
 
-export default function Nav({ user: initialUser }: Props = {}) {
+export default function Nav({ user: initialUser, position = "fixed", directConsultation = false }: Props = {}) {
   const [user, setUser] = useState<NavUser | null>(initialUser ?? null);
   useEffect(() => {
     // Older routes use their own main wrappers; make the shared skip link work
@@ -43,19 +47,20 @@ export default function Nav({ user: initialUser }: Props = {}) {
   const showAttendance = canSeeAttendance(user);
   const archeryHref = useArcheryNavigation(user?.email);
   return (
-    <nav aria-label="Main navigation" className={`${styles.navigation} fixed top-0 left-0 right-0 z-50 flex items-center justify-between gap-3 px-4 py-3 sm:px-6`} style={{ backgroundColor: "var(--background)", borderBottom: "1px solid #1f1f1f" }}>
+    <nav aria-label="Main navigation" className={`${styles.navigation} ${position === "sticky" ? "sticky" : "fixed"} top-0 left-0 right-0 z-50 flex items-center justify-between gap-3 px-4 py-3 sm:px-6`} style={{ backgroundColor: "var(--background)", borderBottom: "1px solid #1f1f1f" }}>
       <SiteLogo />
       {/* Desktop nav links */}
       <div className="hidden xl:flex items-center gap-5 text-sm whitespace-nowrap" style={{ color: "var(--muted)" }}>
-        <Link href="/private-lessons/online" prefetch={false} className="hover:text-white transition-colors">Online lessons</Link>
-        <Link href="/private-lessons/san-jose" prefetch={false} className="hover:text-white transition-colors">In-person lessons</Link>
+        <LessonNavLinks className="hover:text-white transition-colors" />
         <LearnFreeMenu />
         <Link href="/about" prefetch={false} className="hover:text-white transition-colors">About Ceech</Link>
         <ShopNavLink />
         {/* Fresh document applies attendance permissions and unloads marketing scripts. */}
         {showAttendance && <a href="/attendance/instructor" className="inline-flex min-h-11 items-center font-semibold text-blue-300 hover:text-white">Attendance</a>}
         {archeryHref && <a href={archeryHref} className="inline-flex min-h-11 items-center font-semibold text-blue-300 hover:text-white">Archery</a>}
-        <Link href="/private-lessons#booking" prefetch={false} className={styles.booking}>Book a Free Call</Link>
+        {directConsultation
+          ? <ConsultationLink className={styles.booking} />
+          : <Link href="/private-lessons#booking" prefetch={false} className={styles.booking}>Book a Free Call</Link>}
         <div className="text-xs">
         {user ? (
           <UserMenu name={user.name} email={user.email} image={user.image} />
@@ -65,7 +70,7 @@ export default function Nav({ user: initialUser }: Props = {}) {
         </div>
       </div>
       {/* Mobile: fluid hamburger menu */}
-      <MobileMenu user={user} showAttendance={showAttendance} archeryHref={archeryHref} />
+      <MobileMenu user={user} showAttendance={showAttendance} archeryHref={archeryHref} directConsultation={directConsultation} />
     </nav>
   );
 }

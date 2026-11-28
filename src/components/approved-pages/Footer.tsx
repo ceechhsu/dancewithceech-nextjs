@@ -1,8 +1,11 @@
 import Link from 'next/link'
+import type { ReactNode } from 'react'
+import { lessonNavLinks } from '@/components/LessonNavLinks'
 
-export default function Footer() {
+export default function Footer({ children, promoteDanceFloorReady = false }: { children?: ReactNode; promoteDanceFloorReady?: boolean }) {
   return (
     <footer className="border-t mt-20 py-12 px-6" style={{ borderColor: '#1f1f1f', backgroundColor: 'var(--background)' }}>
+      {children}
       <div className="max-w-5xl mx-auto grid grid-cols-2 md:grid-cols-4 gap-8 mb-10">
         <div>
           <Link href="/" prefetch={false} className="text-base font-bold tracking-tight" style={{ color: 'var(--foreground)' }}>
@@ -16,9 +19,10 @@ export default function Footer() {
           <p className="text-xs font-semibold uppercase tracking-widest mb-3" style={{ color: 'var(--muted)' }}>Learn</p>
           <ul className="flex flex-col gap-2 text-sm" style={{ color: 'var(--muted)' }}>
             <li><Link href="/beat-first" prefetch={false} className="hover:text-white transition-colors">BeatFirst</Link></li>
-            <li><Link href="/private-lessons" prefetch={false} className="hover:text-white transition-colors">Private Lessons</Link></li>
-            <li><Link href="/private-lessons/online" prefetch={false} className="hover:text-white transition-colors">Online Lessons</Link></li>
-            <li><Link href="/private-lessons/san-jose" prefetch={false} className="hover:text-white transition-colors">San Jose Lessons</Link></li>
+            <li><Link href={promoteDanceFloorReady ? "/#private-coaching" : "/private-lessons"} prefetch={false} className="hover:text-white transition-colors">Private Lessons</Link></li>
+            {lessonNavLinks.map(({ href, label }) => (
+              <li key={href}><Link href={href} prefetch={false} className="hover:text-white transition-colors">{label}</Link></li>
+            ))}
             <li><Link href="/private-lessons/bay-area" prefetch={false} className="hover:text-white transition-colors">Bay Area Lessons</Link></li>
           </ul>
         </div>
@@ -38,6 +42,7 @@ export default function Footer() {
             <li><Link href="/blog" prefetch={false} className="hover:text-white transition-colors">Blog</Link></li>
             <li><Link href="/about" prefetch={false} className="hover:text-white transition-colors">About</Link></li>
             <li><Link href="/privacy" prefetch={false} className="hover:text-white transition-colors">Account Data &amp; Privacy</Link></li>
+            <li><Link href="/terms" prefetch={false} className="hover:text-white transition-colors">Playlist Updater Terms</Link></li>
             <li><Link href="/contact" prefetch={false} className="hover:text-white transition-colors">Contact</Link></li>
           </ul>
         </div>
