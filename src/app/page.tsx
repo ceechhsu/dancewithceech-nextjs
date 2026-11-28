@@ -27,7 +27,7 @@ export const metadata = {
 
 export default async function Home() {
   const reviewSummary = await getReviewSummary();
-  return <HalloweenSeason className={approvedStyles.scope}><a href="#main-content" className={approvedStyles.skipLink}>Skip to content</a><Nav directConsultation /><main id="main-content">
+  return <HalloweenSeason className={approvedStyles.scope}><a href="#main-content" className={approvedStyles.skipLink}>Skip to content</a><Nav /><main id="main-content">
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(homepageSchema).replace(/</g, "\\u003c") }} />
     <VideoHero />
     <StatsBar />

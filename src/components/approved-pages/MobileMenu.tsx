@@ -10,14 +10,13 @@ import { freeLinks } from "./LearnFreeMenu";
 import SignInButton from "@/components/SignInButton";
 import UserMenu from "@/components/UserMenu";
 import styles from "@/components/Navigation.module.css";
-import ConsultationLink from "./ConsultationLink";
 
 const links = [
   { label: "About Ceech", href: "/about" },
 ];
-type Props = { user?: { name?: string | null; email?: string | null; image?: string | null } | null; showAttendance?: boolean; archeryHref?: string | null; alwaysVisible?: boolean; directConsultation?: boolean };
+type Props = { user?: { name?: string | null; email?: string | null; image?: string | null } | null; showAttendance?: boolean; archeryHref?: string | null; alwaysVisible?: boolean };
 
-export default function MobileMenu({ user, showAttendance = false, archeryHref, alwaysVisible = false, directConsultation = false }: Props) {
+export default function MobileMenu({ user, showAttendance = false, archeryHref, alwaysVisible = false }: Props) {
   const [requestedOpen, setOpen] = useState(false);
   const pathname = usePathname();
   const [openedPath, setOpenedPath] = useState(pathname);
@@ -82,9 +81,7 @@ export default function MobileMenu({ user, showAttendance = false, archeryHref, 
       style={{ top }} onClick={(event) => {
         if ((event.target as HTMLElement).closest("a")) { setOpen(false); trigger.current?.focus(); }
       }}>
-      {directConsultation
-        ? <ConsultationLink className={`${styles.booking} mb-3 shrink-0`} />
-        : <Link href="/private-lessons#booking" prefetch={false} className={`${styles.booking} mb-3 shrink-0`}>Book a Free Call</Link>}
+      <Link href="/private-lessons#booking" prefetch={false} className={`${styles.booking} mb-3 shrink-0`}>Book a Free Call</Link>
       {user && <a href="/profile" className="flex min-h-12 shrink-0 items-center font-semibold text-amber-200">My profile</a>}
       {user && !showAttendance && <a href="/dashboard" className="flex min-h-12 shrink-0 items-center font-semibold text-blue-300">My Classes</a>}
       {/* Fresh document applies attendance permissions and unloads marketing scripts. */}

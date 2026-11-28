@@ -8,7 +8,6 @@ import SiteLogo from "@/components/SiteLogo";
 import ShopNavLink from "@/components/ShopNavLink";
 import LessonNavLinks from "@/components/LessonNavLinks";
 import MobileMenu from "@/components/approved-pages/MobileMenu";
-import ConsultationLink from "./ConsultationLink";
 import UserMenu from "@/components/UserMenu";
 import SignInButton from "@/components/SignInButton";
 import LearnFreeMenu from "@/components/approved-pages/LearnFreeMenu";
@@ -25,10 +24,9 @@ type NavUser = {
 type Props = {
   user?: NavUser | null;
   position?: "fixed" | "sticky";
-  directConsultation?: boolean;
 };
 
-export default function Nav({ user: initialUser, position = "fixed", directConsultation = false }: Props = {}) {
+export default function Nav({ user: initialUser, position = "fixed" }: Props = {}) {
   const [user, setUser] = useState<NavUser | null>(initialUser ?? null);
   useEffect(() => {
     // Older routes use their own main wrappers; make the shared skip link work
@@ -58,9 +56,7 @@ export default function Nav({ user: initialUser, position = "fixed", directConsu
         {/* Fresh document applies attendance permissions and unloads marketing scripts. */}
         {showAttendance && <a href="/attendance/instructor" className="inline-flex min-h-11 items-center font-semibold text-blue-300 hover:text-white">Attendance</a>}
         {archeryHref && <a href={archeryHref} className="inline-flex min-h-11 items-center font-semibold text-blue-300 hover:text-white">Archery</a>}
-        {directConsultation
-          ? <ConsultationLink className={styles.booking} />
-          : <Link href="/private-lessons#booking" prefetch={false} className={styles.booking}>Book a Free Call</Link>}
+        <Link href="/private-lessons#booking" prefetch={false} className={styles.booking}>Book a Free Call</Link>
         <div className="text-xs">
         {user ? (
           <UserMenu name={user.name} email={user.email} image={user.image} />
@@ -70,7 +66,7 @@ export default function Nav({ user: initialUser, position = "fixed", directConsu
         </div>
       </div>
       {/* Mobile: fluid hamburger menu */}
-      <MobileMenu user={user} showAttendance={showAttendance} archeryHref={archeryHref} directConsultation={directConsultation} />
+      <MobileMenu user={user} showAttendance={showAttendance} archeryHref={archeryHref} />
     </nav>
   );
 }
