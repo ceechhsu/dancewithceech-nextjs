@@ -17,7 +17,7 @@ description: "Learn how to C Walk with beginner steps for rhythm, balance, foot 
 
 Learning how to C Walk requires more than memorizing fancy footwork. You need to understand the rhythm, control your balance, and respect the culture behind the dance.
 
-I learned the C-Walk directly from [Skeeter Rabbit](https://muppet.fandom.com/wiki/Skeeter_Rabbit) of the Electric Boogaloos. The history and meaning he shared with me shaped how I understand the dance. The video on this page features hip-hop pioneer [Buddha Stretch](https://www.eliteforcecrew.com/profiles/buddha-stretch/) demonstrating the movement.
+I learned the C-Walk directly from Skeeter Rabbit of the Electric Boogaloos. The history and meaning he shared with me shaped how I understand the dance. The video on this page features hip-hop pioneer [Buddha Stretch](https://www.eliteforcecrew.com/profiles/buddha-stretch/) demonstrating the movement.
 
 ## What is the C-Walk?
 
