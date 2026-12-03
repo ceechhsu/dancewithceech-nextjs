@@ -35,8 +35,8 @@ My student Roland picked up a gaming chair during Prime Day. The sale price woul
 
 ## So I built Krazy.Deals
 
-[Krazy.Deals](https://krazy.deals) is where I post the best promo codes and deals I find. No fluff, no fake markdowns, just real savings on real products.
+I built [Krazy.Deals](https://krazy.deals) to share the best promo codes and deals I found. No fluff, no fake markdowns, just real savings on real products.
 
-I built it for people like us. The ones who hustle, who put everything into what they love, and who deserve to keep more of what they earn. [Go check what's on sale today.](https://krazy.deals)
+I built it for people like us. The ones who hustle, who put everything into what they love, and who deserve to keep more of what they earn. [Krazy.Deals is paused](https://krazy.deals) while I plan its next chapter.
 
 And if you're here for the dancing, [start with BeatFirst](/beat-first).
