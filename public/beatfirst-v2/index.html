@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#161225">
+  <link rel="canonical" href="https://dancewithceech.com/beat-first">
+  <meta name="description" content="Train your rhythm with 12 free BeatFirst levels. Listen, tap to the music, watch your dancer move and get feedback on every beat.">
+  <meta property="og:title" content="BeatFirst V2 · Dance With Ceech">
+  <meta property="og:url" content="https://dancewithceech.com/beat-first">
+  <meta property="og:image" content="https://dancewithceech.com/beatfirst-v2/guide.jpg">
+  <meta property="og:description" content="Can you score 95? Try 12 rhythm challenges with original music, animated dancers and beat-by-beat coaching.">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"BeatFirst Rhythm Trainer","url":"https://dancewithceech.com/beat-first","applicationCategory":"EducationalApplication","operatingSystem":"Any","description":"Practice your rhythm over twelve levels with visual and audio demonstrations and a personal timing report.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
+  <title>BeatFirst V2 · Dance With Ceech</title>
+  <link rel="icon" href="/beatfirst-v2/logo-mark.png">
+  <link rel="preload" href="/beatfirst-v2/fonts/barlow-condensed.woff2" as="font" crossorigin>
+  <link rel="preload" href="/beatfirst-v2/fonts/geist.woff2" as="font" crossorigin>
+  <link rel="preload" href="/beatfirst-v2/studio.webp" as="image">
+  <link rel="preload" href="/beatfirst-v2/choreography.json" as="fetch" crossorigin>
+  <link rel="stylesheet" href="/beatfirst-v2/studio.css">
+  <link rel="stylesheet" href="/beatfirst-v2/scores.css">
+  <script src="/beatfirst-v2/game.js" defer></script>
+</head>
+<body data-state="ready" data-level="1">
+<svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs>
+  <symbol id="cup" viewBox="0 0 24 24"><path d="M6.5 4h11v4c0 5-2.2 8-5.5 8s-5.5-3-5.5-8zM6 6H2q0 6 6 6m10-6h4q0 6-6 6m-4 4v4m-4 1h8"/></symbol>
+  <symbol id="eq" viewBox="0 0 24 24"><path d="M3 10v4m4-8v12m5-16v20m5-15v10m4-7v4"/></symbol>
+  <symbol id="x" viewBox="0 0 24 24"><path d="M6 6l12 12M6 18L18 6"/></symbol>
+
+  <symbol id="lock" viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="11" rx="3"/><path d="M7.5 10V7a4.5 4.5 0 0 1 9 0v3m-4.5 5v2"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6" stroke-width="3"/></symbol>
+  <symbol id="early" viewBox="0 0 24 24"><path d="M20 12H4m7-7-7 7 7 7"/></symbol>
+  <symbol id="late" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></symbol>
+  <symbol id="again" viewBox="0 0 24 24"><path d="M3 11a9 9 0 1 1 2 7m-2-7V4m0 7h7"/></symbol>
+  <symbol id="music" viewBox="0 0 24 24"><path d="M8 17V6l13-3v11M8 10l13-3"/><ellipse cx="5" cy="18" rx="3" ry="2.6"/><ellipse cx="18" cy="15" rx="3" ry="2.6"/></symbol>
+  <symbol id="go" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M5 4.6q0-3 2.7-1.6L21 10.5q2.3 1.5 0 3L7.7 21Q5 22.4 5 19.4Z"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><path d="M10 3 5 21h14L14 3zm2 13 8-10M6 16h12"/></symbol>
+</defs></svg>
+<main>
+  <header>
+    <a href="/" class="brand" aria-label="Dance With Ceech home">
+      <img src="/beatfirst-v2/logo-mark.png" alt="DanceWithCeech" title="DanceWithCeech logo" width="36" height="36">
+      <span>Dance With <span>Ceech</span></span>
+    </a>
+    <div class="product">BEAT<em>FIRST</em> <small>V2</small></div>
+    <div class="actions">
+      <button class="icon" id="sound" aria-label="Mute sound" aria-pressed="false">
+        <svg><path d="M3 9h4l5-4v14l-5-4H3z"/><path class="on" d="M16 8q3 4 0 8m3-11q6 7 0 14"/><path class="off" d="m16 9 6 6m-6 0 6-6"/></svg>
+      </button>
+      <button class="icon" id="help" aria-label="How to play"><svg><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.6 2.6 0 1 1 4 2.2Q12 12 12 13.6m0 3.2v.1"/></svg></button>
+      <button class="icon activeOnly" id="stop" aria-label="Stop round"><svg><use href="#x"/></svg></button>
+      <button type="button" class="resultOnly" id="closeResults" aria-label="Close results" aria-keyshortcuts="Escape" disabled>Close <svg aria-hidden="true"><use href="#x"/></svg></button>
+    </div>
+  </header>
+
+  <div class="game">
+    <section id="stage" aria-label="Dance studio">
+      <div class="light"></div>
+      <div class="stageHead">
+        <div><p class="eyebrow"><i></i> <span class="studioNo">Studio 01</span><span class="mobileName">BeatFirst V2</span></p><h1 id="move">Two-Step</h1></div>
+        <button type="button" id="best" aria-haspopup="dialog" aria-controls="scoresPanel"><svg><use href="#cup"/></svg><span>Scores · <b id="record">—</b><small id="scoreState"></small></span></button>
+        <div id="combo" class="activeOnly"><span>Combo</span><strong id="streak">0</strong></div>
+      </div>
+      <div class="ground"></div>
+      <div class="wave" id="wave"></div>
+      <canvas id="dancer" width="640" height="640" role="img" aria-label="Dance routine"></canvas>
+      <button type="button" id="chooseAvatar" aria-haspopup="dialog" aria-controls="avatarPicker" disabled>
+        <canvas width="104" height="104" aria-hidden="true" id="avatarIcon"></canvas>
+        <span>Dancer</span>
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
+      </button>
+      <div class="particles" aria-hidden="true"></div>
+      <div id="judgment" aria-hidden="true"></div>
+    </section>
+    <section class="deck" aria-label="Music and dance controls">
+      <div id="picker">
+        <div class="row">
+          <h2>Level <span id="levelNo">1</span> <small>of <span id="levelTotal"></span></small></h2>
+          <span class="roundLength"><svg><use href="#cup"/></svg>95/100 to pass</span>
+        </div>
+        <div class="rail">
+          <button id="previousLevels" type="button" aria-label="Show earlier levels" disabled><svg><path d="M16 4 8 12l8 8"/></svg></button>
+          <div id="levels" role="group" aria-label="Studio levels"></div>
+          <button id="nextLevels" type="button" aria-label="Show later levels"><svg><path d="m8 4 8 8-8 8"/></svg></button>
+        </div>
+      </div>
+
+      <div class="playingTrack">
+        <img id="sleeve" alt=""><div><h2 id="now"></h2><span id="tempo"></span></div>
+        <div class="progress" id="count"></div>
+      </div>
+      <div id="phrase">
+        <div class="row"><b id="phraseName"></b><span id="repeat">Repeat 4×</span></div>
+        <div id="pattern" role="img"></div>
+      </div>
+      <div id="live">
+        <button id="pad" type="button" aria-label="Tap on the beat" aria-keyshortcuts="Space">
+          <span class="drum"><span id="approach"></span><span id="target"></span><span id="cue">Ready</span></span>
+        </button>
+        <p id="prompt">Listen for four clicks</p>
+      </div>
+
+      <section id="results" class="resultOnly" tabindex="-1" aria-labelledby="outcome finish">
+        <div class="resultHead">
+          <div class="total" aria-label="Timing score"><strong id="score"></strong><span>/100</span></div>
+          <div><div class="eyebrow" id="outcome"></div><h2 id="finish"></h2><p id="tip"></p></div>
+        </div>
+        <div class="coach">
+          <p id="advice"></p>
+          <button type="button" id="hearTip" disabled><svg aria-hidden="true"><use href="#eq"/></svg><span id="voiceLabel">Hear tip</span></button>
+        </div>
+        <div class="breakdown" aria-label="Tap totals" role="group">
+          <div class="perfect"><b><svg aria-hidden="true"><use href="#check"/></svg><span id="perfectCount"></span></b>Perfect</div>
+          <div class="early"><b><svg aria-hidden="true"><use href="#early"/></svg><span id="earlyCount"></span></b>Early</div>
+          <div class="late"><b><svg aria-hidden="true"><use href="#late"/></svg><span id="lateCount"></span></b>Late</div>
+          <div class="miss"><b><svg aria-hidden="true"><use href="#x"/></svg><span id="missCount"></span></b>Missed</div>
+        </div>
+        <div class="beatReview">
+          <div id="timingGrid" role="group" aria-label="Tap timing for beats 1 to 16" aria-describedby="beatDetail"></div>
+          <p id="beatDetail" aria-live="polite"></p>
+        </div>
+        <div class="stats"><span><b id="hits"></b> hits</span><span><b id="longest"></b> best combo</span><span><b id="extras"></b> extra taps</span></div>
+      </section>
+      <div class="footer">
+        <p id="hint">Tap once on each count.</p>
+        <button type="button" id="play" disabled><svg><use id="playIcon" href="#eq"/></svg><span id="playLabel">Loading studio…</span></button>
+        <div class="secondary">
+          <button type="button" id="listen" hidden><svg><use href="#eq"/></svg>Listen again</button>
+        </div>
+      </div>
+      <div class="sr" id="status" role="status"></div>
+    </section>
+  </div>
+  <p class="shortcut">Dance with Ceech <span></span> Press <kbd>Space</kbd> to start or tap along</p>
+</main>
+<dialog id="scoresPanel" aria-label="Scores"></dialog>
+<dialog id="avatarPicker" aria-labelledby="avatarTitle">
+  <div class="row">
+    <h2 id="avatarTitle">Choose your dancer</h2>
+    <button class="icon" id="closePicker" aria-label="Close dancer chooser"><svg><use href="#x"/></svg></button>
+  </div>
+  <div id="avatarGrid"></div>
+</dialog>
+<dialog id="tutorial" aria-label="How to play" data-mode="intro">
+  <div class="guideCard">
+    <div class="guideArt" aria-hidden="true"></div>
+    <h2 id="tutorialTitle">How to play</h2>
+    <p id="guideCopy">Listen to the pattern, count four clicks, then tap with the music.</p>
+  </div>
+  <video id="guideVideo" playsinline controls preload="none" tabindex="0" aria-label="How to Play, Level 1 demonstration" aria-describedby="guideDescription"></video>
+  <span id="guideDescription" class="sr">Press Hear pattern and listen as the four gold counts light up. Press Play Level 1 and wait for four clicks. Tap on the very next beat, then on each gold count for 16 beats.</span>
+  <div class="guideActions">
+    <button type="button" id="watchTutorial"><svg aria-hidden="true"><use href="#go"/></svg><span id="watchLabel">Watch demo</span><small>16 sec</small></button>
+    <button type="button" id="skipTutorial">Skip</button>
+  </div>
+</dialog>
+<dialog id="helpPanel" aria-labelledby="helpTitle">
+  <div class="row"><h2 id="helpTitle">How to play</h2><button class="icon" id="close" aria-label="Close"><svg><use href="#x"/></svg></button></div>
+  <button type="button" id="replayTutorial"><svg aria-hidden="true"><use href="#go"/></svg>Watch the demo <small>16 sec</small></button>
+  <ol>
+    <li><b>Hear the pattern.</b> Watch the gold counts light up with each drum hit. The demo is unscored.</li>
+    <li><b>Count in.</b> Press Play and wait for four clicks. In Level 1, tap on the very next beat. If a pattern starts with a rest, wait for the first gold count.</li>
+    <li><b>Play all 16 counts.</b> Tap the pad or stage on the marked counts. An “&amp;” falls halfway between numbers. Skip the dots and rests. You can also press Space.</li>
+    <li><b>Keep your dancer moving.</b> Catch the next tap if you miss one. The song keeps going.</li>
+    <li><b>Review your timing.</b> Tap a colored count to check your timing in milliseconds. Dim counts are rests. Choose Close at the top right or press Escape when ready.</li>
+  </ol>
+  <p>Score 95/100 to advance. Extra taps lower your score. Open Scores to review your personal bests. Guest scores stay in this browser.</p>
+  <button id="understood">Got it</button>
+</dialog>
+<noscript>Enable JavaScript to play BeatFirst.</noscript>
+</body>
+</html>

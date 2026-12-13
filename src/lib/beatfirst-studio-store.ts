@@ -1,0 +1,79 @@
+import 'server-only'
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { resolveProgressDatabaseConfig } from './beatfirst-progress-store'
+import { beatFirstStagingDatabase, productionDatabaseHost } from './beatfirst-engagement-config'
+import { StudioConflict, type StudioAttempt, type StudioStore } from './beatfirst-studio-service'
+
+type Environment = Record<string, string | undefined>
+type ProfileRow = { display_name: string; listed: boolean }
+type RankedRow = { user_id: string; display_name: string; score: number; rank: number }
+type ProgressRow = { best_scores: Record<string, number>; attempt_count: number; recent: StudioAttempt[] }
+
+// Production may reuse the original game's server credentials only for its verified host.
+// Local builds and Vercel previews both require an isolated staging project.
+export function resolveStudioDatabaseConfig(environment: Environment) {
+  const targets = [environment.VERCEL_ENV, environment.VERCEL_TARGET_ENV].filter(Boolean)
+  if (targets.includes('production')) {
+    const url = environment.BEATFIRST_SUPABASE_URL?.trim()
+    const key = environment.BEATFIRST_SUPABASE_SERVICE_ROLE_KEY?.trim()
+    if (environment.BEATFIRST_STUDIO_ENABLED === '1' && environment.BEATFIRST_STAGING_ISOLATION !== '1' &&
+        targets.every(t => t === 'production') && url && key && URL.canParse(url) && new URL(url).protocol === 'https:') {
+      return { url, key }
+    }
+    if (!url && !key && environment.BEATFIRST_STUDIO_ENABLED === '1' &&
+        environment.BEATFIRST_STAGING_ISOLATION !== '1' && targets.every(t => t === 'production')) {
+      const existing = resolveProgressDatabaseConfig(environment)
+      if (existing.url === 'https://' + productionDatabaseHost || existing.url === 'https://' + productionDatabaseHost + '/') return existing
+    }
+    throw new Error('Studio production storage is not enabled or configured.')
+  }
+  const database = beatFirstStagingDatabase(environment)
+  if (!database || new URL(database.url).hostname.endsWith('.')) {
+    throw new Error('Studio staging storage is not configured.')
+  }
+  return database
+}
+
+export function createStudioStore(client: SupabaseClient): StudioStore {
+  return {
+    async progress(userId) {
+      const { data, error } = await client.rpc('beatfirst_studio_progress', { p_user_id: userId }).single<ProgressRow>()
+      if (error || !data || !Number.isSafeInteger(data.attempt_count) || !data.best_scores || !Array.isArray(data.recent)) {
+        throw new Error('Studio progress could not be loaded.')
+      }
+      return { bestScores: data.best_scores, attemptCount: data.attempt_count, recent: data.recent }
+    },
+    async top(levelId) {
+      const { data, error } = await client.rpc('beatfirst_studio_top_ten', { p_level_id: levelId }).returns<RankedRow[]>()
+      if (error || !Array.isArray(data)) throw new Error('Studio rankings could not be loaded.')
+      return data.map(({ rank, user_id, display_name, score }) => ({ rank, userId: user_id, displayName: display_name, score }))
+    },
+    async profile(userId) {
+      const { data, error } = await client.from('beatfirst_studio_profiles')
+        .select('display_name,listed').eq('user_id', userId).maybeSingle<ProfileRow>()
+      if (error) throw new Error('Studio profile could not be loaded.')
+      return data ? { displayName: data.display_name, listed: data.listed } : null
+    },
+    async saveProfile(userId, profile) {
+      const { error } = await client.from('beatfirst_studio_profiles').upsert({
+        user_id: userId, display_name: profile.displayName, listed: profile.listed,
+      }, { onConflict: 'user_id' })
+      if (error?.code === '23505') throw new StudioConflict()
+      if (error) throw new Error('Studio profile could not be saved.')
+    },
+    async save(userId, attempt) {
+      const { error } = await client.from('beatfirst_studio_attempts').upsert({
+        user_id: userId, attempt_id: attempt.id, level_id: attempt.levelId, score: attempt.score,
+        hits: attempt.hits, total: attempt.total, best_streak: attempt.bestStreak, completed_at: attempt.completedAt,
+      }, { onConflict: 'user_id,attempt_id', ignoreDuplicates: true })
+      if (error) throw new Error('Studio round could not be saved.')
+    },
+  }
+}
+
+export function getStudioStore(): StudioStore {
+  const { url, key } = resolveStudioDatabaseConfig(process.env)
+  return createStudioStore(createClient(url, key, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  }))
+}

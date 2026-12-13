@@ -1,0 +1,218 @@
+import { signOutAfterAttendanceCleanup } from '../src/components/beatfirst-preview/logout'
+import { createScoresPanel, type ScoresView } from './scores-panel'
+import { lessons, progressKey, readBests } from './lessons'
+
+type Result = ScoresView['recent'][number] & { id: string }
+type Pending = { result:Result, taps:number[] }
+type Snapshot = Pick<ScoresView, 'level'|'entries'|'profile'> & {
+  owner:string|null
+  progress:null|{bestScores:Record<string,number>,attemptCount:number,recent:Result[]}
+}
+const connected = /^\/(?:beat-first\/?|beatfirst-v2\/(?:index\.html)?)$/.test(location.pathname)
+const historyKey='beatfirst-studio-v2/guest-history-1'
+const offline='Scores are unavailable. Refresh to retry.'
+const pendingAttendance='Sync or discard pending attendance changes before signing out. If already synced, allow website storage and retry.'
+const changed='Account changed. Reload the game to continue.'
+function uuid() {
+  if (crypto.randomUUID) return crypto.randomUUID()
+  const bytes=crypto.getRandomValues(new Uint8Array(16))
+  bytes[6]=bytes[6]&15|64
+  bytes[8]=bytes[8]&63|128
+  return Array.from(bytes,(v,i)=>([4,6,8,10].includes(i)?'-':'')+v.toString(16).padStart(2,'0')).join('')
+}
+
+async function request(url:string, options:RequestInit={}) {
+  const c=new AbortController()
+  const timer=setTimeout(()=>c.abort(),8000)
+  try {
+    const response=await fetch(url,{...options,credentials:'same-origin',cache:'no-store',signal:c.signal})
+    const data=await response.json()
+    if (!response.ok) {
+      if (response.status===401 || (response.status===409 && data.error?.includes('account changed'))) throw Error(changed)
+      if (response.status===409) throw Error('That public name is taken. Choose another.')
+      if (response.status===400) throw Error('Check your nickname or round and try again.')
+      throw Error(offline)
+    }
+    return data
+  } finally { clearTimeout(timer) }
+}
+
+export function createRecords(onChange:(bests:number[])=>void) {
+  const dialog=document.querySelector<HTMLDialogElement>('#scoresPanel')!
+  const trigger=document.querySelector<HTMLButtonElement>('#best')!
+  let owner:string|null=null, known=false, busy=0, selected=1, message=''
+  let snapshot:Snapshot|null=null
+  const guest:number[]=[]
+  let guestCount=0, guestRecent:Result[]=[]
+  const pending:Pending[]=[]
+  let tail=Promise.resolve()
+  const prefix=()=> 'beatfirst-studio-v2/upload-1/'+owner+'/'
+  function readGuest() {
+    try {
+      const fresh=readBests(k=>localStorage.getItem(k))
+      fresh.forEach((score,i)=>{ guest[i]=Math.max(guest[i]??0,score) })
+      const history=JSON.parse(localStorage.getItem(historyKey)??'null')
+      if (history && Number.isSafeInteger(history.count) && history.count>=guestCount && Array.isArray(history.recent)) {
+        guestCount=history.count
+        guestRecent=history.recent.slice(0,5)
+      }
+    } catch { /* Storage may be unavailable in a private tab. */ }
+  }
+  readGuest()
+  function bests() {
+    if (!owner) return guest.slice()
+    const scores:number[]=[]
+    for(const [level,score] of Object.entries(snapshot?.progress?.bestScores??{})) scores[Number(level)-1]=score
+    for(const {result} of pending) {
+      const i=result.levelId-1
+      scores[i]=Math.max(scores[i]??0,result.score)
+    }
+    return scores
+  }
+  function restorePending() {
+    try {
+      for(const key of Object.keys(localStorage).filter(k=>k.startsWith(prefix()))) {
+        const item=JSON.parse(localStorage.getItem(key)??'null')
+        if (item?.result && item.result.id && key===prefix()+item.result.id &&
+            Number.isInteger(item.result.levelId) && lessons[item.result.levelId-1] &&
+            Number.isInteger(item.result.score) && item.result.score>=0 && item.result.score<=100 &&
+            Array.isArray(item.taps) && item.taps.length<=250) pending.push(item)
+      }
+      pending.sort((a,b)=>a.result.levelId-b.result.levelId)
+    } catch { /* Ignore unusable local data. */ }
+  }
+  const panel=createScoresPanel({
+    level: n=>{ selected=n; void refresh() },
+    retry: ()=>void refresh(),
+    profile: (displayName,listed)=>void enqueue(async()=>{
+      if (!owner) return
+      await sync({type:'profile',displayName,listed})
+    }),
+    signIn: ()=>void auth(true),
+    signOut: ()=>void auth(false),
+  })
+  function render() {
+    const progress=snapshot?.progress
+    const waiting=pending.filter(p=>!progress?.recent.some(a=>a.id===p.result.id))
+    const local=waiting.map(p=>p.result).reverse()
+    const recent=owner?[...local,...(progress?.recent??[])].slice(0,5):guestRecent
+    const warning=pending.length?'Round waiting to sync. Refresh to retry.':message
+    trigger.dataset.sync=pending.length?(busy?'saving':'pending'):connected&&!known?'offline':owner?'account':'guest'
+    document.getElementById('scoreState')!.textContent=connected?
+      pending.length?(busy?'Saving…':'Sync needed'):!known?'Offline':owner?'My records':'Sign in':''
+    panel.render({
+      bests:bests(), attemptCount:owner?(progress?.attemptCount??0)+waiting.length:guestCount,
+      recent,level:selected, entries:snapshot?.level===selected?snapshot.entries:[],
+      profile:snapshot?.profile??null,signedIn:!!owner,online:connected,loading:busy>0,
+      message:message===changed?changed:warning,
+    })
+  }
+  function enqueue(work:()=>Promise<void>) {
+    busy++
+    render()
+    tail=tail.then(async()=>{
+      message=''
+      try { await work() }
+      catch(error) {
+        message=error instanceof Error && [changed,offline,pendingAttendance,'That public name is taken. Choose another.',
+          'Check your nickname or round and try again.'].includes(error.message)?error.message:offline
+      } finally {
+        busy--
+        onChange(bests())
+        render()
+      }
+    })
+    return tail
+  }
+  async function sync(body?:object) {
+    const headers:Record<string,string>={}
+    if(owner) headers['x-beatfirst-owner']=owner
+    if(body) headers['Content-Type']='application/json'
+    const level=selected
+    const data:Snapshot=await request('/api/beatfirst/studio?level='+level,{
+      headers,method:body?'POST':'GET',body:body?JSON.stringify(body):undefined,
+    })
+    if(data.level!==level || !Array.isArray(data.entries) ||
+        (data.owner!==null && (typeof data.owner!=='string' || !data.progress))) throw Error(offline)
+    // A guest round can never turn into a ranked round, even if another tab signs in.
+    if(known && owner!==data.owner) throw Error(changed)
+    if(!known && data.owner) {
+      owner=data.owner
+      restorePending()
+    }
+    known=true
+    snapshot=data
+  }
+  async function flush() {
+    while(owner && pending.length) {
+      const {result:{id,levelId},taps}=pending[0]
+      await sync({type:'attempt',id,levelId,taps})
+      pending.shift()
+      try { localStorage.removeItem(prefix()+id) } catch { /* Server de-duplicates retries. */ }
+    }
+  }
+  function refresh() {
+    if(!connected) { render(); return Promise.resolve() }
+    return enqueue(async()=>{ await sync(); await flush() })
+  }
+  function auth(signIn:boolean) {
+    return enqueue(async()=>{
+      if(!connected) return
+      if(!signIn) {
+        await flush()
+        const session=await request('/api/auth/session')
+        if (!session?.user?.googleSub || 'google:'+session.user.googleSub!==owner) throw Error(changed)
+        try { await signOutAfterAttendanceCleanup(session.user.email,async()=>{}) }
+        catch { throw Error(pendingAttendance) }
+      }
+      const {csrfToken}=await request('/api/auth/csrf')
+      if (!csrfToken) throw Error(offline)
+      const callbackUrl=location.origin+'/beat-first'
+      const {url}=await request('/api/auth/'+(signIn?'signin/google':'signout'),{
+        method:'POST',headers:{'X-Auth-Return-Redirect':'1','Content-Type':'application/x-www-form-urlencoded'},
+        body:new URLSearchParams({csrfToken,callbackUrl}),
+      })
+      if(!url) throw Error(offline)
+      const next=new URL(url,location.origin)
+      if(next.origin!==location.origin && !(signIn && next.origin==='https://accounts.google.com')) throw Error(offline)
+      location.assign(next.href)
+    })
+  }
+  function save(round:Omit<Result,'id'|'completedAt'>,taps:number[]) {
+    const result={...round,id:uuid(),completedAt:new Date().toISOString()}
+    selected=result.levelId
+    if(owner) {
+      const item={result,taps}
+      pending.push(item)
+      try { localStorage.setItem(prefix()+result.id,JSON.stringify(item)) } catch { /* Retry in this tab. */ }
+      void enqueue(flush)
+    } else {
+      readGuest()
+      known=true
+      const i=result.levelId-1
+      guest[i]=Math.max(guest[i]??0,result.score)
+      guestCount++
+      guestRecent=[result,...guestRecent].slice(0,5)
+      try {
+        localStorage.setItem(progressKey(i),String(guest[i]))
+        localStorage.setItem(historyKey,JSON.stringify({count:guestCount,recent:guestRecent}))
+      } catch { message='This round is saved in this tab only.' }
+    }
+  }
+  window.addEventListener('online',()=>{ if(owner && pending.length) void enqueue(flush) })
+  window.addEventListener('storage',e=>{
+    if(owner || (e.key && !e.key.startsWith('beatfirst-studio-v2/'))) return
+    readGuest()
+    onChange(bests())
+    render()
+  })
+  return {
+    bests, save, refresh,
+    open(level:number) {
+      selected=level
+      render()
+      dialog.showModal()
+      void refresh()
+    },
+  }
+}

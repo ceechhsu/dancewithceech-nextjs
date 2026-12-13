@@ -1,0 +1,93 @@
+import { type Round, summarize } from '../src/components/beatfirst-preview/engine'
+import { intro, advanced } from './catalog'
+import { createChartRound, ROUND_BEATS } from './round'
+
+export const PASS = 95
+// Each four-count bar has eight slots, half a beat apart.
+// Read these masks left to right as "1 & 2 & 3 & 4 &".
+function addedTaps(name:string,mask:string) {
+  const counts=[1,2,3,4].filter(n=>mask[n*2-1]==='1')
+  return {name,mask,hint:'Add an “and” after '+counts.join(' and ')+'.'}
+}
+const phrases = [
+  { name:'Steady beat', mask:'10101010', hint:'Tap once on each count.' },
+  addedTaps('One extra tap','10101110'),
+  addedTaps('Early double','11101010'),
+  addedTaps('Middle double','10111010'),
+] as const
+const higherPhrases = [
+  addedTaps('Four and',advanced[0].masks[0]),
+  addedTaps('Double up',advanced[1].masks[0]),
+  { name:'On 1 and 3', hint:'Tap 1 & and 3 &. Rest on 2 and 4.' },
+  { name:'On 2 and 4', hint:'Rest on 1 and 3. Tap 2 & and 4 &.' },
+  { name:'Around three', hint:'Tap just before and after 3.' },
+  { name:'Around two', hint:'Tap just before and after 2.' },
+  { name:'Pause on two', hint:'Tap 1 &. Wait for 3 & 4.' },
+  { name:'Pause on three', hint:'Tap 1 & 2. Rest on 3, then tap & 4.' },
+]
+
+// The same data drives the drum demo, on-screen cells and tap judgments.
+// Each song repeats its four-count demo four times.
+const moves=[
+  {move:'Two-Step', motionKey:'two-step'},
+  {move:'Roger Rabbit', motionKey:'roger-rabbit'},
+  {move:'Running Man', motionKey:'running-man'},
+] as const
+const songs=[
+  ...intro.map((t,i)=>({...t, ...phrases[i], masks:Array<string>(4).fill(phrases[i].mask)})),
+  ...advanced.map((t,i)=>({...t, ...higherPhrases[i]})),
+]
+export const lessons=songs.map((song,level)=>{
+  const {masks}=song
+  if (masks.length!==ROUND_BEATS/4 || !masks.every(mask=>mask===masks[0] && /^[01]{8}$/.test(mask) && mask.includes('1'))) {
+    throw new Error('Invalid rhythm for '+song.title)
+  }
+  const offsets:number[]=[]
+  const noteAtSlot=Array.from(masks.join(''),(bit,slot)=>bit==='1'?offsets.push(slot/2)-1:-1)
+  const move=moves[Math.floor(level/4)]
+  return {...song,...move, demoBars:1, demoOffsets:offsets.filter(t=>t<4), offsets, noteAtSlot}
+})
+export function slotAt(lesson:typeof lessons[number], position:number) {
+  const slot=Math.floor(position*2+1e-8)
+  const bar=Math.floor(slot/8)
+  return {bar,index:slot%8,target:lesson.noteAtSlot[slot]>=0}
+}
+export function chart(index:number):Round {
+  if (!Number.isInteger(index) || !lessons[index]) throw new RangeError('Invalid lesson')
+  const {bpm,offsets} = lessons[index]
+  return {...createChartRound(bpm,offsets),levelId:index+1}
+}
+
+// Only a contiguous chain of passing timing scores can open a new level.
+// Separate keys also prevent an older tab from overwriting other levels.
+export const progressKey=(index:number)=>'beatfirst-studio-v2/lessons-1/'+lessons[index].id
+const valid=(score:number)=>Number.isInteger(score) && score>=0 && score<=100
+export const passed=(score:number)=>valid(score) && score>=PASS
+export function canEnter(bests:readonly number[], index:number) {
+  if (!Number.isInteger(index) || index<0 || index>=lessons.length) return false
+  for(let i=0;i<index;i++) if(!passed(bests[i])) return false
+  return true
+}
+export function nextLevel(bests:readonly number[]) {
+  let index=0
+  while(canEnter(bests,index+1)) index++
+  return index
+}
+export function readBests(get:(key:string)=>string|null) {
+  const bests:number[]=[]
+  for(let i=0;canEnter(bests,i);i++) {
+    const raw=get(progressKey(i))
+    if (raw===null || !/^\d{1,3}$/.test(raw) || !valid(Number(raw))) break
+    bests.push(Number(raw))
+  }
+  return bests
+}
+export function recordBest(bests:readonly number[],index:number,round:Round) {
+  const expected=chart(index)
+  if (!canEnter(bests,index) || round.levelId!==expected.levelId || round.durationMs!==expected.durationMs
+    || round.notes.length!==expected.notes.length || round.notes.some((n,i)=>n.status==='pending'||n.atMs!==expected.notes[i].atMs))
+    throw new Error('A complete round of the current lesson is required.')
+  const updated=bests.slice()
+  updated[index]=Math.max(bests[index]??0,summarize(round).score)
+  return updated
+}

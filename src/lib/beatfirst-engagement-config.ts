@@ -1,7 +1,7 @@
 type Environment = Record<string, string | undefined>
 
 const stagingBranch = 'codex/beatfirst-engagement-staging'
-const productionDatabaseHost = 'ywianppupnxduthvyeyb.supabase.co'
+export const productionDatabaseHost = 'ywianppupnxduthvyeyb.supabase.co'
 
 function isVercelProduction(environment: Environment) {
   return environment.VERCEL_ENV === 'production' || environment.VERCEL_TARGET_ENV === 'production'
@@ -15,6 +15,15 @@ export function isBeatFirstStaging(environment: Environment = process.env) {
   if (isVercelProduction(environment)) return false
   return environment.BEATFIRST_STAGING_ISOLATION === '1' ||
     (isVercelPreview(environment) && environment.VERCEL_GIT_COMMIT_REF === stagingBranch)
+}
+
+// Releasing Studio must not change unrelated previews or the original trainer.
+// Match the Studio store's production gate, including ambiguous deployment targets.
+export function beatFirstStudioEnabled(environment: Environment = process.env) {
+  if (isBeatFirstStaging(environment)) return true
+  return isVercelProduction(environment) && environment.BEATFIRST_STUDIO_ENABLED === '1' &&
+    environment.BEATFIRST_STAGING_ISOLATION !== '1' &&
+    [environment.VERCEL_ENV, environment.VERCEL_TARGET_ENV].every(target => !target || target === 'production')
 }
 
 export function requiresBeatFirstStagingDatabase(environment: Environment = process.env) {
@@ -44,8 +53,10 @@ export function beatFirstAccountsEnabled(environment: Environment = process.env)
 }
 
 export function beatFirstStagingPathAllowed(pathname: string, accountsEnabled: boolean) {
-  if (pathname === '/beat-first' || pathname === '/favicon.ico' || pathname === '/favicon.png' || pathname === '/logo-mark.png' ||
+  if (pathname === '/beat-first' || pathname.startsWith('/beatfirst-v2/') ||
+      pathname === '/favicon.ico' || pathname === '/favicon.png' || pathname === '/logo-mark.png' ||
       pathname === '/_next/image' || pathname.startsWith('/_next/static/') || pathname.startsWith('/images/')) return true
   return accountsEnabled && (pathname.startsWith('/api/auth/') || pathname === '/auth/retry' ||
+    pathname === '/api/beatfirst/studio' ||
     pathname === '/api/beatfirst/progress' || pathname === '/api/beatfirst/progress/check-in' || pathname === '/api/beatfirst/leaderboard')
 }
