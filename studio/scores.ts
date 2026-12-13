@@ -1,8 +1,9 @@
-import type { EngagementRewards } from '../src/components/beatfirst-preview/progress'
+import { identityFromSession, type EngagementRewards } from '../src/components/beatfirst-preview/progress'
 import { accountRewards } from './points'
 import { signOutAfterAttendanceCleanup } from '../src/components/beatfirst-preview/logout'
 import { createScoresPanel, type ScoresView } from './scores-panel'
-import { lessons, progressKey, readBests } from './lessons'
+import { lessons, passed, progressKey, readBests } from './lessons'
+import { passKey, readPass, type GuestPass } from './access'
 
 type Result = ScoresView['recent'][number] & { id: string }
 type Pending = { result:Result, taps:number[] }
@@ -15,6 +16,20 @@ const historyKey='beatfirst-studio-v2/guest-history-1'
 const offline='Scores are unavailable. Refresh to retry.'
 const pendingAttendance='Sync or discard pending attendance changes before signing out. If already synced, allow website storage and retry.'
 const changed='Account changed. Reload the game to continue.'
+export class SessionCheckError extends Error {}
+
+function returningPass() {
+  const url=new URL(location.href)
+  const marker=url.searchParams.get('continue')
+  if(!marker) return null
+  url.searchParams.delete('continue')
+  history.replaceState(history.state,'',url)
+  try {
+    const pass=readPass(sessionStorage.getItem(passKey),marker,Date.now())
+    if(pass) sessionStorage.removeItem(passKey)
+    return pass
+  } catch { return null }
+}
 function uuid() {
   if (crypto.randomUUID) return crypto.randomUUID()
   const bytes=crypto.getRandomValues(new Uint8Array(16))
@@ -43,6 +58,20 @@ export function createRecords(onChange:(bests:number[])=>void) {
   const dialog=document.querySelector<HTMLDialogElement>('#scoresPanel')!
   const trigger=document.querySelector<HTMLButtonElement>('#best')!
   let owner:string|null=null, known=false, busy=0, selected=1, message=''
+  let guestPass:GuestPass|null=null
+  let returning=returningPass()
+  let redirecting=false
+  async function checkSession() {
+    let session:unknown
+    try { session=await request('/api/auth/session') }
+    catch { throw new SessionCheckError('Couldn’t check sign-in. Reconnect and try again.') }
+    if(!owner || identityFromSession(session)!==owner) {
+      // A different tab may have signed out or switched Google accounts.
+      // Reload instead of reassigning queued scores to the new account.
+      location.reload()
+      throw new SessionCheckError(changed)
+    }
+  }
   let snapshot:Snapshot|null=null
   let checkIn:{rewards:EngagementRewards,checkInAwarded:boolean}|null=null
   let checking=false,checkInUnavailable=false
@@ -114,14 +143,17 @@ export function createRecords(onChange:(bests:number[])=>void) {
     const local=waiting.map(p=>p.result).reverse()
     const recent=owner?[...local,...(progress?.recent??[])].slice(0,5):guestRecent
     const rewards=checkIn && progress ? accountRewards(checkIn,progress) : undefined
-    const warning=pending.length?'Round waiting to sync. Refresh to retry.':message
-    trigger.dataset.sync=pending.length?(busy?'saving':'pending'):connected&&!known?'offline':owner?'account':'guest'
+    const waitingForPass=!!returning && !!owner
+    const warning=waitingForPass?'Level 1 hasn’t synced. Refresh scores to retry.':pending.length?'Round waiting to sync. Refresh to retry.':message
+    const needsSync=waitingForPass || pending.length>0
+    trigger.dataset.sync=needsSync?(busy?'saving':'pending'):connected&&!known?'offline':owner?'account':'guest'
     document.getElementById('scoreState')!.textContent=connected?
-      pending.length?(busy?'Saving…':'Sync needed'):!known?(busy?'Loading…':'Offline'):owner?(rewards?rewards.streak+'d · '+rewards.points.toLocaleString()+' pts':'My records'):'Sign in':''
+      needsSync?(busy?'Saving…':'Sync needed'):!known?(busy?'Loading…':'Offline'):owner?(rewards?rewards.streak+'d · '+rewards.points.toLocaleString()+' pts':'My records'):'Sign in':''
     panel.render({
       bests:bests(), attemptCount:owner?(progress?.attemptCount??0)+waiting.length:guestCount,
       recent,level:selected, entries:snapshot?.level===selected?snapshot.entries:[],
-      profile:snapshot?.profile??null,signedIn:!!owner,online:connected,loading:busy>0,
+      profile:snapshot?.profile??null,signedIn:!!owner,online:connected,loading:busy>0||redirecting,
+      canSavePass:!!guestPass,
       rewards,message:message===changed?changed:warning||(checkInUnavailable?'Daily bonus unavailable. Refresh to retry.':''),
     })
   }
@@ -132,6 +164,7 @@ export function createRecords(onChange:(bests:number[])=>void) {
       message=''
       try { await work() }
       catch(error) {
+        if(error instanceof Error && error.message===changed && owner) location.reload()
         message=error instanceof Error && [changed,offline,pendingAttendance,'That public name is taken. Choose another.',
           'Check your nickname or round and try again.'].includes(error.message)?error.message:offline
       } finally {
@@ -152,7 +185,7 @@ export function createRecords(onChange:(bests:number[])=>void) {
     })
     if(data.level!==level || !Array.isArray(data.entries) ||
         (data.owner!==null && (typeof data.owner!=='string' || !data.progress))) throw Error(offline)
-    // A guest round can never turn into a ranked round, even if another tab signs in.
+    // A sign-in in a different tab must never attach this tab's guest rounds.
     if(known && owner!==data.owner) throw Error(changed)
     if(!known && data.owner) {
       owner=data.owner
@@ -160,9 +193,15 @@ export function createRecords(onChange:(bests:number[])=>void) {
     }
     known=true
     snapshot=data
+    if(!owner) returning=null
     void dailyBonus()
   }
   async function flush() {
+    if(owner && returning) {
+      // Never overwrite account progress or trust a best from guest storage.
+      if(!passed(snapshot?.progress?.bestScores[1]??0)) await sync(returning)
+      returning=null
+    }
     while(owner && pending.length) {
       const {result:{id,levelId},taps}=pending[0]
       await sync({type:'attempt',id,levelId,taps})
@@ -175,6 +214,7 @@ export function createRecords(onChange:(bests:number[])=>void) {
     return enqueue(async()=>{ await sync(); await flush() })
   }
   function auth(signIn:boolean) {
+    if(redirecting || busy || (signIn ? owner!==null : owner===null)) return
     return enqueue(async()=>{
       if(!connected) return
       if(!signIn) {
@@ -186,7 +226,16 @@ export function createRecords(onChange:(bests:number[])=>void) {
       }
       const {csrfToken}=await request('/api/auth/csrf')
       if (!csrfToken) throw Error(offline)
-      const callbackUrl=location.origin+'/beat-first'
+      let callbackUrl=location.origin+'/beat-first'
+      if(signIn && guestPass) {
+        try {
+          sessionStorage.setItem(passKey,JSON.stringify({...guestPass,created:Date.now()}))
+          callbackUrl+='?continue='+guestPass.id
+        } catch {
+          // Sign-in still works with disabled browser storage. In that case
+          // a new player will need to play Level 1 while signed in.
+        }
+      }
       const {url}=await request('/api/auth/'+(signIn?'signin/google':'signout'),{
         method:'POST',headers:{'X-Auth-Return-Redirect':'1','Content-Type':'application/x-www-form-urlencoded'},
         body:new URLSearchParams({csrfToken,callbackUrl}),
@@ -195,6 +244,7 @@ export function createRecords(onChange:(bests:number[])=>void) {
       const next=new URL(url,location.origin)
       if(next.origin!==location.origin && !(signIn && next.origin==='https://accounts.google.com')) throw Error(offline)
       location.assign(next.href)
+      redirecting=true
     })
   }
   function save(round:Omit<Result,'id'|'completedAt'>,taps:number[]) {
@@ -206,6 +256,8 @@ export function createRecords(onChange:(bests:number[])=>void) {
       try { localStorage.setItem(prefix()+result.id,JSON.stringify(item)) } catch { /* Retry in this tab. */ }
       void enqueue(flush)
     } else {
+      if(result.levelId!==1) return
+      guestPass=passed(result.score) ? {id:result.id,taps:taps.slice(),created:Date.now()} : null
       readGuest()
       known=true
       const i=result.levelId-1
@@ -219,7 +271,7 @@ export function createRecords(onChange:(bests:number[])=>void) {
     }
   }
   document.addEventListener('visibilitychange',()=>{ if(!document.hidden) void dailyBonus() })
-  window.addEventListener('online',()=>{ if(owner && pending.length) void enqueue(flush) })
+  window.addEventListener('online',()=>{ if(owner && (returning || pending.length)) void enqueue(flush) })
   window.addEventListener('storage',e=>{
     if(owner || (e.key && !e.key.startsWith('beatfirst-studio-v2/'))) return
     readGuest()
@@ -228,6 +280,18 @@ export function createRecords(onChange:(bests:number[])=>void) {
   })
   return {
     bests, save, refresh,
+    signedIn:()=>!!owner,
+    canSavePass:()=>!!guestPass && connected,
+    checkSession,
+    async continueWithGoogle() {
+      if(!guestPass || !connected || owner || redirecting) return
+      await tail
+      await auth(true)
+      if(!redirecting && !dialog.open) {
+        render()
+        dialog.showModal()
+      }
+    },
     open(level:number) {
       selected=level
       render()

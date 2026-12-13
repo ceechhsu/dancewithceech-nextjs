@@ -80,15 +80,15 @@ export class StudioAudio {
     }
   }
 
-  start(file: string, bpm: number) {
-    return this.schedule(bpm, file)
+  start(file: string, bpm: number, access?: Promise<void>) {
+    return this.schedule(bpm, file, access)
   }
 
-  demo(bpm: number, beatOffsets: readonly number[]): Promise<void> {
-    return this.schedule(bpm, beatOffsets)
+  demo(bpm: number, beatOffsets: readonly number[], access?: Promise<void>): Promise<void> {
+    return this.schedule(bpm, beatOffsets, access)
   }
 
-  private async schedule(bpm: number, sequence: string | readonly number[]) {
+  private async schedule(bpm: number, sequence: string | readonly number[], access?: Promise<void>) {
     this.stop()
     if (!Number.isFinite(bpm) || bpm <= 0) throw new RangeError('Choose a positive tempo')
     if (typeof sequence !== 'string' && sequence.some(offset => !Number.isFinite(offset) || offset < 0)) {
@@ -96,9 +96,10 @@ export class StudioAudio {
     }
     const id = this.generation
     const context = this.context ??= new AudioContext({ latencyHint: 'interactive' })
-    // Resume synchronously in the user gesture, even if the sound button is muted.
+    // Resume in the original mobile gesture, but schedule no sounds until
+    // the account check for an advanced level has also completed.
     const [, part] = await Promise.all([
-      context.resume(), typeof sequence === 'string' ? this.decode(context, sequence) : [...sequence],
+      context.resume(), typeof sequence === 'string' ? this.decode(context, sequence) : [...sequence], access,
     ])
     if (id !== this.generation) throw new DOMException('Round cancelled', 'AbortError')
     if (context.state !== 'running') throw new Error('Audio could not start')

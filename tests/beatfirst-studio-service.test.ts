@@ -70,7 +70,7 @@ test('guest and unverified sessions see only public entries and cannot write', a
         { rank: 1, displayName: 'Disco', score: 100, isYou: false },
       ],
     })
-    assert.equal((await POST(post(round()))).status, 401)
+    for (const level of [1,2,12]) assert.equal((await POST(post(round(level),level))).status, 401)
     assert.equal((await POST(post(profile))).status, 401)
     assert.deepEqual(users, [])
     assert.deepEqual(levels, [12])

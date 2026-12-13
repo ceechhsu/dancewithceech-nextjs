@@ -11,6 +11,7 @@ export type ScoresView = {
   profile: { displayName: string, listed: boolean } | null
   entries: readonly { rank: number, displayName: string, score: number, isYou: boolean }[]
   signedIn: boolean
+  canSavePass: boolean
   online: boolean
   loading: boolean
   message: string
@@ -57,7 +58,7 @@ export function createScoresPanel(actions: Actions) {
         <button type="button" id="scoreSignIn" hidden>Sign in with Google</button>
         <button type="button" id="scoreSignOut" hidden>Sign out</button>
       </div>
-      <p id="guestNote" hidden>Guest rounds stay in this browser. Sign in before playing to save scores to your account. <a href="https://dancewithceech.com/privacy" target="_blank" rel="noopener noreferrer">Privacy</a></p>
+      <p id="guestNote" hidden><span id="guestInfo"></span> <a href="https://dancewithceech.com/privacy" target="_blank" rel="noopener noreferrer">Privacy</a></p>
       <p id="scoreMessage"  role="status"></p>
       <section id="scoreRecords" role="tabpanel" aria-labelledby="recordsTab" tabindex="0">
         <div id="accountRewards" hidden>
@@ -184,6 +185,9 @@ export function createScoresPanel(actions: Actions) {
         (rewards.awarded ? '+25 points for today’s check-in.' : 'Daily bonus collected. Come back tomorrow!')
     }
     get('guestNote').hidden = !online || signedIn
+    get('guestInfo').textContent = view.canSavePass
+      ? 'Sign in to save your Level 1 pass and continue. Other guest rounds stay in this browser.'
+      : 'Play Level 1 as a guest. Sign in to save your scores and play Levels 2–12.'
     button('scoreSignIn').hidden = !online || signedIn
     button('scoreSignOut').hidden = !signedIn
     button('refreshScores').hidden = !online

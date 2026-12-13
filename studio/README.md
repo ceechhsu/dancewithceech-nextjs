@@ -16,7 +16,9 @@ Edit the TypeScript here and the document, CSS and media in `public/beatfirst-v2
 
 ## Accounts
 
-Guests keep local bests and five recent results. Sign in before playing a ranked round. Signed-in attempts use the verified account and the server replays the tap times. Upload retries keep their original ID. Top 10 participation requires an explicit nickname and can be hidden. The Studio tables and functions come from the `beatfirst_studio` migration. The daily bonus uses the existing BeatFirst check-in. Lifetime points include existing points plus ten per saved Studio round and twenty per distinct Studio pass.
+Guests can replay Level 1 and browse all public leaderboards. Local bests and five recent results stay visible, but local scores never unlock other levels. A guest who passes Level 1 can sign in with Google to save the pass. Only that round’s taps travel through sign-in, in the same tab, for up to 15 minutes. After sign-in the server replays those taps if the account still needs Level 1. Existing account progress takes precedence.
+
+Levels 2–12 require a verified session and passing earlier levels. Each advanced demo and count-in checks the session again. Upload retries keep their original ID. Top 10 participation requires an explicit nickname and can be hidden. The Studio tables and functions come from the `beatfirst_studio` migration. The daily bonus uses the existing BeatFirst check-in. Lifetime points include existing points plus ten per saved Studio round and twenty per distinct Studio pass.
 
 ## Release
 

@@ -11,11 +11,11 @@ export const metadata = { title: 'Try signing in again | Dance With Ceech', robo
 export default async function RetrySignIn() {
   const jar = await cookies()
   const origin = process.env.AUTH_URL || process.env.NEXTAUTH_URL || 'https://dancewithceech.com'
-  const destination = isBeatFirstStaging() ? '/beat-first' : recoveryDestination(jar.get('__Secure-authjs.callback-url')?.value ?? jar.get('authjs.callback-url')?.value, origin)
-  if (destination.split('?')[0] === '/beat-first') return <main className={styles.shell}>
+  const destination = recoveryDestination(jar.get('__Secure-authjs.callback-url')?.value ?? jar.get('authjs.callback-url')?.value, origin)
+  if (isBeatFirstStaging() || destination.split('?')[0] === '/beat-first') return <main className={styles.shell}>
     <h1>Sign in to BeatFirst</h1>
     <p>Return to the same browser and try again to save your rounds.</p>
-    <GoogleLogin returnTo="/beat-first" />
+    <GoogleLogin returnTo={/^\/beat-first\?continue=[0-9a-f-]{36}$/i.test(destination) ? destination : '/beat-first'} />
     <Link href="/beat-first">Back to the game</Link>
   </main>
   const practice = destination.startsWith('/practice')

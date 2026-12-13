@@ -3,15 +3,15 @@ import { advanceRound, LEVEL, summarize, tapRound } from '../src/components/beat
 import { createCast } from './cast'
 import { StudioAudio } from './audio'
 import { activeNote, COLUMNS, dancerFrame, ROUND_BEATS } from './round'
-import { canEnter, chart, lessons, nextLevel, PASS, passed, recordBest, slotAt } from './lessons'
+import { chart, lessons, PASS, passed, recordBest, slotAt } from './lessons'
+import { canPlay, resumeLevel } from './access'
 import { drawReview, enableReview, onPress, stopTip } from './review'
-import { createRecords } from './scores'
+import { createRecords, SessionCheckError } from './scores'
 import { assets } from './assets'
 import { setupTutorial } from './tutorial'
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 const live = ['dancewithceech.com','www.dancewithceech.com'].includes(location.hostname)
-if (live) initializeGoogleAnalytics()
 function trackRound(event:string,levelId:number) {
   if (!live) return
   const page=window as Window & {gtag?:(command:string,event:string,data:{level_id:number})=>void}
@@ -23,6 +23,8 @@ const stage = $('stage'), pad = $('pad'), play = $<HTMLButtonElement>('play')
 const canvas = $<HTMLCanvasElement>('dancer')
 const help=$<HTMLDialogElement>('helpPanel')
 const closeResults=$<HTMLButtonElement>('closeResults')
+const continueSignIn=$<HTMLButtonElement>('continueSignIn')
+const unlockLevel=$<HTMLButtonElement>('unlockLevel')
 const RESULT_COOLDOWN_MS=500
 const cast=createCast(canvas)
 const tutorial=setupTutorial()
@@ -34,13 +36,16 @@ let taps:number[]=[]
 const records=createRecords(updated=>{
   bests=updated
   if(!loaded) return
-  if(phase==='ready' && !canEnter(bests,level)) {
-    select(nextLevel(bests))
+  if(phase==='ready' && !available(level)) {
+    select(resumeLevel(bests,records.signedIn()))
     ready(undefined,false)
   } else refreshLevels()
 })
 let bests=records.bests()
-let level=nextLevel(bests), track=lessons[level], round=chart(level)
+// The one-time sign-in marker has been removed before the page view.
+if (live) initializeGoogleAnalytics()
+const available=(index:number)=>canPlay(bests,index,records.signedIn())
+let level=resumeLevel(bests,records.signedIn()), track=lessons[level], round=chart(level)
 let beatMs = 60_000 / track.bpm
 let generation=0, muted=false, lastSlot=-99, lastHit=-1
 let clearAt=-Infinity, animation=0, loaded=false, demonstrated=false, won=false
@@ -63,7 +68,7 @@ const levels = lessons.map((song,i)=>{
   b.dataset.level = String(i+1)
   b.innerHTML=`<img alt="" src="${assets}cover-${i}.webp"><strong>${i+1}</strong><svg><use/></svg>`
   b.addEventListener('click',()=>{
-    if (phase!=='ready' || !loaded || !canEnter(bests,i) || i===level) return
+    if (phase!=='ready' || !loaded || !available(i) || i===level) return
     select(i)
     ready()
   })
@@ -80,11 +85,12 @@ const slots = Array.from({length:8},(_,i)=>{
 function refreshLevels() {
   $('record').textContent=String(bests[level]??'—')
   levels.forEach((b,i)=>{
-    const open=canEnter(bests,i)
+    const open=available(i)
     const done=passed(bests[i])
     b.disabled=!open || phase!=='ready' || !loaded
     b.setAttribute('aria-pressed',String(level===i))
-    b.setAttribute('aria-label',`Level ${i+1}, ${lessons[i].title}, ${!open?'locked':done?'passed': 'open'}`)
+    const lock=records.signedIn()?'locked':'locked, sign in and pass earlier levels'
+    b.setAttribute('aria-label',`Level ${i+1}, ${lessons[i].title}, ${!open?lock:done?'passed': 'open'}`)
     b.dataset.locked=String(!open)
     b.querySelector('use')!.setAttribute('href',!open?'#lock':done?'#check':'#eq')
   })
@@ -125,7 +131,7 @@ function clearSlots(bar=0) {
   })
 }
 function select(i:number) {
-  if (!canEnter(bests,i)) return
+  if (!available(i)) return
   level=i
   track=lessons[i]
   round=chart(level)
@@ -155,6 +161,8 @@ function ready(message?:string,focus=true) {
   $('repeat').textContent=summaryLabel()
   centerLevel()
   $('hint').textContent=message || (demonstrated ? playHint() : track.hint)
+  unlockLevel.hidden=!records.canSavePass() || !!message
+  $('hint').hidden=!unlockLevel.hidden
   $('listen').hidden=!demonstrated
   play.disabled=!loaded
   action(demonstrated?'Play Level '+(level+1):muted?'Watch pattern':'Hear pattern',demonstrated?'go':'eq')
@@ -317,7 +325,7 @@ function tap() {
 
 
 async function begin(demo:boolean) {
-  if (!loaded || phase!=='ready' || modalOpen() || !canEnter(bests,level) || (!demo && !demonstrated)) return
+  if (!loaded || phase!=='ready' || modalOpen() || !available(level) || (!demo && !demonstrated)) return
   stage.querySelector('.burst')?.remove()
   const id=++generation
   round=chart(level)
@@ -333,6 +341,8 @@ async function begin(demo:boolean) {
   $('repeat').textContent=demo?'Follow the gold':summaryLabel()
   $('prompt').textContent='Listen for four clicks'
   $('hint').textContent=demo && level===0?'Watch once. You’ll tap after the demo.':track.hint
+  $('hint').hidden=false
+  unlockLevel.hidden=true
   $('approach').style.opacity='0'
   $('listen').hidden=true
   pad.classList.remove('pulse')
@@ -346,16 +356,17 @@ async function begin(demo:boolean) {
     if (phase==='loading' && generation===id) cancel('Music took too long. Check your connection.')
   },15000)
   try {
-    if (demo) await audio.demo(track.bpm,track.demoOffsets)
-    else await audio.start(file(),track.bpm)
+    const access=level>0 ? records.checkSession() : undefined
+    if (demo) await audio.demo(track.bpm,track.demoOffsets,access)
+    else await audio.start(file(),track.bpm,access)
     if (generation!==id) return
     if (document.hidden) return cancel('Start again when ready.')
     show(demo?'demo':'countin')
     if (!demo) { pad.focus({preventScroll:true}); trackRound('beatfirst_v2_start',level+1) }
     report(demo?'Pattern demo. Watch the counts.':playHint())
     tick()
-  } catch {
-    if (generation===id) cancel('Couldn’t start the audio. Tap to try again.')
+  } catch (error) {
+    if (generation===id) cancel(error instanceof SessionCheckError ? error.message : 'Couldn’t start the audio. Tap to try again.')
   } finally { clearTimeout(timeout) }
 }
 function cancel(message?:string) {
@@ -388,8 +399,17 @@ function finish() {
   $('extras').textContent=String(result.extraTaps)
   $('outcome').textContent=`Level ${level+1} · ${improved?'New best':'Timing score'}`
   const final=level===lessons.length-1
-  $('finish').textContent=won ? final?'Studio complete!':passed(prior)?'Level passed!':`Level ${level+2} unlocked!` : 'Try again'
-  $('tip').textContent=won ? final?`All ${lessons.length} levels cleared!`:`Up next · ${lessons[level+1].title}` : `Score ${PASS} to pass`
+  const guestWin=won && !records.signedIn()
+  continueSignIn.hidden=!guestWin || !records.canSavePass()
+  document.body.classList.toggle('guestPass',!continueSignIn.hidden)
+  continueSignIn.disabled=true
+  if(guestWin) {
+    $('finish').textContent='Level 1 passed!'
+    $('tip').textContent='Save your pass for Level 2.'
+  } else {
+    $('finish').textContent=won ? final?'Studio complete!':passed(prior)?'Level passed!':`Level ${level+2} unlocked!` : 'Try again'
+    $('tip').textContent=won ? final?`All ${lessons.length} levels cleared!`:`Up next · ${lessons[level+1].title}` : `Score ${PASS} to pass`
+  }
   drawReview(round, muted)
   // Leave Play disabled and move focus to the score, never to another action.
   closeResults.disabled=true
@@ -401,6 +421,7 @@ function finish() {
   requestAnimationFrame(()=>{
     window.setTimeout(()=>{
       closeResults.disabled=false
+      continueSignIn.disabled=continueSignIn.hidden
       scoresButton.disabled=false
       enableReview()
     },RESULT_COOLDOWN_MS)
@@ -411,7 +432,8 @@ function dismissResults() {
   if (phase!=='results' || closeResults.disabled) return
   closeResults.disabled=true
   stopTip()
-  const advance=won && level+1<lessons.length
+  document.body.classList.remove('guestPass')
+  const advance=won && available(level+1)
   if (advance) select(level+1)
   ready()
   if (!advance) action(`${won?'Replay':'Retry'} Level ${level+1}`,'again')
@@ -419,6 +441,13 @@ function dismissResults() {
 }
 
 onPress(closeResults,dismissResults)
+for(const button of [continueSignIn,unlockLevel]) onPress(button,async()=>{
+  if(button.hidden || modalOpen() || (phase!=='ready' && phase!=='results')) return
+  stopTip()
+  button.disabled=true
+  try { await records.continueWithGoogle() }
+  finally { button.disabled=false }
+})
 onPress(scoresButton,()=>{
   if(isActive() || modalOpen() || (phase==='results' && closeResults.disabled)) return
   stopTip()
@@ -493,7 +522,7 @@ select(level)
 async function init() {
   try {
     await Promise.all([cast.load(),records.refresh()])
-    const restored=nextLevel(bests)
+    const restored=resumeLevel(bests,records.signedIn())
     if(restored!==level) select(restored)
     loaded=true
     ready(undefined,false)

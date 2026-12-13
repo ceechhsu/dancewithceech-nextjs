@@ -103,7 +103,9 @@
       <section id="results" class="resultOnly" tabindex="-1" aria-labelledby="outcome finish">
         <div class="resultHead">
           <div class="total" aria-label="Timing score"><strong id="score"></strong><span>/100</span></div>
-          <div><div class="eyebrow" id="outcome"></div><h2 id="finish"></h2><p id="tip"></p></div>
+          <div><div class="eyebrow" id="outcome"></div><h2 id="finish"></h2><p id="tip"></p>
+            <button id="continueSignIn" type="button" aria-describedby="tip" hidden disabled>Sign in with Google</button>
+          </div>
         </div>
         <div class="coach">
           <p id="advice"></p>
@@ -123,6 +125,7 @@
       </section>
       <div class="footer">
         <p id="hint">Tap once on each count.</p>
+        <button type="button" id="unlockLevel" hidden>Sign in to save your pass and play Level 2</button>
         <button type="button" id="play" disabled><svg><use id="playIcon" href="#eq"/></svg><span id="playLabel">Loading studio…</span></button>
         <div class="secondary">
           <button type="button" id="listen" hidden><svg><use href="#eq"/></svg>Listen again</button>
@@ -164,7 +167,7 @@
     <li><b>Keep your dancer moving.</b> Catch the next tap if you miss one. The song keeps going.</li>
     <li><b>Review your timing.</b> Tap a colored count to check your timing in milliseconds. Dim counts are rests. Choose Close at the top right or press Escape when ready.</li>
   </ol>
-  <p>Score 95/100 to advance. Extra taps lower your score. Open Scores to review your personal bests. Guest scores stay in this browser.</p>
+  <p>Play Level 1 as a guest. Score 95/100 to pass, then sign in with Google to save your pass and play Levels 2–12. Extra taps lower your score. Open Scores to see your personal bests.</p>
   <button id="understood">Got it</button>
 </dialog>
 <noscript>Enable JavaScript to play BeatFirst.</noscript>
