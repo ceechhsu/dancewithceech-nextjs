@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { PGlite } from '@electric-sql/pglite'
 import { ownerAccess, localPreviewEnabled } from '../src/lib/owner-dashboard/access'
@@ -71,4 +72,43 @@ test('exact counts flag server row caps and reject unknown totals', () => {
   assert.equal(snapshotState(2200,1000),'limited')
   assert.equal(snapshotState(120,120),'available')
   assert.throws(()=>snapshotState(null,1000))
+})
+
+test('production owner reporting switches only the active BeatFirst source and never falls back on a Studio error', () => {
+  // Exercise the real server-only query against a stub transport in a clean process.
+  execFileSync(process.execPath, ['--conditions=react-server', '--import', 'tsx', '--eval', `
+    const assert = require('node:assert/strict')
+    require.cache[require.resolve('./src/auth.ts')] = { exports: { auth: async () => ({ user: ${JSON.stringify(user)} }) } }
+    const { loadOwnerOverview } = require('./src/lib/owner-dashboard/server.ts')
+    const calls = []
+    global.fetch = async (input, init) => {
+      calls.push([init.method, new URL(input)])
+      return Response.json([{ user_id: 'google:one', level_id: 1, saved_at: '2026-12-12T15:00:00Z' }],
+        { headers: { 'content-range': '0-0/1' } })
+    }
+    async function check(flag, table, label) {
+      process.env.BEATFIRST_STUDIO_ENABLED = flag
+      const report = await loadOwnerOverview()
+      assert.equal(report.accounts[0].beatfirst, 1)
+      assert.equal(report.coverage.find(x => x.id === 'beatfirst').name, label)
+      assert.equal(calls.length, 1)
+      const [method, url] = calls.pop()
+      assert.equal(method, 'GET')
+      assert.equal(url.pathname, '/rest/v1/' + table)
+      assert.equal(url.searchParams.get('select'), 'user_id,attempt_id,level_id,saved_at')
+    }
+    ;(async () => {
+      await check('0', 'beatfirst_preview_attempts', 'BeatFirst')
+      await check('1', 'beatfirst_studio_attempts', 'BeatFirst Studio (V2)')
+      delete process.env.BEATFIRST_SUPABASE_URL
+      delete process.env.BEATFIRST_SUPABASE_SERVICE_ROLE_KEY
+      const report = await loadOwnerOverview()
+      assert.equal(report.coverage.find(x => x.id === 'beatfirst').state, 'unavailable')
+      assert.equal(calls.length, 0)
+    })()
+  `], { cwd: new URL('..', import.meta.url), env: {
+    PATH: process.env.PATH, NODE_ENV: 'test', VERCEL_ENV: 'production', OWNER_DASHBOARD_ENABLED: 'true',
+    BEATFIRST_SUPABASE_URL: 'https://beatfirst.example.test', BEATFIRST_SUPABASE_SERVICE_ROLE_KEY: 'test-only',
+    ATTENDANCE_SUPABASE_URL: 'https://other.example.test', ATTENDANCE_SUPABASE_SERVICE_ROLE_KEY: 'other-test',
+  } })
 })

@@ -6,6 +6,8 @@ import { buildOverview, snapshotState, type ActivityRow, type Coverage, type Dir
 import { resolveDirectoryConfig } from './config'
 import { readDirectory } from './directory'
 import { resolveProgressDatabaseConfig } from '@/lib/beatfirst-progress-store'
+import { beatFirstStudioEnabled, isBeatFirstStaging } from '@/lib/beatfirst-engagement-config'
+import { resolveStudioDatabaseConfig } from '@/lib/beatfirst-studio-store'
 
 export class OwnerDashboardError extends Error {
   constructor(public status: number) { super(status === 401 ? 'Sign in to continue.' : status === 403 ? 'Owner access required.' : 'Owner dashboard is not enabled.') }
@@ -57,10 +59,12 @@ export async function loadOwnerOverview() {
       } catch { coverage.push({ id: 'historical-emails', name, state: 'unavailable', detail: 'Historical associations unavailable. No email is guessed.' }) }
     })(),
     (async () => {
-      const name = 'BeatFirst'
+      const studio = beatFirstStudioEnabled() && !isBeatFirstStaging()
+      const name = studio ? 'BeatFirst Studio (V2)' : 'BeatFirst'
       try {
-        const { url, key } = resolveProgressDatabaseConfig(process.env)
-        const { data, error, count } = await client(url, key).from('beatfirst_preview_attempts').select('user_id,attempt_id,level_id,saved_at', { count: 'exact' }).order('saved_at', { ascending: false }).order('user_id').order('attempt_id').limit(LIMIT)
+        const { url, key } = studio ? resolveStudioDatabaseConfig(process.env) : resolveProgressDatabaseConfig(process.env)
+        const table = studio ? 'beatfirst_studio_attempts' : 'beatfirst_preview_attempts'
+        const { data, error, count } = await client(url, key).from(table).select('user_id,attempt_id,level_id,saved_at', { count: 'exact' }).order('saved_at', { ascending: false }).order('user_id').order('attempt_id').limit(LIMIT)
         if (error || !data) throw new Error()
         snapshotState(count, data.length)
         activity.push(...data.slice(0, LIMIT).map(row => ({ user_id: row.user_id, service: 'beatfirst' as const, saved_at: row.saved_at, description: `Level ${row.level_id} round saved` })))

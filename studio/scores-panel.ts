@@ -14,6 +14,7 @@ export type ScoresView = {
   online: boolean
   loading: boolean
   message: string
+  rewards?: { points:number, streak:number, best:number, awarded:boolean, restarted:boolean }
 }
 
 type Actions = {
@@ -59,6 +60,12 @@ export function createScoresPanel(actions: Actions) {
       <p id="guestNote" hidden>Guest rounds stay in this browser. Sign in before playing to save scores to your account. <a href="https://dancewithceech.com/privacy" target="_blank" rel="noopener noreferrer">Privacy</a></p>
       <p id="scoreMessage"  role="status"></p>
       <section id="scoreRecords" role="tabpanel" aria-labelledby="recordsTab" tabindex="0">
+        <div id="accountRewards" hidden>
+          <div><strong id="rhythmPoints"></strong>Rhythm Points</div>
+          <div><strong id="dayStreak"></strong>Day streak</div>
+          <div><strong id="bestStreak"></strong>Best streak</div>
+          <p id="dailyBonus"></p>
+        </div>
         <div class="row"><h3>Personal bests</h3><span id="attemptCount"></span></div>
         <ol id="scoreBests" aria-label="Best scores by level"></ol>
         <div class="row"><h3>Recent rounds</h3><span>Score / 100</span></div>
@@ -167,6 +174,15 @@ export function createScoresPanel(actions: Actions) {
   function render(view: ScoresView) {
     const { bests, level, attemptCount, online, signedIn, loading, profile } = view
     const listed = !!profile?.listed
+    const rewards = view.rewards
+    get('accountRewards').hidden = !signedIn || !rewards
+    if (rewards) {
+      get('rhythmPoints').textContent = rewards.points.toLocaleString()
+      get('dayStreak').textContent = String(rewards.streak)
+      get('bestStreak').textContent = String(rewards.best)
+      get('dailyBonus').textContent = (rewards.restarted ? 'Welcome back! Your streak restarted. ' : '') +
+        (rewards.awarded ? '+25 points for today’s check-in.' : 'Daily bonus collected. Come back tomorrow!')
+    }
     get('guestNote').hidden = !online || signedIn
     button('scoreSignIn').hidden = !online || signedIn
     button('scoreSignOut').hidden = !signedIn

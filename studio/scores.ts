@@ -1,3 +1,5 @@
+import type { EngagementRewards } from '../src/components/beatfirst-preview/progress'
+import { accountRewards } from './points'
 import { signOutAfterAttendanceCleanup } from '../src/components/beatfirst-preview/logout'
 import { createScoresPanel, type ScoresView } from './scores-panel'
 import { lessons, progressKey, readBests } from './lessons'
@@ -42,6 +44,21 @@ export function createRecords(onChange:(bests:number[])=>void) {
   const trigger=document.querySelector<HTMLButtonElement>('#best')!
   let owner:string|null=null, known=false, busy=0, selected=1, message=''
   let snapshot:Snapshot|null=null
+  let checkIn:{rewards:EngagementRewards,checkInAwarded:boolean}|null=null
+  let checking=false,checkInUnavailable=false
+  const pacificDay=new Intl.DateTimeFormat('sv-SE',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'})
+  async function dailyBonus() {
+    if(!owner || checking || checkIn?.rewards.checkInDate===pacificDay.format(new Date())) return
+    checking=true
+    try {
+      const data=await request('/api/beatfirst/progress/check-in',{method:'POST',headers:{'x-beatfirst-owner':owner}})
+      if(!data.rewards?.checkedInToday) throw Error(offline)
+      checkIn=data
+      checkInUnavailable=false
+    } catch {
+      checkInUnavailable=true
+    } finally { checking=false; render() }
+  }
   const guest:number[]=[]
   let guestCount=0, guestRecent:Result[]=[]
   const pending:Pending[]=[]
@@ -96,15 +113,16 @@ export function createRecords(onChange:(bests:number[])=>void) {
     const waiting=pending.filter(p=>!progress?.recent.some(a=>a.id===p.result.id))
     const local=waiting.map(p=>p.result).reverse()
     const recent=owner?[...local,...(progress?.recent??[])].slice(0,5):guestRecent
+    const rewards=checkIn && progress ? accountRewards(checkIn,progress) : undefined
     const warning=pending.length?'Round waiting to sync. Refresh to retry.':message
     trigger.dataset.sync=pending.length?(busy?'saving':'pending'):connected&&!known?'offline':owner?'account':'guest'
     document.getElementById('scoreState')!.textContent=connected?
-      pending.length?(busy?'Saving…':'Sync needed'):!known?'Offline':owner?'My records':'Sign in':''
+      pending.length?(busy?'Saving…':'Sync needed'):!known?(busy?'Loading…':'Offline'):owner?(rewards?rewards.streak+'d · '+rewards.points.toLocaleString()+' pts':'My records'):'Sign in':''
     panel.render({
       bests:bests(), attemptCount:owner?(progress?.attemptCount??0)+waiting.length:guestCount,
       recent,level:selected, entries:snapshot?.level===selected?snapshot.entries:[],
       profile:snapshot?.profile??null,signedIn:!!owner,online:connected,loading:busy>0,
-      message:message===changed?changed:warning,
+      rewards,message:message===changed?changed:warning||(checkInUnavailable?'Daily bonus unavailable. Refresh to retry.':''),
     })
   }
   function enqueue(work:()=>Promise<void>) {
@@ -142,6 +160,7 @@ export function createRecords(onChange:(bests:number[])=>void) {
     }
     known=true
     snapshot=data
+    void dailyBonus()
   }
   async function flush() {
     while(owner && pending.length) {
@@ -199,6 +218,7 @@ export function createRecords(onChange:(bests:number[])=>void) {
       } catch { message='This round is saved in this tab only.' }
     }
   }
+  document.addEventListener('visibilitychange',()=>{ if(!document.hidden) void dailyBonus() })
   window.addEventListener('online',()=>{ if(owner && pending.length) void enqueue(flush) })
   window.addEventListener('storage',e=>{
     if(owner || (e.key && !e.key.startsWith('beatfirst-studio-v2/'))) return

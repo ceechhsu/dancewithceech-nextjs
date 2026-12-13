@@ -107,3 +107,9 @@
 @media(max-width:360px){#best svg{display:none}#best{padding:4px 7px}}
 
 #guestNote{font-size:12px;color:#ded4ed;line-height:1.45;margin:8px 0}#guestNote a{color:var(--gold)}
+
+#accountRewards{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:9px 4px;text-align:center;
+  border-radius:15px;background:linear-gradient(110deg,#493051,#30203e);padding:11px 6px;
+  color:#f2e7fa;font-size:12px;font-weight:570}
+#accountRewards strong{display:block;color:var(--gold);font:800 25px/1.1 Display,sans-serif}
+#accountRewards p{grid-column:1/-1;color:#f5da9e;font-size:12px;line-height:1.35}

@@ -31,7 +31,7 @@ export function requiresBeatFirstStagingDatabase(environment: Environment = proc
 }
 
 export function beatFirstEngagementEnabled(environment: Environment = process.env) {
-  return isBeatFirstStaging(environment) || environment.BEATFIRST_ENGAGEMENT_ENABLED === '1'
+  return beatFirstStudioEnabled(environment) || environment.BEATFIRST_ENGAGEMENT_ENABLED === '1'
 }
 
 export function beatFirstStagingDatabase(environment: Environment = process.env) {
