@@ -8,7 +8,6 @@ const advice = document.getElementById('advice')!
 const hear = document.getElementById('hearTip') as HTMLButtonElement
 const voiceLabel = document.getElementById('voiceLabel')!
 const icons = { perfect:'check', early:'early', late:'late', miss:'x' }
-const hint = 'Tap a count for timing · Dim counts are rests'
 
 function showVoice(status: TipVoiceStatus) {
   hear.dataset.status = status
@@ -51,7 +50,12 @@ export function drawReview(round: Round, muted: boolean) {
     document.getElementById(kind + 'Count')!.textContent = String(total)
   }
   grid.replaceChildren()
-  detail.textContent = hint
+  const beats = slots.length / 2
+  grid.dataset.beats = String(beats)
+  grid.setAttribute('aria-label', 'Tap timing for beats 1 to ' + beats)
+  const hint = () => grid.scrollHeight > grid.clientHeight + 1
+    ? 'Scroll for all ' + beats + ' beats · Tap a count for timing'
+    : 'Tap a count for timing · Dim counts are rests'
   let selected: HTMLButtonElement | undefined
   slots.forEach(({ timing, offsetMs }, i) => {
     const beat = Math.floor(i / 2) + 1
@@ -81,10 +85,12 @@ export function drawReview(round: Round, muted: boolean) {
       selected?.setAttribute('aria-pressed', 'false')
       selected = selected === tile ? undefined : tile
       selected?.setAttribute('aria-pressed', 'true')
-      detail.textContent = selected ? info : hint
+      detail.textContent = selected ? info : hint()
     })
     grid.append(tile)
   })
+  grid.scrollTop = 0
+  detail.textContent = hint()
 }
 
 export function enableReview() {

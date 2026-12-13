@@ -1,5 +1,5 @@
 import { avatars, drawAvatar, drawPortrait } from './renderer'
-import { type Choreography, type Move, groove, loadMoves, sample } from './motion'
+import { type Choreography, type Move, groove, loadMoves, repeatedPose, sample } from './motion'
 
 export const dancerKey='beatfirst-studio-v2/dancer-1'
 type Dancer=typeof avatars[number]
@@ -27,12 +27,13 @@ export function createCast(canvas:HTMLCanvasElement) {
   let selected:Dancer=savedDancer()
   let key:Move='two-step', title='Two-Step'
   let previous=''
+  let repeat=false
 
   function draw(frame:number,phase?:number) {
     if (!motions) return
     const token=`${selected.id}/${key}/${frame}/${phase??''}`
     if (token===previous) return
-    const base=sample(motions[key],frame)
+    const base=(repeat?repeatedPose:sample)(motions[key],frame)
     const pose=phase===undefined?base:groove(base,phase)
     ctx.clearRect(0,0,canvas.width,canvas.height)
     drawAvatar(ctx,selected.id,pose,canvas.width,canvas.height)
@@ -43,7 +44,8 @@ export function createCast(canvas:HTMLCanvasElement) {
     canvas.dataset.move=key
     canvas.setAttribute('aria-label',`${selected.name} performing Ceech’s ${title}`)
   }
-  function selectMove(move:Move,name:string) {
+  function selectMove(move:Move,name:string,endurance=false) {
+    repeat=endurance
     key=move
     title=name
     document.body.dataset.move=move

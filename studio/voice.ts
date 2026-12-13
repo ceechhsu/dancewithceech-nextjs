@@ -52,7 +52,7 @@ export class TipVoice {
     const tip = this.current
     this.current = undefined
     if (tip && cancel) {
-      // Even queued speech must stop on Close. Ignore any events from that request.
+      // Even queued speech must stop on Continue. Ignore any events from that request.
       try { speechSynthesis.cancel() } catch { /* The device voice is unavailable. */ }
     }
     this.onChange(status)

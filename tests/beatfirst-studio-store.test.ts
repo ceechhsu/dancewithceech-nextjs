@@ -6,12 +6,19 @@ import test from 'node:test'
 import { PGlite } from '@electric-sql/pglite'
 import type { StudioAttempt } from '../src/lib/beatfirst-studio-service'
 
-async function database() {
+async function database(beforeUpgrade?: (db: PGlite) => Promise<void>) {
   const db = new PGlite()
   await db.exec('create role anon; create role authenticated; create role service_role bypassrls;')
   // Apply in isolation to catch any unintended dependencies on other games.
   const file = new URL('../supabase/migrations/20261213012235_beatfirst_studio.sql', import.meta.url)
   await db.exec(await readFile(file, 'utf8'))
+  if (beforeUpgrade) {
+    await db.exec('set role service_role')
+    await beforeUpgrade(db)
+    await db.exec('reset role')
+  }
+  const endurance = new URL('../supabase/migrations/20261213235553_beatfirst_studio_endurance.sql', import.meta.url)
+  await db.exec(await readFile(endurance, 'utf8'))
   await db.exec('set role service_role')
   return db
 }
@@ -95,6 +102,31 @@ test('only opted-in names appear once per level, ties share rank, and hiding or 
   assert.equal(rows[9].user_id, 'player-09')
 })
 
+test('endurance upgrade preserves old rounds and rankings, with separate scores for 32-beat charts', async t => {
+  const db = await database(async old => {
+    await profile(old, 'a', 'Alpha')
+    await attempt(old, 'a', 95, 12)
+    await assert.rejects(attempt(old, 'a', 100, 13), /level_id_check/)
+  })
+  t.after(() => db.close())
+  const perfect = (level: number, total: number) => db.query(
+    `insert into public.beatfirst_studio_attempts
+       (user_id, attempt_id, level_id, score, hits, total, best_streak, completed_at)
+     values ('a', $1, $2, 100, $3, $3, $3, now())`, [randomUUID(), level, total])
+  await perfect(13, 32)
+  await perfect(18, 48)
+  await perfect(24, 40)
+  const summary = await progress(db, 'a')
+  assert.deepEqual(summary.best_scores, { 12: 95, 13: 100, 18: 100, 24: 100 })
+  assert.equal(summary.attempt_count, 4)
+  assert.equal(summary.recent.find(r => r.levelId === 18)?.bestStreak, 48)
+  assert.deepEqual(await top(db, 12), [{ rank: 1, user_id: 'a', display_name: 'Alpha', score: 95 }])
+  assert.deepEqual(await top(db, 24), [{ rank: 1, user_id: 'a', display_name: 'Alpha', score: 100 }])
+  await assert.rejects(perfect(12, 33), /total_check/)
+  await assert.rejects(perfect(24, 65), /total_check/)
+  await assert.rejects(perfect(13, 0), /total_check/)
+})
+
 test('Studio has RLS, invoker-only queries, restricted grants and append-only valid rounds', async t => {
   const db = await database()
   t.after(() => db.close())
@@ -105,7 +137,7 @@ test('Studio has RLS, invoker-only queries, restricted grants and append-only va
     "select prosecdef, proconfig from pg_proc where proname in ('beatfirst_studio_progress', 'beatfirst_studio_top_ten')")
   assert.equal(functions.rows.length, 2)
   assert(functions.rows.every(f => !f.prosecdef && f.proconfig.some(s => s.startsWith('search_path='))))
-  for (const level of [0, 13]) await assert.rejects(attempt(db, 'a', 80, level), /check constraint/)
+  for (const level of [0, 25]) await assert.rejects(attempt(db, 'a', 80, level), /check constraint/)
   for (const score of [-1, 101]) await assert.rejects(attempt(db, 'a', score), /check constraint/)
   for (const name of ['ab', 'a@b.com', 'a'.repeat(21), 'Two  Spaces', '<tag>'])
     await assert.rejects(profile(db, 'a', name), /check constraint/)

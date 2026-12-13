@@ -2,17 +2,22 @@ import { createRound, type Round } from '../src/components/beatfirst-preview/eng
 
 export const ROUND_BEATS = 16
 export const COLUMNS = 8
+export function roundBeats(round:Round) {
+  return round.beatCount ?? ROUND_BEATS
+}
 
 export function createStudioRound(bpm: number, offsets:readonly number[]=[0,1,2,3]): Round {
   return createChartRound(bpm, Array.from({length:ROUND_BEATS/4},(_,bar)=>offsets.map(p=>p+4*bar)).flat())
 }
 
-export function createChartRound(bpm: number, offsets:readonly number[]): Round {
+export function createChartRound(bpm: number, offsets:readonly number[], beats:number=ROUND_BEATS): Round {
   if (!Number.isFinite(bpm) || bpm <= 0) throw new RangeError('Choose a positive tempo')
+  if (beats !== ROUND_BEATS && beats !== 2*ROUND_BEATS) throw new RangeError('Invalid round length')
   const interval = 60_000 / bpm
   return {
     ...createRound(),
-    durationMs: ROUND_BEATS * interval,
+    beatCount: beats,
+    durationMs: beats * interval,
     notes: offsets.map(offset=>({
       atMs: offset*interval, status: 'pending' as const, points: 0, lane: 0 as const,
     })),
@@ -29,14 +34,15 @@ export function activeNote(round:Round,time:number) {
 }
 export function dancerFrame(round: Round, elapsedMs: number, demo=false) {
   if (elapsedMs < 0 || !Number.isFinite(elapsedMs)) return { row: 0, column: 0, pose: 'groove' } as const
-  if (elapsedMs >= round.durationMs) return { row: ROUND_BEATS - 1, column: 2, pose: 'groove' } as const
-  const position = elapsedMs / (round.durationMs / ROUND_BEATS)
-  const row = Math.min(ROUND_BEATS - 1, Math.floor(position + 1e-9))
+  const beats = roundBeats(round)
+  if (elapsedMs >= round.durationMs) return { row: beats - 1, column: 2, pose: 'groove' } as const
+  const position = elapsedMs / (round.durationMs / beats)
+  const row = Math.min(beats - 1, Math.floor(position + 1e-9))
   const column = Math.max(0, Math.min(COLUMNS - 1, Math.floor((position - row) * COLUMNS + 1e-8)))
   const note=round.notes[activeNote(round,elapsedMs)]
   // An unplayed downbeat is a written rest. Continue the previous motion,
   // never invent a missed target or start the next accent early.
-  if (!note || note.atMs + 1e-6 < row * (round.durationMs/ROUND_BEATS)) {
+  if (!note || note.atMs + 1e-6 < row * (round.durationMs/beats)) {
     return {row,column,pose:'rest'} as const
   }
   const status = demo ? 'hit' : note.status

@@ -26,6 +26,7 @@ export type Note = {
 
 export type Round = {
   levelId: number
+  beatCount?: number
   durationMs: number
   notes: Note[]
   streak: number

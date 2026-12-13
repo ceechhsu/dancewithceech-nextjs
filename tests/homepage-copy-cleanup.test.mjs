@@ -24,5 +24,5 @@ test("BeatFirst copy describes the rhythm trainer and free action plainly", () =
   assert.doesNotMatch(source, /unlock real dance move tutorials|15 beats/);
   assert.match(source, /BeatFirst V2 is here/);
   assert.match(source, /Play BeatFirst V2/);
-  assert.match(source, /Level 1 is free\. Sign in with Google for Levels 2–12\./);
+  assert.match(source, /Level 1 is free\. Sign in with Google for Levels 2–24\./);
 });

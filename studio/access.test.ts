@@ -15,8 +15,10 @@ test('sign-in keeps the 95 threshold, previous unlocks and final level cap',()=>
   assert.equal(canPlay([95],1,true),true)
   assert.equal(canPlay([100,94,100],3,true),false)
   assert.equal(resumeLevel([99,95,94],true),2)
-  assert.equal(resumeLevel(Array(12).fill(95),true),11)
-  assert.equal(canPlay(Array(12).fill(100),12,true),false)
+  assert.equal(resumeLevel(Array(12).fill(95),true),12)
+  assert.equal(canPlay(Array(12).fill(100),12,true),true)
+  assert.equal(resumeLevel(Array(24).fill(100),true),23)
+  assert.equal(canPlay(Array(24).fill(100),24,true),false)
 })
 
 test('only a recent matching sign-in return can carry Level 1 taps, never a claimed score',()=>{

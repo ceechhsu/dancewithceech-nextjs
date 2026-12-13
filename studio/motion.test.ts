@@ -52,3 +52,13 @@ test('the built motion file contains only tracked poses, with depth applied to R
     }
   }
 })
+
+test('the second performance restarts at normal speed and finishes on the last frame',async()=>{
+  const {repeatedPose}=await import('./motion')
+  for (const name of names) {
+    const clip=source(name)
+    for(let i=0;i<128;i++)assert.deepEqual(repeatedPose(clip,128+i),clip[i])
+    const end=repeatedPose(clip,127.999)
+    assert(end.every((p,i)=>p.every((v,k)=>Math.abs(v-clip[0][i][k])<1e-5)))
+  }
+})

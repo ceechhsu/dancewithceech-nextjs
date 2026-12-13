@@ -27,7 +27,7 @@ const higherPhrases = [
 ]
 
 // The same data drives the drum demo, on-screen cells and tap judgments.
-// Each song repeats its four-count demo four times.
+// Four bars for the first pass, eight for endurance. Each has a one-bar demo.
 const moves=[
   {move:'Two-Step', motionKey:'two-step'},
   {move:'Roger Rabbit', motionKey:'roger-rabbit'},
@@ -37,16 +37,18 @@ const songs=[
   ...intro.map((t,i)=>({...t, ...phrases[i], masks:Array<string>(4).fill(phrases[i].mask)})),
   ...advanced.map((t,i)=>({...t, ...higherPhrases[i]})),
 ]
-export const lessons=songs.map((song,level)=>{
-  const {masks}=song
-  if (masks.length!==ROUND_BEATS/4 || !masks.every(mask=>mask===masks[0] && /^[01]{8}$/.test(mask) && mask.includes('1'))) {
+export const lessons=[1,2].flatMap(cycles=>songs.map((song,sourceIndex)=>{
+  const masks=cycles===1?song.masks:[...song.masks,...song.masks]
+  const beats=ROUND_BEATS*cycles
+  if (masks.length!==beats/4 || !masks.every(mask=>mask===masks[0] && /^[01]{8}$/.test(mask) && mask.includes('1'))) {
     throw new Error('Invalid rhythm for '+song.title)
   }
   const offsets:number[]=[]
   const noteAtSlot=Array.from(masks.join(''),(bit,slot)=>bit==='1'?offsets.push(slot/2)-1:-1)
-  const move=moves[Math.floor(level/4)]
-  return {...song,...move, demoBars:1, demoOffsets:offsets.filter(t=>t<4), offsets, noteAtSlot}
-})
+  const move=moves[Math.floor(sourceIndex/4)]
+  const id=cycles===1?song.id:song.id+'-endurance'
+  return {...song,...move, id, audioId:song.id, sourceIndex, beats, masks, demoBars:1, demoOffsets:offsets.filter(t=>t<4), offsets, noteAtSlot}
+}))
 export function slotAt(lesson:typeof lessons[number], position:number) {
   const slot=Math.floor(position*2+1e-8)
   const bar=Math.floor(slot/8)
@@ -54,8 +56,8 @@ export function slotAt(lesson:typeof lessons[number], position:number) {
 }
 export function chart(index:number):Round {
   if (!Number.isInteger(index) || !lessons[index]) throw new RangeError('Invalid lesson')
-  const {bpm,offsets} = lessons[index]
-  return {...createChartRound(bpm,offsets),levelId:index+1}
+  const {bpm,offsets,beats} = lessons[index]
+  return {...createChartRound(bpm,offsets,beats),levelId:index+1}
 }
 
 // Only a contiguous chain of passing timing scores can open a new level.

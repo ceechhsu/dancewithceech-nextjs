@@ -133,7 +133,7 @@ export function createScoresPanel(actions: Actions) {
     tile.dataset.level = String(index + 1)
     const cover = document.createElement('img')
     cover.alt = ''
-    cover.src = assets+'cover-' + index + '.webp'
+    cover.src = assets+'cover-' + song.sourceIndex + '.webp'
     const score = document.createElement('strong')
     tile.append(cover, element('span', label), score)
     get('scoreBests').append(tile)
@@ -187,7 +187,7 @@ export function createScoresPanel(actions: Actions) {
     get('guestNote').hidden = !online || signedIn
     get('guestInfo').textContent = view.canSavePass
       ? 'Sign in to save your Level 1 pass and continue. Other guest rounds stay in this browser.'
-      : 'Play Level 1 as a guest. Sign in to save your scores and play Levels 2–12.'
+      : 'Play Level 1 as a guest. Sign in to save your scores and play Levels 2–24.'
     button('scoreSignIn').hidden = !online || signedIn
     button('scoreSignOut').hidden = !signedIn
     button('refreshScores').hidden = !online

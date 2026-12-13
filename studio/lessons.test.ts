@@ -59,9 +59,9 @@ test('level 5 spaces 4, the and, and the next 1 equally at every bar line',()=>{
 })
 
 test('twelve songs, demos, visuals and full scoring charts share every exact target and rest',()=>{
-  assert.equal(lessons.length,12)
-  assert.deepEqual(lessons.map(l=>l.title),['Concrete Pocket','Sunset Bounce','Mirrorball','After Hours','Mango Steps','Velvet Circuit','Side Street','Blue Current','Copper Rush','Skyline Sprint','Turbo Shuffle','Victory Lap'])
-  assert.deepEqual(lessons.map(({bpm,offsets})=>({bpm,offsets})), charts)
+  assert.equal(lessons.length,24)
+  assert.deepEqual(lessons.slice(0,12).map(l=>l.title),['Concrete Pocket','Sunset Bounce','Mirrorball','After Hours','Mango Steps','Velvet Circuit','Side Street','Blue Current','Copper Rush','Skyline Sprint','Turbo Shuffle','Victory Lap'])
+  assert.deepEqual(lessons.map(({bpm,offsets,beats})=>({bpm,offsets,beats})), charts)
   for (const [level, pattern] of expected.entries()) {
     const r=chart(level), interval=60000/[92,100,108,116,118,120,110,110,112,112,114,114][level]
     const bars=pattern.repeat(4)
@@ -115,8 +115,8 @@ test('levels 6–8 teach paired offbeats, then rest on alternating whole counts'
 })
 
 test('levels 9–12 have five taps per bar with gentle tempo steps',()=>{
-  assert.equal(new Set(lessons.map(l=>l.masks.join(''))).size,12)
-  for (let i=8;i<lessons.length;i++) {
+  assert.equal(new Set(lessons.slice(0,12).map(l=>l.masks.join(''))).size,12)
+  for (let i=8;i<12;i++) {
     const {masks,bpm}=lessons[i]
     assert.equal(new Set(masks).size,1)
     assert.equal(summarize(perform(i,1)).score,95)
@@ -139,13 +139,13 @@ test('displayed 94 fails, 95 succeeds, and the final level cannot run past the e
   assert.equal(nextLevel([100,100,100,100]),4)
   assert.equal(nextLevel(Array(10).fill(95)),10)
   assert.equal(nextLevel(Array(11).fill(95)),11)
-  assert.equal(nextLevel(Array(12).fill(95)),11)
-  assert.equal(canEnter(Array(12).fill(100),12),false)
+  assert.equal(nextLevel(Array(12).fill(95)),12)
+  assert.equal(canEnter(Array(12).fill(100),12),true)
   for(let level=0;level<lessons.length;level++) {
     const scores=Array(level).fill(95)
     assert.equal(canEnter(scores,level),true)
     assert.equal(canEnter([...scores,94],level+1),false)
-    assert.equal(canEnter([...scores,95],level+1),level<11)
+    assert.equal(canEnter([...scores,95],level+1),level<23)
   }
   for (const score of [94.9,101,NaN,Infinity]) assert.equal(passed(score),false)
   assert.equal(canEnter([100],2),false)
@@ -163,9 +163,9 @@ test('displayed 94 fails, 95 succeeds, and the final level cannot run past the e
   for (const id of ['turbo-shuffle','victory-lap']) saved.set('beatfirst-studio-v2/lessons-1/'+id,'95')
   const reads:string[]=[]
   const complete=readBests(key=>{ reads.push(key); return saved.get(key)??null })
-  assert.deepEqual(reads,[...saved.keys()])
+  assert.deepEqual(reads,[...saved.keys(),progressKey(12)])
   assert.equal(complete.length,12)
-  assert.equal(nextLevel(complete),11)
+  assert.equal(nextLevel(complete),12)
   assert.equal(canEnter([100,100,100,100],-1),false)
 })
 
@@ -176,7 +176,7 @@ test('old free-track records, holes and incomplete rounds cannot open later less
   assert.throws(()=>recordBest(fresh(),2,perform(2)))
   assert.throws(()=>recordBest(fresh(),0,chart(0)))
   assert.throws(()=>recordBest([],0,perform(3)))
-  assert.throws(()=>chart(12),RangeError)
+  assert.throws(()=>chart(24),RangeError)
   assert.equal(nextLevel(recordBest([],0,perform(0,1))),0)
   store.delete(progressKey(1))
   for(let i=0;i<lessons.length;i++) {
@@ -186,7 +186,7 @@ test('old free-track records, holes and incomplete rounds cannot open later less
     assert.equal(fresh()[i],100)
     assert.deepEqual(recordBest(fresh(),i,perform(i,1)),fresh())
   }
-  assert.equal(fresh().length,12)
+  assert.equal(fresh().length,24)
 })
 
 test('accent on an offbeat, missing the next one and following a rest all use the original 16 foot contacts',()=>{
@@ -206,4 +206,34 @@ test('accent on an offbeat, missing the next one and following a rest all use th
   const early = tapRound(chart(2),.5*t-45).round
   assert.notEqual(dancerFrame(early,.45*t).pose,'accent')
   assert.deepEqual(dancerFrame(early,.51*t),{row:0,column:4,pose:'accent'})
+})
+
+test('each endurance lesson keeps its source music, move, four-count demo, rests and exact pace',()=>{
+  assert.equal(new Set(lessons.map((_,i)=>progressKey(i))).size,24)
+  for(let i=0;i<12;i++){
+    const short=lessons[i], long=lessons[i+12]
+    assert.equal(long.audioId,short.id)
+    assert.equal(long.sourceIndex,i)
+    for (const key of ['title','bpm','move','motionKey','hint','name','demoBars','demoOffsets'] as const)
+      assert.deepEqual(long[key],short[key])
+    assert.equal(long.beats,32)
+    assert.deepEqual(long.masks,[...short.masks,...short.masks])
+    assert.deepEqual(long.offsets,[...short.offsets,...short.offsets.map(x=>x+16)])
+    const a=chart(i), b=chart(i+12), complete=perform(i+12)
+    assert.equal(b.durationMs,2*a.durationMs)
+    assert.equal(b.notes.length,2*a.notes.length)
+    const perfect=summarize(complete)
+    assert.equal(perfect.score,100)
+    assert.equal(perfect.bestStreak,b.notes.length)
+    const half=a.notes.reduce((r,n)=>tapRound(r,n.atMs).round,b)
+    assert.equal(summarize(advanceRound(half,b.durationMs)).score,50)
+    assert.throws(()=>recordBest(Array(i+12).fill(100),i+12,half))
+    for(let slot=0;slot<64;slot++){
+      const offset=slot/2
+      const sample=slotAt(long,offset)
+      assert.equal(sample.target,slotAt(short,offset%16).target)
+      assert.equal(sample.bar,Math.floor(slot/8))
+      assert.equal(dancerFrame(complete,offset*b.durationMs/32).row,Math.floor(offset))
+    }
+  }
 })

@@ -1,4 +1,5 @@
-import { advanceRound, createRound, LEVEL, summarize, tapRound } from '../components/beatfirst-preview/engine'
+import { createChartRound } from '../../studio/round'
+import { advanceRound, LEVEL, summarize, tapRound } from '../components/beatfirst-preview/engine'
 import { normalizeDisplayName } from '../components/beatfirst-preview/leaderboard-model'
 import { identityFromSession, MAX_TAPS } from '../components/beatfirst-preview/progress'
 import charts from './beatfirst-studio-charts.json'
@@ -53,8 +54,7 @@ async function readBody(request: Request): Promise<Record<string, unknown>> {
   return data
 }
 
-// Studio uses the same tap judgments as the original trainer, but has its own
-// 16-beat single-lane charts. Never use the original trainer's level timings.
+// Replay the same 16- or 32-beat chart as the client, using only server-owned timing data.
 function replay(body: Record<string, unknown>): StudioAttempt | null {
   const { id, levelId, taps } = body
   if (body.type !== 'attempt' || Object.keys(body).length !== 4 ||
@@ -62,12 +62,9 @@ function replay(body: Record<string, unknown>): StudioAttempt | null {
       typeof levelId !== 'number' || !Number.isInteger(levelId) || levelId < 1 || levelId > charts.length ||
       !Array.isArray(taps) || taps.length > MAX_TAPS) return null
 
-  const { bpm, offsets } = charts[levelId - 1]
-  const beatMs = 60_000 / bpm
-  let round = createRound()
+  const { bpm, offsets, beats } = charts[levelId - 1]
+  let round = createChartRound(bpm, offsets, beats)
   round.levelId = levelId
-  round.durationMs = 16 * beatMs
-  round.notes = offsets.map(offset => ({ atMs: offset * beatMs, lane: 0, status: 'pending', points: 0 }))
   let previous = -LEVEL.windowMs
   for (const time of taps) {
     if (!Number.isFinite(time) || time < previous || time >= round.durationMs) return null

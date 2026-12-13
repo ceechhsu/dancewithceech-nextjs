@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#161225">
   <link rel="canonical" href="https://dancewithceech.com/beat-first">
-  <meta name="description" content="Train your rhythm with 12 free BeatFirst levels. Listen, tap to the music, watch your dancer move and get feedback on every beat.">
+  <meta name="description" content="Train your rhythm with 24 BeatFirst levels. Listen, tap to the music, watch your dancer move and get feedback on every beat.">
   <meta property="og:title" content="BeatFirst V2 · Dance With Ceech">
   <meta property="og:url" content="https://dancewithceech.com/beat-first">
   <meta property="og:image" content="https://dancewithceech.com/beatfirst-v2/guide.jpg">
-  <meta property="og:description" content="Can you score 95? Try 12 rhythm challenges with original music, animated dancers and beat-by-beat coaching.">
-  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"BeatFirst Rhythm Trainer","url":"https://dancewithceech.com/beat-first","applicationCategory":"EducationalApplication","operatingSystem":"Any","description":"Practice your rhythm over twelve levels with visual and audio demonstrations and a personal timing report.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
+  <meta property="og:description" content="Can you score 95? Try 24 rhythm challenges with original music, animated dancers and beat-by-beat coaching.">
+  <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"BeatFirst Rhythm Trainer","url":"https://dancewithceech.com/beat-first","applicationCategory":"EducationalApplication","operatingSystem":"Any","description":"Practice your rhythm over twenty-four levels with visual and audio demonstrations and a personal timing report.","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}</script>
   <title>BeatFirst V2 · Dance With Ceech</title>
   <link rel="icon" href="/beatfirst-v2/logo-mark.png">
   <link rel="preload" href="/beatfirst-v2/fonts/barlow-condensed.woff2" as="font" crossorigin>
@@ -49,7 +49,7 @@
       </button>
       <button class="icon" id="help" aria-label="How to play"><svg><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.6 2.6 0 1 1 4 2.2Q12 12 12 13.6m0 3.2v.1"/></svg></button>
       <button class="icon activeOnly" id="stop" aria-label="Stop round"><svg><use href="#x"/></svg></button>
-      <button type="button" class="resultOnly" id="closeResults" aria-label="Close results" aria-keyshortcuts="Escape" disabled>Close <svg aria-hidden="true"><use href="#x"/></svg></button>
+      <button type="button" class="resultOnly" id="closeResults" aria-keyshortcuts="Escape" disabled>Continue</button>
     </div>
   </header>
 
@@ -118,7 +118,7 @@
           <div class="miss"><b><svg aria-hidden="true"><use href="#x"/></svg><span id="missCount"></span></b>Missed</div>
         </div>
         <div class="beatReview">
-          <div id="timingGrid" role="group" aria-label="Tap timing for beats 1 to 16" aria-describedby="beatDetail"></div>
+          <div id="timingGrid" role="group" aria-label="Tap timing by beat" aria-describedby="beatDetail"></div>
           <p id="beatDetail" aria-live="polite"></p>
         </div>
         <div class="stats"><span><b id="hits"></b> hits</span><span><b id="longest"></b> best combo</span><span><b id="extras"></b> extra taps</span></div>
@@ -136,6 +136,11 @@
   </div>
   <p class="shortcut">Dance with Ceech <span></span> Press <kbd>Space</kbd> to start or tap along</p>
 </main>
+<dialog id="milestone" aria-label="Level 12 complete. Great job! In Levels 13 to 24, hold the beat twice as long.">
+  <button id="skipMilestone" type="button" aria-label="Close celebration" autofocus><svg><use href="#x"/></svg></button>
+  <video id="milestoneVideo" playsinline muted preload="none" aria-hidden="true"></video>
+  <div id="milestoneStill" hidden><b>Level 12 complete!</b><span>Get ready for 32 beats in Level 13.</span></div>
+</dialog>
 <dialog id="scoresPanel" aria-label="Scores"></dialog>
 <dialog id="avatarPicker" aria-labelledby="avatarTitle">
   <div class="row">
@@ -163,11 +168,11 @@
   <ol>
     <li><b>Hear the pattern.</b> Watch the gold counts light up with each drum hit. The demo is unscored.</li>
     <li><b>Count in.</b> Press Play and wait for four clicks. In Level 1, tap on the very next beat. If a pattern starts with a rest, wait for the first gold count.</li>
-    <li><b>Play all 16 counts.</b> Tap the pad or stage on the marked counts. An “&amp;” falls halfway between numbers. Skip the dots and rests. You can also press Space.</li>
+    <li><b>Keep the beat.</b> Play 16 beats in Levels 1–12. In Levels 13–24, keep the same pattern going for 32 beats. Tap the pad or stage on the marked counts. An “&amp;” falls halfway between numbers. Skip the dots and rests. You can also press Space.</li>
     <li><b>Keep your dancer moving.</b> Catch the next tap if you miss one. The song keeps going.</li>
-    <li><b>Review your timing.</b> Tap a colored count to check your timing in milliseconds. Dim counts are rests. Choose Close at the top right or press Escape when ready.</li>
+    <li><b>Review your timing.</b> Tap a colored count to check your timing in milliseconds. Dim counts are rests. Choose Continue at the top right or press Escape when ready.</li>
   </ol>
-  <p>Play Level 1 as a guest. Score 95/100 to pass, then sign in with Google to save your pass and play Levels 2–12. Extra taps lower your score. Open Scores to see your personal bests.</p>
+  <p>Play Level 1 as a guest. Score 95/100 to pass, then sign in with Google to save your pass and play Levels 2–24. Extra taps lower your score. Open Scores to see your personal bests.</p>
   <button id="understood">Got it</button>
 </dialog>
 <noscript>Enable JavaScript to play BeatFirst.</noscript>

@@ -80,17 +80,18 @@ export class StudioAudio {
     }
   }
 
-  start(file: string, bpm: number, access?: Promise<void>) {
-    return this.schedule(bpm, file, access)
+  start(file: string, bpm: number, access?: Promise<void>, beats: number = ROUND_BEATS) {
+    return this.schedule(bpm, file, access, beats)
   }
 
   demo(bpm: number, beatOffsets: readonly number[], access?: Promise<void>): Promise<void> {
     return this.schedule(bpm, beatOffsets, access)
   }
 
-  private async schedule(bpm: number, sequence: string | readonly number[], access?: Promise<void>) {
+  private async schedule(bpm: number, sequence: string | readonly number[], access?: Promise<void>, beats: number = ROUND_BEATS) {
     this.stop()
     if (!Number.isFinite(bpm) || bpm <= 0) throw new RangeError('Choose a positive tempo')
+    if (beats !== ROUND_BEATS && beats !== 2 * ROUND_BEATS) throw new RangeError('Choose one or two full phrases')
     if (typeof sequence !== 'string' && sequence.some(offset => !Number.isFinite(offset) || offset < 0)) {
       throw new RangeError('Choose nonnegative beat offsets')
     }
@@ -110,12 +111,25 @@ export class StudioAudio {
     const beat = 60 / bpm
     this.lastTime = -Infinity
 
-    const play = (buffer: AudioBuffer, at: number) => {
+    const play = (buffer: AudioBuffer, at: number, repeat = false) => {
       const source = context.createBufferSource()
       source.buffer = buffer
-      source.connect(mix)
+      if (repeat) {
+        // Loop the decoded 16-beat phrase on the audio clock. Keep the tiny
+        // seam envelope separate from mute so it never unmutes the player.
+        source.loop = true
+        source.loopEnd = Math.min(ROUND_BEATS * beat, buffer.duration)
+        const seam = at + source.loopEnd
+        const envelope = context.createGain()
+        envelope.gain.setValueAtTime(1, seam - .002)
+        envelope.gain.linearRampToValueAtTime(0, seam)
+        envelope.gain.linearRampToValueAtTime(1, seam + .00025)
+        source.connect(envelope)
+        envelope.connect(mix)
+      } else source.connect(mix)
       source.onended = () => source.disconnect()
       source.start(at)
+      if (repeat) source.stop(at + beats * beat)
       this.sources.push(source)
     }
 
@@ -134,10 +148,31 @@ export class StudioAudio {
     for (let i = 0; i < LEVEL.countInBeats; i++) {
       play(i === 0 ? strong : regular, countStart + i * beat)
     }
-    play(part, this.downbeat)
-    // The instrumentals loop at their original boundaries. Fade the last 20 ms for a clean cut.
-    const end = this.downbeat + ROUND_BEATS * beat
+    play(part, this.downbeat, beats > ROUND_BEATS)
+    // Fade only the final 20 ms of the entire round.
+    const end = this.downbeat + beats * beat
     mix.gain.setTargetAtTime(0, end - .020, .003)
+  }
+
+  // Video remains muted so mobile autoplay works. Use the already unlocked
+  // gameplay context for the fanfare and cancel it just like a song on exit.
+  beginCue(file: string) {
+    this.stop()
+    const id = this.generation
+    const context = this.context ??= new AudioContext({ latencyHint: 'interactive' })
+    const ready = Promise.all([context.resume(), this.decode(context, file)]).catch(() => null)
+    return async () => {
+      const data = await ready
+      if (!data || id !== this.generation || this.muted || context.state !== 'running') return
+      const mix = this.mix = context.createGain()
+      mix.connect(context.destination)
+      const source = context.createBufferSource()
+      source.buffer = data[1]
+      source.connect(mix)
+      source.onended = () => source.disconnect()
+      this.sources.push(source)
+      source.start()
+    }
   }
 
   setMuted(muted: boolean) {

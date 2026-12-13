@@ -8,7 +8,8 @@ const origin = 'https://studio.example.test'
 const stage = { VERCEL_ENV: 'preview', VERCEL_GIT_COMMIT_REF: 'codex/beatfirst-engagement-staging' }
 const release = { VERCEL_ENV: 'production', BEATFIRST_STUDIO_ENABLED: '1' }
 const assets = ['index.html', 'game.js', 'studio.css', 'scores.css', 'audio/song.mp3',
-  'fonts/geist.woff2', 'choreography.json', 'cover-2.webp', 'how-to-play.mp4', 'guide.jpg']
+  'fonts/geist.woff2', 'choreography.json', 'cover-2.webp', 'how-to-play.mp4', 'guide.jpg',
+  'golden-gate.webp', 'milestone.mp4', 'milestone.mp3']
 
 function route(env: Record<string, string>, path: string, headers?: Record<string, string>) {
   const before = process.env
@@ -83,7 +84,7 @@ test('production Studio changes only the exact game page and leaves the sign-in 
     assert.equal(destination.headers.get('cache-control'), 'private, no-store')
     assert.equal(destination.headers.get('link'), '</beat-first>; rel="canonical"')
     assert.equal(route(env, '/beat-first/preview').status, 404)
-    for (const path of ['/', '/beat-first/practice', '/api/auth/callback/google', '/api/beatfirst/progress', '/api/beatfirst/studio?level=1']) {
+    for (const path of ['/', '/beat-first/practice', '/api/auth/callback/google', '/api/beatfirst/progress', '/api/beatfirst/studio?level=1', '/api/beatfirst/studio?level=24']) {
       assert.equal(route(env, path).headers.get('x-middleware-next'), '1')
     }
   }

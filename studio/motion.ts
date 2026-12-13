@@ -40,6 +40,18 @@ export function sample(clip:Film,frame:number):Pose {
   return clip[i].map((joint,j)=>joint.map((v,k)=>v+(next[j][k]-v)*f))
 }
 
+// Preserve each original eight-count. At the single seam between two
+// performances, finish the last half-step back on the opening position.
+export function repeatedPose(clip:Film,frame:number):Pose {
+  const remaining=clip.length-frame
+  if(remaining<=0) return sample(clip,frame-clip.length)
+  const current=sample(clip,frame)
+  if(remaining>=COLUMNS/2) return current
+  const t=1-remaining/(COLUMNS/2)
+  const mix=t*t*(3-2*t)
+  return current.map((joint,j)=>joint.map((v,k)=>v+(clip[0][j][k]-v)*mix))
+}
+
 // A small weight shift for the count-in or a missed accent. Keep both
 // feet on the original marks, bending from the knees instead of sliding.
 export function groove(base:Pose,phase:number):Pose {

@@ -7,6 +7,7 @@ import { chart, lessons, PASS, passed, recordBest, slotAt } from './lessons'
 import { canPlay, resumeLevel } from './access'
 import { drawReview, enableReview, onPress, stopTip } from './review'
 import { createRecords, SessionCheckError } from './scores'
+import { setupMilestone } from './milestone'
 import { assets } from './assets'
 import { setupTutorial } from './tutorial'
 
@@ -31,7 +32,8 @@ const tutorial=setupTutorial()
 const scores=$<HTMLDialogElement>('scoresPanel')
 const scoresButton=$<HTMLButtonElement>('best')
 scoresButton.disabled=true
-const modalOpen=()=>help.open||cast.picker.open||tutorial.isOpen()||scores.open
+const milestone=setupMilestone(audio)
+const modalOpen=()=>help.open||cast.picker.open||tutorial.isOpen()||scores.open||milestone.isOpen()
 let taps:number[]=[]
 const records=createRecords(updated=>{
   bests=updated
@@ -51,7 +53,7 @@ let generation=0, muted=false, lastSlot=-99, lastHit=-1
 let clearAt=-Infinity, animation=0, loaded=false, demonstrated=false, won=false
 let phase: 'ready'|'loading'|'demo'|'countin'|'playing'|'results' = 'ready'
 const isActive = () => phase!=='ready' && phase!=='results'
-const file = () => assets+'audio/'+track.id+'.mp3'
+const file = () => assets+'audio/'+track.audioId+'.mp3'
 const report = (message:string) => { $('status').textContent = message }
 
 function show(next:typeof phase) {
@@ -66,7 +68,7 @@ $('levelTotal').textContent=String(lessons.length)
 const levels = lessons.map((song,i)=>{
   const b = document.createElement('button')
   b.dataset.level = String(i+1)
-  b.innerHTML=`<img alt="" src="${assets}cover-${i}.webp"><strong>${i+1}</strong><svg><use/></svg>`
+  b.innerHTML=`<img alt="" src="${assets}cover-${song.sourceIndex}.webp"><strong>${i+1}</strong><svg><use/></svg>`
   b.addEventListener('click',()=>{
     if (phase!=='ready' || !loaded || !available(i) || i===level) return
     select(i)
@@ -90,7 +92,7 @@ function refreshLevels() {
     b.disabled=!open || phase!=='ready' || !loaded
     b.setAttribute('aria-pressed',String(level===i))
     const lock=records.signedIn()?'locked':'locked, sign in and pass earlier levels'
-    b.setAttribute('aria-label',`Level ${i+1}, ${lessons[i].title}, ${!open?lock:done?'passed': 'open'}`)
+    b.setAttribute('aria-label',`Level ${i+1}, ${lessons[i].title}, ${lessons[i].beats} beats, ${!open?lock:done?'passed': 'open'}`)
     b.dataset.locked=String(!open)
     b.querySelector('use')!.setAttribute('href',!open?'#lock':done?'#check':'#eq')
   })
@@ -113,11 +115,11 @@ for (const [i,button] of [$('previousLevels'),$('nextLevels')].entries()) {
   })
 }
 function summaryLabel() {
-  return 'Repeat 4×'
+  return track.beats>ROUND_BEATS ? '32 beats · Repeat 8×' : 'Repeat 4×'
 }
 function playHint() {
   if (track.offsets[0]===1) return 'After 4 clicks, rest on 1. Start on 2.'
-  return 'After 4 clicks, repeat the pattern 4 times.'
+  return `After 4 clicks, repeat the pattern ${track.masks.length} times.`
 }
 function clearSlots(bar=0) {
   const mask=track.masks[bar]
@@ -138,12 +140,18 @@ function select(i:number) {
   beatMs=60_000/track.bpm
   demonstrated=false
   document.body.dataset.level=String(i+1)
+  const endurance=track.beats>ROUND_BEATS
+  document.body.classList.toggle('endurance',endurance)
+  document.querySelector('.studioNo')!.textContent=endurance?'San Francisco':'Studio 01'
+  document.querySelector('.mobileName')!.textContent=endurance?'San Francisco':'BeatFirst V2'
+  stage.setAttribute('aria-label',endurance?'Golden Gate Bridge waterfront stage':'Dance studio')
+  if(i===11) milestone.prepare()
   $('levelNo').textContent = String(i+1)
-  $<HTMLImageElement>('sleeve').src = assets+'cover-'+i+'.webp'
+  $<HTMLImageElement>('sleeve').src = assets+'cover-'+track.sourceIndex+'.webp'
   $('now').textContent = track.title
   $('tempo').textContent = `${track.style} · ${track.bpm} BPM`
   $('phraseName').textContent=track.name
-  cast.selectMove(track.motionKey,track.move)
+  cast.selectMove(track.motionKey,track.move,endurance)
   centerLevel()
   clearSlots()
   refreshLevels()
@@ -256,10 +264,10 @@ function pulse(time:number) {
       if (demo) {
         $('judgment').textContent = target ? (index%2?'&':String(index/2+1)) : index%2?'':'Rest'
       } else {
-        $('count').textContent=`Beat ${Math.floor(position)+1} / ${ROUND_BEATS}`
-        $('repeat').textContent=`Repeat ${bar+1} of 4`
+        $('count').textContent=`Beat ${Math.floor(position)+1} / ${track.beats}`
+        $('repeat').textContent=`Repeat ${bar+1} of ${track.masks.length}`
         $('prompt').textContent=track.hint
-        $('cue').textContent=(target || level===0)?'Tap':index%2?'·':'Rest'
+        $('cue').textContent=(target || track.sourceIndex===0)?'Tap':index%2?'·':'Rest'
       }
     }
   }
@@ -340,7 +348,7 @@ async function begin(demo:boolean) {
   $('count').textContent=demo?'Demo':'Count-in'
   $('repeat').textContent=demo?'Follow the gold':summaryLabel()
   $('prompt').textContent='Listen for four clicks'
-  $('hint').textContent=demo && level===0?'Watch once. You’ll tap after the demo.':track.hint
+  $('hint').textContent=demo && track.sourceIndex===0?'Watch once. You’ll tap after the demo.':track.hint
   $('hint').hidden=false
   unlockLevel.hidden=true
   $('approach').style.opacity='0'
@@ -358,7 +366,7 @@ async function begin(demo:boolean) {
   try {
     const access=level>0 ? records.checkSession() : undefined
     if (demo) await audio.demo(track.bpm,track.demoOffsets,access)
-    else await audio.start(file(),track.bpm,access)
+    else await audio.start(file(),track.bpm,access,track.beats)
     if (generation!==id) return
     if (document.hidden) return cancel('Start again when ready.')
     show(demo?'demo':'countin')
@@ -390,7 +398,7 @@ function finish() {
   show('results')
   trackRound('beatfirst_v2_complete',level+1)
   refreshLevels()
-  if (round.notes[round.notes.length-1].status==='hit') cast.draw(ROUND_BEATS*COLUMNS-1)
+  if (round.notes[round.notes.length-1].status==='hit') cast.draw(track.beats*COLUMNS-1)
   else cast.draw(0)
   $('judgment').textContent=''
   $('score').textContent=String(result.score)
@@ -400,12 +408,18 @@ function finish() {
   $('outcome').textContent=`Level ${level+1} · ${improved?'New best':'Timing score'}`
   const final=level===lessons.length-1
   const guestWin=won && !records.signedIn()
+  const bridge=won && level===11
+  closeResults.setAttribute('aria-label',bridge?'Continue to Level 13':'Continue')
+  document.body.classList.toggle('milestonePassed',bridge)
   continueSignIn.hidden=!guestWin || !records.canSavePass()
   document.body.classList.toggle('guestPass',!continueSignIn.hidden)
   continueSignIn.disabled=true
   if(guestWin) {
     $('finish').textContent='Level 1 passed!'
     $('tip').textContent='Save your pass for Level 2.'
+  } else if(bridge) {
+    $('finish').textContent='Level 13 unlocked!'
+    $('tip').textContent='Ready to hold the rhythm for 32 beats?'
   } else {
     $('finish').textContent=won ? final?'Studio complete!':passed(prior)?'Level passed!':`Level ${level+2} unlocked!` : 'Try again'
     $('tip').textContent=won ? final?`All ${lessons.length} levels cleared!`:`Up next · ${lessons[level+1].title}` : `Score ${PASS} to pass`
@@ -413,14 +427,18 @@ function finish() {
   drawReview(round, muted)
   // Leave Play disabled and move focus to the score, never to another action.
   closeResults.disabled=true
-  if(won) {hitGlow();celebrate()}
-  report(`Timing score ${result.score} out of 100. ${result.hits} taps hit. ${$('finish').textContent} Close results when ready.`)
+  if(won && !bridge) {hitGlow();celebrate()}
+  report(`Timing score ${result.score} out of 100. ${result.hits} taps hit. ${$('finish').textContent} Choose Continue when ready.`)
   $('results').focus({preventScroll:true})
+  if (bridge) milestone.play(muted, reduced.matches)
   // This runs in the final gameplay frame. Count the full cooldown from
   // the first painted score, so celebration layout can't shorten the pause.
   requestAnimationFrame(()=>{
     window.setTimeout(()=>{
-      closeResults.disabled=false
+      // Let the pulse start only when the player can see the button.
+      const enableContinue=()=>{ closeResults.disabled=false }
+      if (milestone.isOpen()) $('milestone').addEventListener('close',enableContinue,{once:true})
+      else enableContinue()
       continueSignIn.disabled=continueSignIn.hidden
       scoresButton.disabled=false
       enableReview()
@@ -432,7 +450,7 @@ function dismissResults() {
   if (phase!=='results' || closeResults.disabled) return
   closeResults.disabled=true
   stopTip()
-  document.body.classList.remove('guestPass')
+  document.body.classList.remove('guestPass','milestonePassed')
   const advance=won && available(level+1)
   if (advance) select(level+1)
   ready()

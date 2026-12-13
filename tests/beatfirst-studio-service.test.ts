@@ -61,19 +61,19 @@ function setup(authSession: unknown = session, enabled = true) {
 test('guest and unverified sessions see only public entries and cannot write', async () => {
   for (const auth of [null, { user: { googleSub: 'player', googleEmailVerified: false } }]) {
     const { GET, POST, users, levels } = setup(auth)
-    const response = await GET(new Request(endpoint + '?level=12&userId=google:player'))
+    const response = await GET(new Request(endpoint + '?level=24&userId=google:player'))
     assert.equal(response.headers.get('cache-control'), 'private, no-store')
     assert.deepEqual(await response.json(), {
-      level: 12, owner: null, progress: null, profile: null,
+      level: 24, owner: null, progress: null, profile: null,
       entries: [
         { rank: 1, displayName: 'Dancer', score: 100, isYou: false },
         { rank: 1, displayName: 'Disco', score: 100, isYou: false },
       ],
     })
-    for (const level of [1,2,12]) assert.equal((await POST(post(round(level),level))).status, 401)
+    for (const level of [1,2,12,13,24]) assert.equal((await POST(post(round(level),level))).status, 401)
     assert.equal((await POST(post(profile))).status, 401)
     assert.deepEqual(users, [])
-    assert.deepEqual(levels, [12])
+    assert.deepEqual(levels, [24])
   }
 })
 
@@ -112,14 +112,15 @@ test('disabled Studio, stale accounts, missing owner, foreign origin and non-JSO
 
 test('only valid Studio levels, exact payload fields, finite ordered taps and bounded requests are accepted', async () => {
   const { GET, POST, loads } = setup()
-  for (const query of ['', '?level=0', '?level=13', '?level=1.5', '?level=01', '?level=1&level=2']) {
+  for (const query of ['', '?level=0', '?level=25', '?level=1.5', '?level=01', '?level=1&level=2']) {
     assert.equal((await GET(new Request(endpoint + query))).status, 400)
   }
   const item = round()
   const duration = 16 * (60_000 / charts[0].bpm)
   for (const body of [
     '{bad', 'null', '[]', ' '.repeat(17_000) + JSON.stringify(item), { ...item, id: 'bad' },
-    { ...item, levelId: '1' }, { ...item, levelId: 0 }, { ...item, levelId: 13 }, { ...item, levelId: 1.5 },
+    { ...item, levelId: '1' }, { ...item, levelId: 0 }, { ...item, levelId: 25 }, { ...item, levelId: 1.5 },
+    { ...item, levelId: 13, beats: 16 }, { ...item, levelId: 13, taps: [2 * duration] },
     { ...item, score: 100 }, { ...item, completedAt: new Date().toISOString() }, { ...item, userId: 'other' },
     JSON.stringify({ ...item, taps: [0] }).replace('[0]', '[1e309]'),
     ...[null, {}, [null], ['0'], [-181], [duration], [1, 0], Array(251).fill(0)].map(taps => ({ ...item, taps })),
@@ -128,10 +129,11 @@ test('only valid Studio levels, exact payload fields, finite ordered taps and bo
   assert.equal(loads(), 0)
 })
 
-test('the server replays all 12 charts including rests and half-beats, with its own timestamp', async () => {
+test('the server replays all 24 charts including rests and half-beats, with its own timestamp', async () => {
   const { POST, levels, users } = setup()
-  assert.equal(charts.length, 12)
-  for (let level = 1; level <= 12; level++) {
+  assert.equal(charts.length, 24)
+  for (let level = 1; level <= charts.length; level++) {
+    assert.equal(charts[level - 1].beats, level <= 12 ? 16 : 32)
     const item = round(level)
     const before = Date.now()
     const response = await POST(post(item, level))
@@ -146,6 +148,24 @@ test('the server replays all 12 charts including rests and half-beats, with its 
     assert.equal(levels.at(-1), level)
   }
   assert.ok(users.every(user => user === owner))
+})
+
+test('existing passes unlock endurance, but playing just the original 16 beats cannot advance', async () => {
+  const { POST, bestScores, recent } = setup()
+  for (let level = 1; level <= 11; level++) bestScores[level] = 95
+  bestScores[12] = 94
+  const half = { ...round(13), taps: round(1).taps }
+  assert.equal((await POST(post(half, 13))).status, 403)
+  bestScores[12] = 95
+  assert.equal((await POST(post(half, 13))).status, 200)
+  assert.equal(recent[0].total, 32)
+  assert.equal(recent[0].hits, 16)
+  assert.equal(bestScores[13], 50)
+  assert.equal((await POST(post(round(14), 14))).status, 403)
+  assert.equal((await POST(post(round(13), 13))).status, 200)
+  assert.equal((await POST(post(round(14), 14))).status, 200)
+  assert.equal(bestScores[1], 95)
+  assert.equal(bestScores[13], 100)
 })
 
 test('95 is required on every preceding level, including when a higher score exists after a gap', async () => {

@@ -15,15 +15,45 @@ function play(level: number, changes: Record<number, number | 'skip'> = {}) {
   return advanceRound(round, round.durationMs)
 }
 
-test('every level shows all 32 positions, with only the written pattern counted', () => {
+test('every level shows all 32 or 64 positions, with only the written pattern counted', () => {
+  assert.equal(lessons.length, 24)
   for (const [i, lesson] of lessons.entries()) {
     const round = play(i + 1)
     const { slots, totals, advice } = timingReport(round)
+    assert.equal(slots.length, i < 12 ? 32 : 64)
     assert.deepEqual(slots.map(s => s.timing), lesson.noteAtSlot.map(n => n < 0 ? 'rest' : 'perfect'))
     assert.deepEqual(totals, { perfect: round.notes.length, early: 0, late: 0, miss: 0 })
     assert.match(advice, /perfect/i)
     assert(advice.length <= 90)
   }
+})
+
+test('the two halves are scored separately, including the last and after beat 32', () => {
+  const round = play(17, { 31: -90, 32: 80, 63: 'skip' })
+  const { slots, totals, advice } = timingReport(round)
+  assert.equal(slots[0].timing, 'perfect')
+  assert.equal(slots[31].timing, 'early')
+  assert.equal(slots[32].timing, 'late')
+  assert.equal(slots[63].timing, 'miss')
+  assert.deepEqual(totals, { perfect: 37, early: 1, late: 1, miss: 1 })
+  assert.match(advice, /“and” after 16 and 32/)
+})
+
+test('endurance coaching names a repeated count instead of reading eight beat numbers', () => {
+  const changes = Object.fromEntries(Array.from({ length: 8 }, (_, bar) => [bar * 8 + 7, 90]))
+  const { advice, totals } = timingReport(play(17, changes))
+  assert.equal(totals.late, 8)
+  assert.match(advice, /“and” after 4.*sooner/)
+  assert(advice.length <= 90)
+})
+
+test('leading rests and the last offbeat are retained in the second half', () => {
+  const { slots, totals, advice } = timingReport(play(20, { 63: 'skip' }))
+  assert.equal(slots[32].timing, 'rest')
+  assert.equal(slots[34].timing, 'perfect')
+  assert.equal(slots[63].timing, 'miss')
+  assert.deepEqual(totals, { perfect: 31, early: 0, late: 0, miss: 1 })
+  assert.match(advice, /“and” after 32/)
 })
 
 test('the engine decides perfect hits, including its exact boundaries, before any rounding', () => {
