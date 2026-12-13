@@ -8,6 +8,7 @@ import StatsBar from "@/components/StatsBar";
 import HomePrivateCoaching from "@/components/approved-pages/HomePrivateCoaching";
 import HomeTutorials from "@/components/approved-pages/HomeTutorials";
 import HomeBeatFirstDemo from "@/components/HomeBeatFirstDemo";
+import { beatFirstStudioEnabled } from "@/lib/beatfirst-engagement-config";
 import HomeSocialLinks from "@/components/approved-pages/HomeSocialLinks";
 import DeferredHomeTestimonials from "@/components/approved-pages/DeferredHomeTestimonials";
 import { homepageFaqs, homepageSchema } from "@/lib/approved-pages/homepage-details";
@@ -91,24 +92,7 @@ export default async function Home() {
         </div>
       </section>
 
-      {/* BEATFIRST TEASER */}
-      <section id="rhythm-trainer" className="py-16 px-6 scroll-mt-20" style={{ backgroundColor: "var(--surface)" }}>
-        <div className="max-w-6xl mx-auto flex flex-col items-center gap-6 sm:gap-8">
-          <div className="w-full text-center">
-            <h2 className="home-section-heading">BeatFirst Rhythm Trainer</h2>
-            <p className="mt-3 text-lg font-semibold text-amber-300 sm:text-xl">Can you hit all 15 beats?</p>
-            <p className="home-section-tagline mt-3">Tap to the beat. See if you’re early, late, or right on time.</p>
-          </div>
-          <div className="w-full max-w-[440px]">
-            <HomeBeatFirstDemo />
-            <div className="mt-4 flex justify-center">
-              <Link href="/beat-first" prefetch={false} className="inline-flex min-h-11 items-center justify-center rounded-full border border-white/25 px-5 py-2.5 text-sm font-medium text-muted transition-colors hover:border-accent-primary-accessible hover:text-white focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-accent-primary-accessible">
-                Explore all BeatFirst levels
-              </Link>
-            </div>
-          </div>
-        </div>
-      </section>
+    <HomeBeatFirstDemo studioEnabled={beatFirstStudioEnabled()} />
 
     <HomeTutorials />
     <DeferredHomeTestimonials uniformHeadings summary={reviewSummary} items={[{ videoId: "PppnU3oHvlQ" }, { videoId: "J4_XpORtTfQ" }, { videoId: "bdSEa_S85-c" }, { videoId: "I68OCXhkaEo" }, { videoId: "0DKQ1PPW7Ag" }, { videoId: "CgB1N_nx5vo" }, { videoId: "h32DyBzyi4Q" }]} />

@@ -6,6 +6,7 @@ import path from "node:path";
 const siteRoot = path.resolve(import.meta.dirname, "..");
 const homepageCopyFiles = [
   "src/app/page.tsx",
+  "src/components/HomeBeatFirstDemo.tsx",
   "src/components/VideoHero.tsx",
   "src/components/TestimonialsMarquee.tsx",
   "src/components/TestimonialsCarousel.tsx",
@@ -19,8 +20,9 @@ test("homepage copy contains no em dash punctuation", () => {
 });
 
 test("BeatFirst copy describes the rhythm trainer and free action plainly", () => {
-  const source = fs.readFileSync(path.join(siteRoot, "src/app/page.tsx"), "utf8");
-  assert.doesNotMatch(source, /unlock real dance move tutorials/);
-  assert.match(source, /Build your rhythm\. One beat at a time\./);
-  assert.match(source, /Play BeatFirst Free/);
+  const source = fs.readFileSync(path.join(siteRoot, "src/components/HomeBeatFirstDemo.tsx"), "utf8");
+  assert.doesNotMatch(source, /unlock real dance move tutorials|15 beats/);
+  assert.match(source, /BeatFirst V2 is here/);
+  assert.match(source, /Play BeatFirst V2/);
+  assert.match(source, /Level 1 is free\. Sign in with Google for Levels 2–12\./);
 });
