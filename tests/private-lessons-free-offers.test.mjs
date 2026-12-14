@@ -37,10 +37,21 @@ test("every consultation surface names the 30-minute phone call", () => {
   assert.match(bayArea, /<ConsultationBooking[^>]+title="Free 30-minute phone consultation/);
 });
 
-test("each virtual pathway links to the evaluation for prospective virtual students", () => {
-  assert.match(pricing, /href="\/private-lessons#video-eval"[\s\S]{0,220}prospective virtual students/i);
-  assert.match(sanJose, /href="\/private-lessons#video-eval"[\s\S]{0,220}prospective virtual students/i);
-  assert.match(bayArea, /href="\/private-lessons#video-eval"[\s\S]{0,220}prospective virtual students/i);
+test("virtual pricing and the Bay Area page link to the evaluation form on the main lessons page", () => {
+  assert.match(main, /<PrivateLessonsPricing\b/);
+  assert.match(main, /<VideoEvalForm\b/);
+  assert.match(videoEval, /id="video-eval"/);
+  const evaluationLink = /href="\/private-lessons#video-eval"[^>]*>\s*Free video evaluation for prospective virtual students/i;
+  assert.match(virtualPricing, evaluationLink);
+  assert.match(bayArea, evaluationLink);
+});
+
+test("San Jose directs in-person students to pricing and a free phone consultation", () => {
+  assert.match(sanJose, /<h1\b[^>]*>\s*In-Person Hip-Hop Dance Lessons in San Jose\s*<\/h1>/i);
+  assert.match(sanJose, /href="#pricing"[^>]*>\s*View Pricing/i);
+  assert.match(sanJose, /id="pricing"[^>]*>\s*<SanJosePricing\b/);
+  assert.match(sanJose, /href="#booking"[^>]*>\s*Book Your Free 30-Minute Phone Consultation/i);
+  assert.match(sanJose, /id="booking"[\s\S]*?<ConsultationBooking\b[^>]*surface="san_jose"/);
 });
 
 test("normal evaluation state defines the audience and four-part deliverable", () => {

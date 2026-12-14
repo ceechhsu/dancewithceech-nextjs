@@ -54,8 +54,14 @@ test('private lesson text links use accessible blue', () => {
   assert.doesNotMatch(source, /color: ['"]var\(--accent-primary\)['"]/);
 });
 
-test('homepage FAQ link uses accessible blue for small text', () => {
+test('both homepage FAQ links use the accessible blue for small text', () => {
   const source = readFileSync(new URL('../src/app/page.tsx', import.meta.url), 'utf8');
-  assert.match(source, /private lesson FAQs/);
-  assert.match(source, /style=\{\{ color: "var\(--accent-primary-accessible\)" \}\}>private lesson FAQs<\/Link>/);
+  const faq = source.match(/<section id="faq"[^>]*>([\s\S]*?)<\/section>/)?.[1];
+  assert.ok(faq, 'missing homepage FAQ section');
+  const links = faq.match(/<Link\b[^>]*>/g) ?? [];
+  assert.equal(links.length, 2);
+  for (const link of links) assert.match(link, /className="[^"]*\bfunnel-link\b/);
+  assert.match(source, /className=\{approvedStyles\.scope\}/);
+  const styles = read('approved-pages/PageScope.module.css');
+  assert.match(styles, /\.scope\s+:global\(\.funnel-link\)\s*\{[^}]*color:\s*var\(--accent-primary-accessible\)/);
 });

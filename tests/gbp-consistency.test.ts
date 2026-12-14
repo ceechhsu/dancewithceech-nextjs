@@ -21,8 +21,15 @@ test('all lesson FAQs explain paid street parking', () => {
 });
 
 test('shared and homepage footers use the official spaced business name', () => {
-  assert.doesNotMatch(read('src/components/Footer.tsx'), /DanceWithCeech/);
-  assert.match(read('src/app/page.tsx'), /font-bold text-lg mb-2">Dance With Ceech/);
+  const home = read('src/app/page.tsx');
+  const footer = home.match(/import Footer from ["']@\/(components\/[^"']+)["']/)?.[1];
+  assert.ok(footer, 'missing homepage footer import');
+  assert.match(home, /<Footer\b/);
+  for (const file of new Set(['src/components/Footer.tsx', 'src/' + footer + '.tsx'])) {
+    const source = read(file);
+    assert.match(source, /<Link\b[^>]*href="\/"[^>]*>\s*Dance With Ceech\s*<\/Link>/);
+    assert.doesNotMatch(source, /DanceWithCeech/);
+  }
 });
 
 test('review summary reflects the verified December 1 Google snapshot', () => {

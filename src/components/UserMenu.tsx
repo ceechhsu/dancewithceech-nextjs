@@ -67,7 +67,7 @@ export default function UserMenu({ name, email, image }: Props) {
         {visibleImage && failedPhoto !== visibleImage ? visibleImage.startsWith('/api/account/profile/photo') ? (
           // The authenticated photo must receive the browser's session cookie directly.
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={visibleImage} alt={visibleName ?? 'Your profile photo'} width={32} height={32} referrerPolicy="no-referrer" onError={() => setFailedPhoto(visibleImage)} style={{ borderRadius: '50%', display: 'block', objectFit: 'cover' }} />
+          <img src={visibleImage} alt={visibleName ?? 'Your profile photo'} title={visibleName ?? 'Your profile photo'} width={32} height={32} referrerPolicy="no-referrer" onError={() => setFailedPhoto(visibleImage)} style={{ borderRadius: '50%', display: 'block', objectFit: 'cover' }} />
         ) : (
           <Image
             src={visibleImage}

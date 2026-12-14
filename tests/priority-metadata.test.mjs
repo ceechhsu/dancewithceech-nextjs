@@ -13,8 +13,8 @@ test("priority commercial pages use intent-aligned SEO metadata", () => {
       description: "Book private hip-hop dance lessons with Ceech in San Jose or online. Get personalized feedback, real-time corrections, and a clear practice plan.",
     },
     "src/app/private-lessons/san-jose/page.tsx": {
-      title: "Hip-Hop Dance Lessons in San Jose | DanceWithCeech",
-      description: "Book private hip-hop dance lessons in San Jose with Ceech at Get Down Dance Studios. Beginner-friendly coaching, personal feedback, and a free consultation.",
+      title: "In-Person Hip-Hop Dance Lessons in San Jose | Dance With Ceech",
+      description: "Book in-person hip-hop dance lessons with Ceech at Get Down Dance Studios in San Jose. Adults 18+, 60-minute lessons, studio fee included and a free phone consultation.",
     },
     "src/app/private-lessons/bay-area/page.tsx": {
       title: "Bay Area Hip-Hop Dance Lessons | DanceWithCeech",

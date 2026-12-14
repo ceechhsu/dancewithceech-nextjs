@@ -26,9 +26,16 @@ function getJsonLd(html) {
 
 test("Dolphin Dive belongs to the House Dance topic cluster", async (t) => {
   const html = await getPageHtml(t); if (!html) return;
-  assert.match(html, /href="\/house-dance"[^>]*>House Dance<\/a>/);
-  assert.match(html, /More (?:<!-- -->)?House Dance(?:<!-- -->)? tutorials/);
-  assert.doesNotMatch(html, /More Hip-Hop tutorials/);
+  const markup = html.replaceAll("<!-- -->", "");
+  const houseLink = markup.match(/<a\b[^>]*href="([^"]+)"[^>]*>House<\/a>/)?.[1];
+  assert.ok(houseLink, "missing House category link");
+  const category = new URL(houseLink.replaceAll("&amp;", "&"), pageUrl);
+  assert.equal(category.pathname, "/blog");
+  assert.equal(category.searchParams.get("topic"), "learn");
+  assert.equal(category.searchParams.get("style"), "house-dance");
+  assert.equal(category.hash, "#articles");
+  assert.match(markup, /<h2\b[^>]*>More House articles<\/h2>/);
+  assert.doesNotMatch(markup, /More Hip-Hop (?:articles|tutorials)/);
   assert.match(html, /href="https:\/\/dancewithceech\.com\/house-dance"[^>]*>House Dance<\/a>/);
 });
 
@@ -72,7 +79,8 @@ test("the verified YouTube demonstration has VideoObject schema", async (t) => {
   const video = schemas.find((schema) => schema["@type"] === "VideoObject");
   assert.ok(video);
   assert.equal(video.name, "Hip Hop Dance Move - Dolphin Dive");
-  assert.equal(video.uploadDate, "2024-05-10");
+  // The source timestamp is on May 9 in California and May 10 in UTC.
+  assert.equal(new Date(video.uploadDate).toISOString(), "2024-05-10T04:23:31.000Z");
   assert.equal(video.duration, "PT44S");
   assert.equal(video.embedUrl, "https://www.youtube.com/embed/2ScBJ-zBMwM");
   assert.equal(video.thumbnailUrl, "https://i.ytimg.com/vi/2ScBJ-zBMwM/maxresdefault.jpg");

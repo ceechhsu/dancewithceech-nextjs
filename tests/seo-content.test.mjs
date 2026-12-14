@@ -67,19 +67,21 @@ test("local-business pages use the verified coordinates and stable entity identi
 });
 
 test("college history distinguishes the four employers from guest teaching", async () => {
-  const [home, about, sanJose, bayArea] = await Promise.all([
-    read("src/app/page.tsx"),
+  const [about, sanJose, introduction, bayArea] = await Promise.all([
     read("src/app/about/page.tsx"),
     read("src/app/private-lessons/san-jose/page.tsx"),
+    read("src/components/PrivateLessonDetails.tsx"),
     read("src/app/private-lessons/bay-area/page.tsx"),
   ]);
-  const combined = [home, about, sanJose, bayArea].join("\n");
+  const roles = bayArea.match(/college faculty positions at ([^.]+?)\s+and I(?:&apos;|')ve guest taught at ([^.]+)\./i);
+  assert.ok(roles, "missing distinction between faculty positions and guest teaching");
+  const [, faculty, guestTeaching] = roles;
   for (const employer of [
     "Mission College",
     "West Valley College",
     "Gavilan College",
     "Cabrillo College",
-  ]) assert.ok(combined.includes(employer), `missing employer ${employer}`);
+  ]) assert.ok(faculty.includes(employer), `missing employer ${employer}`);
   for (const guest of [
     "Stanford",
     "UC Berkeley",
@@ -88,14 +90,13 @@ test("college history distinguishes the four employers from guest teaching", asy
     "De Anza College",
     "San Jose City College",
     "Ohlone College",
-  ]) assert.ok(combined.includes(guest), `missing guest institution ${guest}`);
-  assert.match(sanJose, /employed by|college faculty|faculty positions/i);
-  assert.match(bayArea, /guest taught|guest-teaching|guest instructor/i);
+  ]) assert.ok(guestTeaching.includes(guest), `missing guest institution ${guest}`);
 
   // Teaching began before the college appointment.
   assert.ok(about.includes("Teaching Since 1998"));
   assert.ok(about.includes("Mission College in 2002"));
-  assert.ok(sanJose.includes("taught dance since 1998"));
+  assert.match(sanJose, /<LessonIntroduction\b/);
+  assert.match(introduction, /taught dance since 1998 and began teaching at Mission College in 2002/);
   assert.ok(bayArea.includes("taught dance since 1998"));
 });
 
