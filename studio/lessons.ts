@@ -1,4 +1,5 @@
 import { type Round, summarize } from '../src/components/beatfirst-preview/engine'
+import endurance from './endurance.json'
 import { intro, advanced } from './catalog'
 import { createChartRound, ROUND_BEATS } from './round'
 
@@ -32,6 +33,9 @@ const moves=[
   {move:'Two-Step', motionKey:'two-step'},
   {move:'Roger Rabbit', motionKey:'roger-rabbit'},
   {move:'Running Man', motionKey:'running-man'},
+  {move:'Twirl & Lock', motionKey:'twirl-and-lock'},
+  {move:'Leo Walk', motionKey:'leo-walk'},
+  {move:'Skeeter Rabbit → Scooby Doo', motionKey:'skeeter-to-scooby'},
 ] as const
 const songs=[
   ...intro.map((t,i)=>({...t, ...phrases[i], masks:Array<string>(4).fill(phrases[i].mask)})),
@@ -45,9 +49,11 @@ export const lessons=[1,2].flatMap(cycles=>songs.map((song,sourceIndex)=>{
   }
   const offsets:number[]=[]
   const noteAtSlot=Array.from(masks.join(''),(bit,slot)=>bit==='1'?offsets.push(slot/2)-1:-1)
-  const move=moves[Math.floor(sourceIndex/4)]
+  const move=moves[Math.floor(((cycles-1)*songs.length+sourceIndex)/4)]
   const id=cycles===1?song.id:song.id+'-endurance'
-  return {...song,...move, id, audioId:song.id, sourceIndex, beats, masks, demoBars:1, demoOffsets:offsets.filter(t=>t<4), offsets, noteAtSlot}
+  const mix = cycles===2 ? endurance[sourceIndex] : null
+  const audio = mix ? {title:mix.title,bpm:mix.bpm,style:mix.style,audioId:String(mix.level)} : {audioId:song.id}
+  return {...song,...move,...audio, id, sourceIndex, beats, masks, demoBars:1, demoOffsets:offsets.filter(t=>t<4), offsets, noteAtSlot}
 }))
 export function slotAt(lesson:typeof lessons[number], position:number) {
   const slot=Math.floor(position*2+1e-8)

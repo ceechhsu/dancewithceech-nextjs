@@ -1,3 +1,4 @@
+import { COLUMNS, ROUND_BEATS } from './round'
 import { avatars, drawAvatar, drawPortrait } from './renderer'
 import { type Choreography, type Move, groove, loadMoves, repeatedPose, sample } from './motion'
 
@@ -36,8 +37,13 @@ export function createCast(canvas:HTMLCanvasElement) {
     const base=(repeat?repeatedPose:sample)(motions[key],frame)
     const pose=phase===undefined?base:groove(base,phase)
     ctx.clearRect(0,0,canvas.width,canvas.height)
-    drawAvatar(ctx,selected.id,pose,canvas.width,canvas.height)
+    const gestureBeat=key==='twirl-and-lock' ? (frame/COLUMNS)%ROUND_BEATS : undefined
+    drawAvatar(ctx,selected.id,pose,canvas.width,canvas.height,key,gestureBeat)
     previous=token
+  }
+  function idle(phase?:number) {
+    // Use a planted stance between rounds and after a miss.
+    draw(key==='leo-walk'?4:0,phase)
   }
   function label() {
     canvas.dataset.avatar=selected.id
@@ -51,7 +57,7 @@ export function createCast(canvas:HTMLCanvasElement) {
     document.body.dataset.move=move
     document.getElementById('move')!.textContent=name
     label()
-    draw(0)
+    idle()
   }
   function apply(dancer:Dancer) {
     selected=dancer
@@ -60,7 +66,7 @@ export function createCast(canvas:HTMLCanvasElement) {
     opener.style.setProperty('--accent',selected.accent)
     opener.setAttribute('aria-label',`Choose dancer. Current dancer, ${selected.name}, ${selected.era} ${selected.presentation}`)
     for (const button of options) button.setAttribute('aria-pressed',String(button.dataset.avatar===selected.id))
-    draw(0)
+    idle()
   }
   for (const era of ['70s','80s','90s']) {
     const group=document.createElement('div')
@@ -100,7 +106,7 @@ export function createCast(canvas:HTMLCanvasElement) {
   })
 
   return {
-    picker, draw, selectMove,
+    picker, draw, idle, selectMove,
     async load() {
       motions=await loadMoves()
       apply(selected)

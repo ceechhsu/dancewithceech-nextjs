@@ -16,7 +16,7 @@ export function setupMilestone(audio: StudioAudio) {
     video.src = assets + 'milestone.mp4'
     audio.prepare(cue)
     const next = new Image()
-    next.src = assets + 'golden-gate.webp'
+    next.src = assets + 'hollywood.webp'
   }
   function close() {
     if (!modal.open) return

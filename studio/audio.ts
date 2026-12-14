@@ -148,7 +148,9 @@ export class StudioAudio {
     for (let i = 0; i < LEVEL.countInBeats; i++) {
       play(i === 0 ? strong : regular, countStart + i * beat)
     }
-    play(part, this.downbeat, beats > ROUND_BEATS)
+    // Only loop legacy half-length recordings. The new endurance mixes have
+    // a different second half, with a small tolerance for decoder rounding.
+    play(part, this.downbeat, beats > ROUND_BEATS && part.duration < beats*beat-.05)
     // Fade only the final 20 ms of the entire round.
     const end = this.downbeat + beats * beat
     mix.gain.setTargetAtTime(0, end - .020, .003)

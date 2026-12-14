@@ -522,7 +522,9 @@ a.brand{text-decoration:none;color:inherit}
 }
 
 /* A second stage for the longer rounds. */
-.endurance #stage{background-image:url(golden-gate.webp);background-color:#102257}
+body[data-move="skeeter-to-scooby"] #stage{container-type:inline-size}
+body[data-move="skeeter-to-scooby"] #move{font-size:clamp(15px,5.1vw,32px);font-size:clamp(14px,min(5.1cqw,4.1svh),38px);white-space:nowrap}
+.endurance #stage{background-image:url(hollywood.webp);background-color:#102257}
 .endurance #stage::before{background:linear-gradient(#0a0c3f73,transparent 30%,transparent 86%,#171426)}
 .endurance .eyebrow i{background:repeating-linear-gradient(90deg,#70f5ff 0 4px,transparent 4px 6px)}
 .endurance #repeat{color:#9aeaf2}
@@ -534,7 +536,7 @@ a.brand{text-decoration:none;color:inherit}
 #milestoneVideo{width:100%;height:100%;display:block;object-fit:contain}
 #skipMilestone{position:absolute;top:8px;right:8px;width:44px;height:44px;z-index:2;border-radius:50%;background:#140e2fc7;border:1px solid #ffffff55}
 #skipMilestone svg{width:18px;height:18px}
-#milestoneStill{display:flex;flex-direction:column;align-items:center;text-align:center;justify-content:center;height:100%;padding:16px;background:linear-gradient(#13112e4f,#14152aba),url(golden-gate.webp) center / cover}
+#milestoneStill{display:flex;flex-direction:column;align-items:center;text-align:center;justify-content:center;height:100%;padding:16px;background:linear-gradient(#13112e4f,#14152aba),url(hollywood.webp) center / cover}
 #milestoneStill b{font:800 clamp(36px,9vw,64px)/1 Display,sans-serif;text-transform:uppercase;color:var(--gold);text-shadow:0 3px 3px #14082b}
 #milestoneStill span{margin-top:12px;font-weight:700;text-shadow:0 2px 3px #14082b}
 @media(max-width:400px),(max-height:480px){

@@ -9,7 +9,7 @@ const stage = { VERCEL_ENV: 'preview', VERCEL_GIT_COMMIT_REF: 'codex/beatfirst-e
 const release = { VERCEL_ENV: 'production', BEATFIRST_STUDIO_ENABLED: '1' }
 const assets = ['index.html', 'game.js', 'studio.css', 'scores.css', 'audio/song.mp3',
   'fonts/geist.woff2', 'choreography.json', 'cover-2.webp', 'how-to-play.mp4', 'guide.jpg',
-  'golden-gate.webp', 'milestone.mp4', 'milestone.mp3']
+  'hollywood.webp', 'audio/13.mp3', 'audio/24.mp3', 'milestone.mp4', 'milestone.mp3']
 
 function route(env: Record<string, string>, path: string, headers?: Record<string, string>) {
   const before = process.env

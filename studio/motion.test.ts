@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import {avatars} from './renderer'
 import {groove, isMotion, loadMoves, sample, type Film} from './motion'
 
-const names=['two-step','roger-rabbit','running-man'] as const
+const names=['two-step','roger-rabbit','running-man','twirl-and-lock','leo-walk','skeeter-to-scooby'] as const
 const source=(name:string):Film=>JSON.parse(readFileSync(new URL('../public/beatfirst-v2/choreography.json',import.meta.url),'utf8'))[name]
 
 test('the cast offers one male and one female character per decade with independent keys',()=>{

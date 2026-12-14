@@ -1,7 +1,7 @@
 import { assets } from './assets'
 import { COLUMNS, ROUND_BEATS } from './round'
 
-export type Move = 'two-step' | 'roger-rabbit' | 'running-man'
+export type Move = 'two-step' | 'roger-rabbit' | 'running-man' | 'twirl-and-lock' | 'leo-walk' | 'skeeter-to-scooby'
 type Pose = readonly (readonly number[])[]
 export type Film = readonly Pose[]
 export type Choreography = Record<Move,Film>
@@ -19,7 +19,7 @@ export async function loadMoves():Promise<Choreography> {
     const response = await fetch(assets+'choreography.json',{signal:controller.signal})
     if (!response.ok) throw new Error('Motion unavailable')
     const moves = await response.json()
-    for (const id of ['two-step','roger-rabbit','running-man']) {
+    for (const id of ['two-step','roger-rabbit','running-man','twirl-and-lock','leo-walk','skeeter-to-scooby']) {
       if (!isMotion(moves[id])) throw new Error('Incomplete move '+id)
     }
     // A slight turn of the frontal view separates the front and back foot.

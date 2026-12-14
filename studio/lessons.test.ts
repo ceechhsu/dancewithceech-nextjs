@@ -208,24 +208,29 @@ test('accent on an offbeat, missing the next one and following a rest all use th
   assert.deepEqual(dancerFrame(early,.51*t),{row:0,column:4,pose:'accent'})
 })
 
-test('each endurance lesson keeps its source music, move, four-count demo, rests and exact pace',()=>{
+test('endurance uses the new sequence and adds three locking moves and preserves the demo, chart and rests',()=>{
   assert.equal(new Set(lessons.map((_,i)=>progressKey(i))).size,24)
   for(let i=0;i<12;i++){
     const short=lessons[i], long=lessons[i+12]
-    assert.equal(long.audioId,short.id)
+    assert.equal(long.audioId,String(i+13))
+    assert.equal(long.bpm,[92,116,110,114,100,112,108,120,110,118,112,114][i])
+    assert.equal(long.id,short.id+'-endurance')
     assert.equal(long.sourceIndex,i)
-    for (const key of ['title','bpm','move','motionKey','hint','name','demoBars','demoOffsets'] as const)
+    const block=Math.floor(i/4)
+    assert.equal(long.move,['Twirl & Lock','Leo Walk','Skeeter Rabbit → Scooby Doo'][block])
+    assert.equal(long.motionKey,['twirl-and-lock','leo-walk','skeeter-to-scooby'][block])
+    for (const key of ['hint','name','demoBars','demoOffsets'] as const)
       assert.deepEqual(long[key],short[key])
     assert.equal(long.beats,32)
     assert.deepEqual(long.masks,[...short.masks,...short.masks])
     assert.deepEqual(long.offsets,[...short.offsets,...short.offsets.map(x=>x+16)])
     const a=chart(i), b=chart(i+12), complete=perform(i+12)
-    assert.equal(b.durationMs,2*a.durationMs)
+    assert.equal(b.durationMs,32*(60000/long.bpm))
     assert.equal(b.notes.length,2*a.notes.length)
     const perfect=summarize(complete)
     assert.equal(perfect.score,100)
     assert.equal(perfect.bestStreak,b.notes.length)
-    const half=a.notes.reduce((r,n)=>tapRound(r,n.atMs).round,b)
+    const half=b.notes.slice(0,a.notes.length).reduce((r,n)=>tapRound(r,n.atMs).round,b)
     assert.equal(summarize(advanceRound(half,b.durationMs)).score,50)
     assert.throws(()=>recordBest(Array(i+12).fill(100),i+12,half))
     for(let slot=0;slot<64;slot++){

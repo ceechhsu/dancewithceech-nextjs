@@ -1,0 +1,86 @@
+[
+  {
+    "title": "Pocket Change",
+    "bpm": 92,
+    "style": "Funk",
+    "color": "#ff9b45",
+    "level": 13
+  },
+  {
+    "title": "Satin Express",
+    "bpm": 116,
+    "style": "Disco",
+    "color": "#edacb9",
+    "level": 14
+  },
+  {
+    "title": "Back Alley Brass",
+    "bpm": 110,
+    "style": "Break funk",
+    "color": "#e88252",
+    "level": 15
+  },
+  {
+    "title": "Last Train to Oakland",
+    "bpm": 114,
+    "style": "Disco funk",
+    "color": "#fbc461",
+    "level": 16
+  },
+  {
+    "title": "Hot Foot",
+    "bpm": 100,
+    "style": "Horn funk",
+    "color": "#ff7355",
+    "level": 17
+  },
+  {
+    "title": "Velvet Rope",
+    "bpm": 112,
+    "style": "Orchestral disco",
+    "color": "#bab2ee",
+    "level": 18
+  },
+  {
+    "title": "Snap Decision",
+    "bpm": 108,
+    "style": "Dance funk",
+    "color": "#86d4b5",
+    "level": 19
+  },
+  {
+    "title": "Rio After Dark",
+    "bpm": 120,
+    "style": "Latin disco",
+    "color": "#fed350",
+    "level": 20
+  },
+  {
+    "title": "Back Alley Brass",
+    "bpm": 110,
+    "style": "Break funk",
+    "color": "#e88252",
+    "level": 21
+  },
+  {
+    "title": "Satin Express",
+    "bpm": 118,
+    "style": "Disco",
+    "color": "#edacb9",
+    "level": 22
+  },
+  {
+    "title": "Velvet Rope",
+    "bpm": 112,
+    "style": "Orchestral disco",
+    "color": "#bab2ee",
+    "level": 23
+  },
+  {
+    "title": "Last Train to Oakland",
+    "bpm": 114,
+    "style": "Disco funk",
+    "color": "#fbc461",
+    "level": 24
+  }
+]

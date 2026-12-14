@@ -86,3 +86,17 @@ test('the pattern demonstration still plays only its written taps', async t => {
   assert.ok(sources.every(s => !s.loop))
   assert.equal(fades.length + ramps.length, 0)
 })
+
+test('full-length songs use the whole recording after four clicks with no loop at beat 16', async t=>{
+  const {sources, fades, ramps, reset}=capture(t)
+  for(const bpm of [92,116,110,114,100,112,108,120,110,118,112,114]){
+    const seconds=60/bpm
+    reset(Math.round(32*seconds*44100)/44100)
+    await new StudioAudio().start('song',bpm,undefined,32)
+    assert.equal(sources.length,5)
+    assert.equal(sources[4].startAt,1.09+4*seconds)
+    assert.equal(sources[4].loop,false)
+    assert.deepEqual(ramps,[])
+    assert.deepEqual(fades,[sources[4].startAt+32*seconds-.02])
+  }
+})

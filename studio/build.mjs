@@ -8,7 +8,7 @@ const { lessons } = createRequire(import.meta.url)('./lessons.ts')
 const output='public/beatfirst-v2/'
 assert.equal(lessons.length,24)
 const tracks=[...new Set(lessons.map(t=>t.audioId+'.mp3'))].sort()
-assert.equal(tracks.length,12)
+assert.equal(tracks.length,24)
 assert.deepEqual((await readdir(output+'audio')).sort(),tracks)
 const charts = lessons.map(({bpm,offsets,beats})=>({bpm,offsets,beats}))
 const {outputFiles:[bundle]}=await build({
@@ -20,4 +20,4 @@ for (const [name,value] of [[output+'game.js',bundle.text],['src/lib/beatfirst-s
     if (await readFile(name,'utf8')!==value) throw Error('Rebuild '+name+' with node --import tsx studio/build.mjs')
   } else await writeFile(name,value)
 }
-console.log('Verified 12 songs and 24 matching scoring charts.')
+console.log('Verified 24 recordings and 24 matching scoring charts.')

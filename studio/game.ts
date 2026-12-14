@@ -142,9 +142,9 @@ function select(i:number) {
   document.body.dataset.level=String(i+1)
   const endurance=track.beats>ROUND_BEATS
   document.body.classList.toggle('endurance',endurance)
-  document.querySelector('.studioNo')!.textContent=endurance?'San Francisco':'Studio 01'
-  document.querySelector('.mobileName')!.textContent=endurance?'San Francisco':'BeatFirst V2'
-  stage.setAttribute('aria-label',endurance?'Golden Gate Bridge waterfront stage':'Dance studio')
+  document.querySelector('.studioNo')!.textContent=endurance?'Los Angeles':'Studio 01'
+  document.querySelector('.mobileName')!.textContent=endurance?'Los Angeles':'BeatFirst V2'
+  stage.setAttribute('aria-label',endurance?'Los Angeles dance terrace overlooking the Hollywood sign':'Dance studio')
   if(i===11) milestone.prepare()
   $('levelNo').textContent = String(i+1)
   $<HTMLImageElement>('sleeve').src = assets+'cover-'+track.sourceIndex+'.webp'
@@ -176,7 +176,7 @@ function ready(message?:string,focus=true) {
   action(demonstrated?'Play Level '+(level+1):muted?'Watch pattern':'Hear pattern',demonstrated?'go':'eq')
   refreshLevels()
   clearSlots()
-  cast.draw(0)
+  cast.idle()
   if (focus) play.focus({preventScroll:true})
 }
 for (let i=0;i<12;i++) {
@@ -236,7 +236,7 @@ function dance(time:number) {
     cast.draw(frame)
   } else {
     const position=time/beatMs
-    cast.draw(0,reduced.matches ? .5 : position-Math.floor(position))
+    cast.idle(reduced.matches ? .5 : position-Math.floor(position))
   }
 }
 
@@ -399,7 +399,7 @@ function finish() {
   trackRound('beatfirst_v2_complete',level+1)
   refreshLevels()
   if (round.notes[round.notes.length-1].status==='hit') cast.draw(track.beats*COLUMNS-1)
-  else cast.draw(0)
+  else cast.idle()
   $('judgment').textContent=''
   $('score').textContent=String(result.score)
   $('hits').textContent=`${result.hits}/${result.total}`

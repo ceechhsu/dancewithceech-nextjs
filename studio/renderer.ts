@@ -1,3 +1,4 @@
+import type { Move } from './motion'
 // The six studio dancers. Art is drawn directly in a 400-unit square,
 // centered horizontally. Joint coordinates and depth use the same scale.
 export const avatars = [
@@ -39,7 +40,8 @@ export function drawPortrait(c:Ctx,id:string,width:number,height:number) {
   c.restore()
 }
 
-export function drawAvatar(c:Ctx, avatarId:string, pose:AvatarPose|null|undefined, width:number,height:number) {
+export function drawAvatar(c:Ctx, avatarId:string, pose:AvatarPose|null|undefined, width:number,height:number, move?:Move, beat?:number) {
+  const locking=move==='twirl-and-lock'||move==='leo-walk'||move==='skeeter-to-scooby'
   const id = (avatars.find(a=>a.id===avatarId) ?? avatars[0]).id
   const [skin,shade,hair,shine,top,hem,pants,fold,trim] = colors[id]
   const sol=id==='sol', cleo=id==='cleo', dex=id==='dex', roxy=id==='roxy', jett=id==='jett', sky=id==='sky'
@@ -101,6 +103,10 @@ export function drawAvatar(c:Ctx, avatarId:string, pose:AvatarPose|null|undefine
   }
   function foot(i:number) {
     const a=p[i+11], heel=p[i+13], toe=p[i+15]
+    // At the top of a kick the shoe comes toward the camera. Use the
+    // measured depth and lift together so planted shoes stay grounded.
+    const lift=Math.min(1,Math.max(0,(p[12-i].y-a.y-4)/24))
+    const toward=locking ? Math.min(1,Math.max(0,(-a.z-50)/65))*lift : 0
     const side = Math.abs(toe.x-heel.x)>4 ? Math.sign(toe.x-heel.x) : i?-1:1
     c.save()
     // Most of the apparent toe drop on a planted foot comes from the
@@ -109,12 +115,21 @@ export function drawAvatar(c:Ctx, avatarId:string, pose:AvatarPose|null|undefine
     const angle=clamp((drop-clamp(drop,4))/31,.85)
     const reach=Math.min(1,Math.abs(toe.x-heel.x)/24)
     c.translate(a.x,a.y+3)
-    c.scale(side,1)
-    c.rotate(angle)
+    c.scale(side*(1+.23*toward),1+.13*toward)
+    c.rotate(angle-.38*toward)
     c.translate(-9*(1-reach),0)
     c.scale(.83+.22*reach,1)
     path('M-13 -11 L10 -11 L17 1 Q21 4 30 5 Q39 6 38 18 Q23 23 -14 19 Q-17 8 -13 -11',disco?trim:white,2.8)
     path('M-14 11 Q10 15 38 12 L38 18 Q19 22 -14 19Z',disco?ink:hem,1.2)
+    if (toward>.05) {
+      c.save()
+      c.globalAlpha=toward
+      c.translate(0,17)
+      c.scale(1,toward)
+      path('M-13 0 Q8 4 37 -2 Q38 9 27 10 L-6 9 Q-13 8 -13 0Z',ink,1)
+      path('M-5 4 L0 5 M6 5 L10 5 M16 5 L20 5 M26 4 L30 3','',1.2,trim)
+      c.restore()
+    }
     path('M-12 -8 L7 -8 L14 0 L3 12 L-13 10 Z',disco?white:top)
     path('M-6 2 L2 8 L12 -2 M12 4 L17 1 M17 7 L22 4','',1.5,disco?hem:ink)
     path('M24 7 Q34 7 34 10 L22 10Z',white)
@@ -184,6 +199,55 @@ export function drawAvatar(c:Ctx, avatarId:string, pose:AvatarPose|null|undefine
       if(jett) path('M-10 11 L10 9 L10 21 L-10 23Z',ink)
     })
   }
+  // Relaxed palms follow the forearm as the opposite knee lifts.
+  function leoHand(i:number) {
+    c.save()
+    const sweep = Math.min(1,Math.abs(p[5+i].x-p[3+i].x)/46)
+    c.rotate(.12-.23*sweep)
+    path('M-8 -6 L7 -6 Q8 0 11 2 Q16 5 15 11 Q14 13 10 10 L8 8 L7 17 Q5 22 0 22 Q-7 21 -9 14 Q-11 5 -8 -6Z',skin,2.1)
+    path('M-9 6 Q-5 15 7 14 Q6 22 -1 21 Q-8 20 -9 6Z',shade)
+    path('M-4 14 L-3 19 M1 15 L2 19','',1,shade)
+    c.restore()
+  }
+  // Hands are drawn in forearm space. Each eight-count changes the lead
+  // wrist. The forward point is foreshortened, the sideways pace a fist.
+  function hand(i:number) {
+    if (move==='leo-walk') return leoHand(i)
+    const t=beat===undefined?0:beat%8
+    const lead=beat!==undefined && (beat<8?0:1)===i
+    const five=beat!==undefined && t>=2.56 && t<3.49
+    const point=beat!==undefined && !lead && t>=.89 && t<1.48
+    // Wrist roll accents follow the take, including the pickup into count 9.
+    const offset=beat===undefined ? Infinity :
+      t>5.42 && t<6.6 ? t-6 :
+      !lead && t>=7.56 && beat<8 ? t-8 :
+      lead ? (t<2 ? t : t-4) : t-2
+    c.save()
+    if (five) {
+      // Open palms at the low five, with the trailing palm turned up.
+      c.rotate(lead?-.2:.58)
+      path('M-7 -5 L7 -5 Q11 1 12 6 L16 12 Q17 17 12 15 L9 12 L10 23 Q9 27 6 24 L4 16 L4 27 Q2 31 -1 27 L-2 17 L-5 26 Q-9 28 -9 23 L-8 15 L-12 21 Q-16 22 -15 17 L-10 5Z',skin,1.9)
+      path('M-9 11 Q-2 16 6 10 Q-1 6 -9 8Z',shade)
+    } else {
+      if (point) {
+        const reach=Math.min(1,(t-.89)*12,(1.48-t)*12)
+        c.scale(1+.32*reach,1+.14*reach)
+      } else if (Math.abs(offset)<.46) {
+        const angle=(offset+.46)*Math.PI/.92
+        c.rotate(.89*Math.sin(2*angle)*Math.sin(angle))
+        c.scale(.99-.33*Math.sin(2*angle)**2,1+.12*Math.sin(angle))
+      }
+      path('M-8 -4 Q-14 3 -10 11 Q-10 17 -4 17 C0 21 10 19 11 11 L10 4 Q8 -4 6 -5Z',skin,2.3)
+      path('M-10 9 Q-2 16 10 10 Q8 20 -4 17 Q-10 17 -10 9',shade)
+      path('M-8 1 Q-14 8 -6 10 L0 6','',1.3,shade)
+      if (point) {
+        path('M-1 15 L-1 11 M4 15 L4 11','',1,shade)
+        oval(-5,13,5.4,5.9,skin,1.8)
+        path('M-7 13 Q-6 15 -3 14','',.85,shade)
+      }
+    }
+    c.restore()
+  }
   function lower(i:number) {
     const b=p[3+i],d=p[5+i],side=i?-1:1
     bone(b,d,h=>{
@@ -192,9 +256,7 @@ export function drawAvatar(c:Ctx, avatarId:string, pose:AvatarPose|null|undefine
       c.scale(side,1)
       path(`M${-r} 0 L-8 ${h} L-1 ${h} L-5 6 L2 -3Z`,dex||sol?hem:shade)
       c.translate(0,h)
-      path('M-8 -4 Q-14 3 -10 11 Q-10 17 -4 17 C0 21 10 19 11 11 L10 4 Q8 -4 6 -5Z',skin,2.3)
-      path('M-10 9 Q-2 16 10 10 Q8 20 -4 17 Q-10 17 -10 9',shade)
-      path('M-8 1 Q-14 8 -6 10 L0 6','',1.3,shade)
+      hand(i)
       path('M-10 -16 L10 -16 L10 -5 L-10 -5Z',sol?white:cleo?gold:dex?ink:trim,2)
       path('M-7 -13 L3 -13','',1.4,white)
     })
