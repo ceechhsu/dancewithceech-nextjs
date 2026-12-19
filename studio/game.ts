@@ -27,6 +27,8 @@ const help=$<HTMLDialogElement>('helpPanel')
 const closeResults=$<HTMLButtonElement>('closeResults')
 const continueSignIn=$<HTMLButtonElement>('continueSignIn')
 const unlockLevel=$<HTMLButtonElement>('unlockLevel')
+const levelThreePrompt=$<HTMLDialogElement>('levelThreePrompt')
+const saveAndContinue=$<HTMLButtonElement>('saveAndContinue')
 const RESULT_COOLDOWN_MS=500
 const cast=createCast(canvas)
 const tutorial=setupTutorial()
@@ -34,7 +36,7 @@ const scores=$<HTMLDialogElement>('scoresPanel')
 const scoresButton=$<HTMLButtonElement>('best')
 scoresButton.disabled=true
 const milestone=setupMilestone(audio)
-const modalOpen=()=>help.open||cast.picker.open||tutorial.isOpen()||scores.open||milestone.isOpen()
+const modalOpen=()=>levelThreePrompt.open||help.open||cast.picker.open||tutorial.isOpen()||scores.open||milestone.isOpen()
 let taps:number[]=[]
 const records=createRecords(updated=>{
   bests=updated
@@ -421,7 +423,8 @@ function finish() {
   const bridge=won && level===11
   closeResults.setAttribute('aria-label',bridge?'Continue to Level 13':'Continue')
   document.body.classList.toggle('milestonePassed',bridge)
-  continueSignIn.hidden=!guestWin || !records.canSavePass()
+  // Guests see their score and timing review before the Level 3 invitation.
+  continueSignIn.hidden=!guestWin || level===1 || !records.canSavePass()
   document.body.classList.toggle('guestPass',!continueSignIn.hidden)
   continueSignIn.disabled=true
   if(guestWin) {
@@ -458,6 +461,7 @@ function finish() {
 
 function dismissResults() {
   if (phase!=='results' || closeResults.disabled) return
+  const invite=won && level===1 && guestLimit()===2 && records.canSavePass()
   closeResults.disabled=true
   stopTip()
   document.body.classList.remove('guestPass','milestonePassed')
@@ -466,12 +470,25 @@ function dismissResults() {
   ready()
   if (!advance) action(`${won?'Replay':'Retry'} Level ${level+1}`,'again')
   report(`Level ${level+1} ready. ${$('playLabel').textContent}.`)
+  if(invite) levelThreePrompt.showModal()
 }
 
 onPress(closeResults,dismissResults)
+onPress($<HTMLButtonElement>('keepPracticing'),()=>levelThreePrompt.close())
+onPress(saveAndContinue,async()=>{
+  if(!levelThreePrompt.open) return
+  saveAndContinue.disabled=true
+  levelThreePrompt.close()
+  try { await records.continueWithGoogle() }
+  finally { saveAndContinue.disabled=false }
+})
 for(const button of [continueSignIn,unlockLevel]) onPress(button,async()=>{
   if(button.hidden || modalOpen() || (phase!=='ready' && phase!=='results')) return
   stopTip()
+  if(button===unlockLevel && guestLimit()===2 && records.canSavePass()) {
+    levelThreePrompt.showModal()
+    return
+  }
   button.disabled=true
   try { await records.continueWithGoogle() }
   finally { button.disabled=false }

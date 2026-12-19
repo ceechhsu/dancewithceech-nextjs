@@ -546,3 +546,30 @@ body[data-move="skeeter-to-scooby"] #move{font-size:clamp(15px,5.1vw,32px);font-
   .endurance .playingTrack .progress{font-size:10px}
   .milestonePassed #closeResults{width:86px;font-size:13px}
 }
+
+/* The score remains available until the guest chooses Continue. */
+#levelThreePrompt{
+  margin:auto;width:min(92vw,402px);max-height:92vh;max-height:92svh;overflow:auto;
+  padding:30px clamp(18px,5vw,30px) 16px;text-align:center;
+  background:radial-gradient(ellipse at top,#433054 0,transparent 63%),#201931;
+  border:1px solid #705577;box-shadow:0 18px 64px #090513aa
+}
+#levelThreePrompt::backdrop{background:#0e091cd9;backdrop-filter:blur(6px)}
+.passBadge{display:grid;place-items:center;width:56px;height:56px;margin:0 auto 14px;
+  border-radius:50%;color:var(--gold);border:1px solid #ffce595e;background:#ffce5912}
+.passBadge svg{width:30px;height:30px}
+#passTitle{font:800 clamp(30px,8vw,40px)/1.05 Display,sans-serif;text-transform:uppercase;outline:none}
+#passTitle span{font:normal .72em/1 system-ui}
+#passReason{margin:16px 0 8px;color:var(--gold);font-size:clamp(17px,4.7vw,20px);font-weight:750;line-height:1.25;text-wrap:balance}
+#passBenefit{font-size:16px;color:#e5ddef;margin:0 auto 22px;max-width:32ch;text-wrap:balance}
+#levelThreePrompt button{width:100%;min-height:48px;border-radius:14px;font-weight:700}
+#saveAndContinue{background:linear-gradient(#ffe790,#ffc149);color:var(--ink);font-size:17px;box-shadow:0 3px #b36130}
+#keepPracticing{margin-top:10px;color:#e5ddef;font-size:15px}
+#keepPracticing:hover{background:#ffffff0d}
+@media(max-height:480px){
+  #levelThreePrompt{padding:16px 20px 8px}
+  #levelThreePrompt .passBadge{display:none}
+  #passTitle{font-size:30px}
+  #passReason{margin-top:8px}
+  #passBenefit{font-size:14px;margin-bottom:12px}
+}

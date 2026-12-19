@@ -141,6 +141,14 @@
   <video id="milestoneVideo" playsinline muted preload="none" aria-hidden="true"></video>
   <div id="milestoneStill" hidden><b>Level 12 complete!</b><span>Get ready for 32 beats in Level 13.</span></div>
 </dialog>
+<dialog id="levelThreePrompt" aria-labelledby="passTitle" aria-describedby="passReason passBenefit">
+  <div class="passBadge" aria-hidden="true"><svg><use href="#cup"/></svg></div>
+  <h2 id="passTitle" tabindex="-1" autofocus>You passed Level 2! <span aria-hidden="true">🎉</span></h2>
+  <p id="passReason">Sign in to continue to Level 3.</p>
+  <p id="passBenefit">Save your progress so you can pick up where you left off next time.</p>
+  <button id="saveAndContinue" type="button">Sign in with Google</button>
+  <button id="keepPracticing" type="button">Keep practicing as a guest</button>
+</dialog>
 <dialog id="scoresPanel" aria-label="Scores"></dialog>
 <dialog id="avatarPicker" aria-labelledby="avatarTitle">
   <div class="row">
