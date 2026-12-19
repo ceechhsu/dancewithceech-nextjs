@@ -1,11 +1,11 @@
-import { canEnter, nextLevel } from './lessons'
+import { canEnter, nextLevel, guestLimit } from './lessons'
 
-// Scores remain visible in guest history. Only account progress grants access.
+// Guest access stops at the current cap. Account saves also require server replay.
 export function canPlay(scores:readonly number[], index:number, signedIn:boolean) {
-  return (index===0 || signedIn) && canEnter(scores,index)
+  return (index<guestLimit() || signedIn) && canEnter(scores,index)
 }
 export function resumeLevel(scores:readonly number[], signedIn:boolean) {
-  return signedIn ? nextLevel(scores) : 0
+  return signedIn ? nextLevel(scores) : Math.min(nextLevel(scores),guestLimit()-1)
 }
 
 export const passKey='beatfirst-studio-v2/continue-1'
@@ -21,4 +21,14 @@ export function readPass(raw:string|null, marker:string|null, now:number) {
        !item.taps.every(Number.isFinite)) return null
     return {type:'attempt',levelId:1,id:item.id,taps:item.taps}
   } catch { return null }
+}
+
+// The marker binds the first round to this tab's OAuth return. Neither a
+// claimed score nor a level number from storage can grant account progress.
+export function readHandoff(raw:string|null, marker:string|null, now:number) {
+  const first=readPass(raw,marker,now)
+  if(!first || !raw) return []
+  const second=JSON.parse(raw).second
+  const next=second && readPass(JSON.stringify(second),second.id,now)
+  return next && next.id!==first.id ? [first,{...next,levelId:2}] : [first]
 }

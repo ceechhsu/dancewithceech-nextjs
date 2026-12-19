@@ -19,6 +19,7 @@ export async function requireOwner() {
   if (process.env.OWNER_DASHBOARD_ENABLED !== 'true') throw new OwnerDashboardError(404)
 }
 const client = (url: string, key: string) => createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }, global: { fetch: (input, init) => fetch(input, { ...init, cache: 'no-store', signal: AbortSignal.timeout(10000) }) } })
+export function ownerDatabase({url,key}: {url:string;key:string}) { return client(url,key) }
 function directoryClient() {
   const { url, key } = resolveDirectoryConfig(process.env)
   return client(url, key)

@@ -2,13 +2,14 @@ import { createChartRound } from '../../studio/round'
 import { advanceRound, LEVEL, summarize, tapRound } from '../components/beatfirst-preview/engine'
 import { normalizeDisplayName } from '../components/beatfirst-preview/leaderboard-model'
 import { identityFromSession, MAX_TAPS } from '../components/beatfirst-preview/progress'
+import { phaseAt, required } from './beatfirst-trial'
 import charts from './beatfirst-studio-charts.json'
 
 export type StudioProfile = { displayName: string; listed: boolean }
 export type StudioAttempt = {
   id: string; levelId: number; score: number; hits: number; total: number; bestStreak: number; completedAt: string
 }
-export type StudioProgress = { bestScores: Record<string, number>; attemptCount: number; recent: StudioAttempt[] }
+export type StudioProgress = { earned?: number[]; bestScores: Record<string, number>; attemptCount: number; recent: StudioAttempt[] }
 export type StudioRow = { rank: number; userId: string; displayName: string; score: number }
 export class StudioConflict extends Error {}
 
@@ -30,7 +31,7 @@ function json(data: unknown, status = 200) {
   return Response.json(data, { status, headers: { 'Cache-Control': 'private, no-store' } })
 }
 
-async function readBody(request: Request): Promise<Record<string, unknown>> {
+export async function readBody(request: Request): Promise<Record<string, unknown>> {
   if (!request.body || Number(request.headers.get('content-length')) > MAX_BYTES) throw new Error()
   const reader = request.body.getReader()
   const decoder = new TextDecoder('utf-8', { fatal: true })
@@ -75,12 +76,12 @@ function replay(body: Record<string, unknown>): StudioAttempt | null {
   return { id: id.toLowerCase(), levelId, score, hits, total, bestStreak, completedAt: new Date().toISOString() }
 }
 
-async function snapshot(store: StudioStore, level: number, owner: string | null) {
+async function snapshot(store: StudioStore, level: number, owner: string | null, now:string) {
   const [rows, profile, progress] = await Promise.all([
     store.top(level), owner ? store.profile(owner) : null, owner ? store.progress(owner) : null,
   ])
   return json({
-    level, owner,
+    level, owner, now,
     profile: profile && { displayName: profile.displayName, listed: profile.listed },
     entries: rows.map(({ rank, displayName, score, userId }) => ({ rank, displayName, score, isYou: owner !== null && userId === owner })),
     progress,
@@ -88,6 +89,7 @@ async function snapshot(store: StudioStore, level: number, owner: string | null)
 }
 
 export function createStudioHandlers(deps: {
+  clock?: () => string
   getSession: () => Promise<unknown>
   getStore: () => StudioStore
   isEnabled?: () => boolean
@@ -95,6 +97,7 @@ export function createStudioHandlers(deps: {
   async function handle(request: Request, write: boolean) {
     try {
       if (deps.isEnabled?.() === false) return json({ error: 'Not found.' }, 404)
+      const now = deps.clock?.() ?? new Date().toISOString()
       const url = new URL(request.url)
       const values = url.searchParams.getAll('level')
       const level = Number(values[0])
@@ -105,7 +108,7 @@ export function createStudioHandlers(deps: {
       const expected = request.headers.get('x-beatfirst-owner')
       if (write && !owner) return json({ error: 'Sign in with a verified Google account to save.' }, 401)
       if ((write || expected !== null) && expected !== owner) return json({ error: changed }, 409)
-      if (!write || !owner) return await snapshot(deps.getStore(), level, owner)
+      if (!write || !owner) return await snapshot(deps.getStore(), level, owner, now)
       if (request.headers.get('origin') !== url.origin) return json({ error: 'Use the same site to save.' }, 403)
       if (request.headers.get('content-type')?.split(';')[0].trim().toLowerCase() !== 'application/json') {
         return json({ error: 'Send JSON.' }, 400)
@@ -119,19 +122,20 @@ export function createStudioHandlers(deps: {
         catch (error) { return json({ error: (error as Error).message }, 400) }
         const store = deps.getStore()
         await store.saveProfile(owner, { displayName, listed: body.listed })
-        return await snapshot(store, level, owner)
+        return await snapshot(store, level, owner, now)
       }
       const attempt = replay(body)
       if (!attempt) return json({ error: invalid }, 400)
       const store = deps.getStore()
       if (attempt.levelId > 1) {
-        const { bestScores } = await store.progress(owner)
+        const { bestScores, earned } = await store.progress(owner)
         for (let prior = 1; prior < attempt.levelId; prior++) {
-          if (!(bestScores[prior] >= 95)) return json({ error: 'Score 95 on each earlier level first.' }, 403)
+          const minimum = required(prior, phaseAt(now)==='trial' || !!earned?.includes(prior))
+          if (!(bestScores[prior] >= minimum)) return json({ error: 'Score '+minimum+' on Level '+prior+' first.' }, 403)
         }
       }
       await store.save(owner, attempt)
-      return await snapshot(store, level, owner)
+      return await snapshot(store, level, owner, now)
     } catch (error) {
       if (error instanceof StudioConflict) return json({ error: 'That public name is taken. Choose another.' }, 409)
       return json({ error: unavailable }, 503)

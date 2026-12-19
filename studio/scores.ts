@@ -2,14 +2,17 @@ import { identityFromSession, type EngagementRewards } from '../src/components/b
 import { accountRewards } from './points'
 import { signOutAfterAttendanceCleanup } from '../src/components/beatfirst-preview/logout'
 import { createScoresPanel, type ScoresView } from './scores-panel'
-import { lessons, passed, progressKey, readBests } from './lessons'
-import { passKey, readPass, type GuestPass } from './access'
+import { phaseAt, launch, end } from '../src/lib/beatfirst-trial'
+import { signedIn } from './activity'
+import { lessons, passed, cleared, configureRules, guestLimit, progressKey, readBests } from './lessons'
+import { passKey, readHandoff, type GuestPass } from './access'
 
 type Result = ScoresView['recent'][number] & { id: string }
 type Pending = { result:Result, taps:number[] }
 type Snapshot = Pick<ScoresView, 'level'|'entries'|'profile'> & {
   owner:string|null
-  progress:null|{bestScores:Record<string,number>,attemptCount:number,recent:Result[]}
+  now:string
+  progress:null|{earned?:number[],bestScores:Record<string,number>,attemptCount:number,recent:Result[]}
 }
 const connected = /^\/(?:beat-first\/?|beatfirst-v2\/(?:index\.html)?)$/.test(location.pathname)
 const historyKey='beatfirst-studio-v2/guest-history-1'
@@ -18,17 +21,19 @@ const pendingAttendance='Sync or discard pending attendance changes before signi
 const changed='Account changed. Reload the game to continue.'
 export class SessionCheckError extends Error {}
 
+const proofKey=passKey+'/proof'
+const loginKey=passKey+'/login'
 function returningPass() {
   const url=new URL(location.href)
   const marker=url.searchParams.get('continue')
-  if(!marker) return null
+  if(!marker) return []
   url.searchParams.delete('continue')
   history.replaceState(history.state,'',url)
   try {
-    const pass=readPass(sessionStorage.getItem(passKey),marker,Date.now())
-    if(pass) sessionStorage.removeItem(passKey)
+    const pass=readHandoff(sessionStorage.getItem(passKey),marker,Date.now())
+    if(pass.length) sessionStorage.removeItem(passKey)
     return pass
-  } catch { return null }
+  } catch { return [] }
 }
 function uuid() {
   if (crypto.randomUUID) return crypto.randomUUID()
@@ -58,7 +63,24 @@ export function createRecords(onChange:(bests:number[])=>void) {
   const dialog=document.querySelector<HTMLDialogElement>('#scoresPanel')!
   const trigger=document.querySelector<HTMLButtonElement>('#best')!
   let owner:string|null=null, known=false, busy=0, selected=1, message=''
-  let guestPass:GuestPass|null=null
+  let proofs:(GuestPass & {score:number})[]=[]
+  let refreshAt=Infinity
+  try {
+    const saved=JSON.parse(sessionStorage.getItem(proofKey) || '[]')
+    if(Array.isArray(saved) && saved.length<=2 && saved.every(p=>p?.id && Array.isArray(p.taps) &&
+      Date.now()-p.created<86400000 && Number.isInteger(p.score))) proofs=saved
+  } catch {}
+  function transferable() {
+    if(!proofs[0] || !passed(proofs[0].score)) return []
+    return proofs.slice(0,guestLimit()).filter((p,i)=>passed(p.score,i))
+  }
+  function restoreRules(data:Snapshot) {
+    const active=phaseAt(data.now)==='trial'
+    configureRules(active,data.progress?.earned)
+    refreshAt=performance.now()+(Date.parse(active?end:launch)-Date.parse(data.now))
+    if(!Number.isFinite(refreshAt) || refreshAt<=performance.now()) refreshAt=Infinity
+    if(!owner) readGuest()
+  }
   let returning=returningPass()
   let redirecting=false
   async function checkSession() {
@@ -143,8 +165,8 @@ export function createRecords(onChange:(bests:number[])=>void) {
     const local=waiting.map(p=>p.result).reverse()
     const recent=owner?[...local,...(progress?.recent??[])].slice(0,5):guestRecent
     const rewards=checkIn && progress ? accountRewards(checkIn,progress) : undefined
-    const waitingForPass=!!returning && !!owner
-    const warning=waitingForPass?'Level 1 hasn’t synced. Refresh scores to retry.':pending.length?'Round waiting to sync. Refresh to retry.':message
+    const waitingForPass=returning.length>0 && !!owner
+    const warning=waitingForPass?'Your pass hasn’t synced. Refresh scores to retry.':pending.length?'Round waiting to sync. Refresh to retry.':message
     const needsSync=waitingForPass || pending.length>0
     trigger.dataset.sync=needsSync?(busy?'saving':'pending'):connected&&!known?'offline':owner?'account':'guest'
     document.getElementById('scoreState')!.textContent=connected?
@@ -153,7 +175,7 @@ export function createRecords(onChange:(bests:number[])=>void) {
       bests:bests(), attemptCount:owner?(progress?.attemptCount??0)+waiting.length:guestCount,
       recent,level:selected, entries:snapshot?.level===selected?snapshot.entries:[],
       profile:snapshot?.profile??null,signedIn:!!owner,online:connected,loading:busy>0||redirecting,
-      canSavePass:!!guestPass,
+      canSavePass:!!transferable().length,
       rewards,message:message===changed?changed:warning||(checkInUnavailable?'Daily bonus unavailable. Refresh to retry.':''),
     })
   }
@@ -190,17 +212,27 @@ export function createRecords(onChange:(bests:number[])=>void) {
     if(!known && data.owner) {
       owner=data.owner
       restorePending()
+      try {
+        const login=Number(sessionStorage.getItem(loginKey))
+        sessionStorage.removeItem(loginKey)
+        sessionStorage.removeItem(proofKey)
+        if(login && Date.now()-login<900000) signedIn()
+      } catch {}
     }
     known=true
     snapshot=data
-    if(!owner) returning=null
+    restoreRules(data)
+    if(!owner) returning=[]
     void dailyBonus()
   }
   async function flush() {
-    if(owner && returning) {
-      // Never overwrite account progress or trust a best from guest storage.
-      if(!passed(snapshot?.progress?.bestScores[1]??0)) await sync(returning)
-      returning=null
+    while(owner && returning.length) {
+      const pass=returning[0]
+      const has=(n:number)=>cleared(snapshot?.progress?.bestScores[n]??0,n-1)
+      if(pass.levelId===1 || has(1)) {
+        if(!has(pass.levelId)) await sync(pass)
+      }
+      returning.shift()
     }
     while(owner && pending.length) {
       const {result:{id,levelId},taps}=pending[0]
@@ -227,9 +259,13 @@ export function createRecords(onChange:(bests:number[])=>void) {
       const {csrfToken}=await request('/api/auth/csrf')
       if (!csrfToken) throw Error(offline)
       let callbackUrl=location.origin+'/beat-first'
+      if(signIn) {
+        try { sessionStorage.setItem(loginKey,String(Date.now())) } catch {}
+      }
+      const [guestPass,second]=transferable()
       if(signIn && guestPass) {
         try {
-          sessionStorage.setItem(passKey,JSON.stringify({...guestPass,created:Date.now()}))
+          sessionStorage.setItem(passKey,JSON.stringify({...guestPass,created:Date.now(),second:second && {...second,created:Date.now()}}))
           callbackUrl+='?continue='+guestPass.id
         } catch {
           // Sign-in still works with disabled browser storage. In that case
@@ -247,8 +283,8 @@ export function createRecords(onChange:(bests:number[])=>void) {
       redirecting=true
     })
   }
-  function save(round:Omit<Result,'id'|'completedAt'>,taps:number[]) {
-    const result={...round,id:uuid(),completedAt:new Date().toISOString()}
+  function save(round:Omit<Result,'id'|'completedAt'>,taps:number[],id=uuid()) {
+    const result={...round,id,completedAt:new Date().toISOString()}
     selected=result.levelId
     if(owner) {
       const item={result,taps}
@@ -256,8 +292,12 @@ export function createRecords(onChange:(bests:number[])=>void) {
       try { localStorage.setItem(prefix()+result.id,JSON.stringify(item)) } catch { /* Retry in this tab. */ }
       void enqueue(flush)
     } else {
-      if(result.levelId!==1) return
-      guestPass=passed(result.score) ? {id:result.id,taps:taps.slice(),created:Date.now()} : null
+      if(result.levelId>guestLimit()) return
+      const slot=result.levelId-1
+      if(passed(result.score,slot) && result.score>(proofs[slot]?.score??0)) {
+        proofs[slot]={id:result.id,taps:taps.slice(),created:Date.now(),score:result.score}
+        try { sessionStorage.setItem(proofKey,JSON.stringify(proofs)) } catch {}
+      }
       readGuest()
       known=true
       const i=result.levelId-1
@@ -271,7 +311,7 @@ export function createRecords(onChange:(bests:number[])=>void) {
     }
   }
   document.addEventListener('visibilitychange',()=>{ if(!document.hidden) void dailyBonus() })
-  window.addEventListener('online',()=>{ if(owner && (returning || pending.length)) void enqueue(flush) })
+  window.addEventListener('online',()=>{ if(owner && (returning.length || pending.length)) void enqueue(flush) })
   window.addEventListener('storage',e=>{
     if(owner || (e.key && !e.key.startsWith('beatfirst-studio-v2/'))) return
     readGuest()
@@ -281,10 +321,12 @@ export function createRecords(onChange:(bests:number[])=>void) {
   return {
     bests, save, refresh,
     signedIn:()=>!!owner,
-    canSavePass:()=>!!guestPass && connected,
+    canSavePass:()=>transferable().length===guestLimit() && connected && !owner,
+    hasFirstProof:()=>!!proofs[0] && passed(proofs[0].score,0),
+    needsRefresh:()=>performance.now()>=refreshAt,
     checkSession,
     async continueWithGoogle() {
-      if(!guestPass || !connected || owner || redirecting) return
+      if(!transferable().length || !connected || owner || redirecting) return
       await tail
       await auth(true)
       if(!redirecting && !dialog.open) {

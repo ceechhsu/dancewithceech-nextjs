@@ -2,6 +2,7 @@ import 'server-only'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { resolveProgressDatabaseConfig } from './beatfirst-progress-store'
 import { beatFirstStagingDatabase, productionDatabaseHost } from './beatfirst-engagement-config'
+import { launch, end, required } from './beatfirst-trial'
 import { StudioConflict, type StudioAttempt, type StudioStore } from './beatfirst-studio-service'
 
 type Environment = Record<string, string | undefined>
@@ -41,7 +42,20 @@ export function createStudioStore(client: SupabaseClient): StudioStore {
       if (error || !data || !Number.isSafeInteger(data.attempt_count) || !data.best_scores || !Array.isArray(data.recent)) {
         throw new Error('Studio progress could not be loaded.')
       }
-      return { bestScores: data.best_scores, attemptCount: data.attempt_count, recent: data.recent }
+      // Retain earned unlocks when normal thresholds return. Only server saves count.
+      const earned:number[] = []
+      if (Date.now() >= Date.parse(end)) {
+        for (const level of [1,2,3]) {
+          const score = data.best_scores[level]
+          if (!(score >= required(level,true) && score < 95)) continue
+          const proof = await client.from('beatfirst_studio_attempts').select('level_id').eq('user_id',userId)
+            .gte('saved_at',launch).lt('saved_at',end)
+            .or('level_id.gt.'+level+',and(level_id.eq.'+level+',score.gte.'+required(level,true)+')').limit(1)
+          if (proof.error) throw Error('Could not confirm trial progress')
+          if (proof.data?.length) earned.push(level)
+        }
+      }
+      return { ...(earned.length ? {earned} : {}), bestScores: data.best_scores, attemptCount: data.attempt_count, recent: data.recent }
     },
     async top(levelId) {
       const { data, error } = await client.rpc('beatfirst_studio_top_ten', { p_level_id: levelId }).returns<RankedRow[]>()
@@ -71,9 +85,11 @@ export function createStudioStore(client: SupabaseClient): StudioStore {
   }
 }
 
-export function getStudioStore(): StudioStore {
+export function getStudioStore(): StudioStore { return createStudioStore(studioClient()) }
+
+export function studioClient() {
   const { url, key } = resolveStudioDatabaseConfig(process.env)
-  return createStudioStore(createClient(url, key, {
+  return createClient(url, key, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
-  }))
+  })
 }

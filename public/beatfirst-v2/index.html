@@ -76,7 +76,7 @@
       <div id="picker">
         <div class="row">
           <h2>Level <span id="levelNo">1</span> <small>of <span id="levelTotal"></span></small></h2>
-          <span class="roundLength"><svg><use href="#cup"/></svg>95/100 to pass</span>
+          <span class="roundLength"><svg><use href="#cup"/></svg><span id="passMark">95/100 to pass</span></span>
         </div>
         <div class="rail">
           <button id="previousLevels" type="button" aria-label="Show earlier levels" disabled><svg><path d="M16 4 8 12l8 8"/></svg></button>
@@ -172,7 +172,7 @@
     <li><b>Keep your dancer moving.</b> Catch the next tap if you miss one. The song keeps going.</li>
     <li><b>Review your timing.</b> Tap a colored count to check your timing in milliseconds. Dim counts are rests. Choose Continue at the top right or press Escape when ready.</li>
   </ol>
-  <p>Play Level 1 as a guest. Score 95/100 to pass, then sign in with Google to save your pass and play Levels 2–24. Extra taps lower your score. Open Scores to see your personal bests.</p>
+  <p id="playRules">Play Level 1 as a guest. Score 95/100 to pass, then sign in with Google to save your pass and play Levels 2–24. Extra taps lower your score. Open Scores to see your personal bests.</p>
   <button id="understood">Got it</button>
 </dialog>
 <noscript>Enable JavaScript to play BeatFirst.</noscript>

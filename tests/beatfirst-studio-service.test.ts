@@ -25,7 +25,7 @@ function post(body: unknown, level = 1) {
   })
 }
 
-function setup(authSession: unknown = session, enabled = true) {
+function setup(authSession: unknown = session, enabled = true, now = '2026-12-22T18:00:00.000Z') {
   const recent: StudioAttempt[] = []
   const bestScores: Record<string, number> = {}
   const levels: number[] = []
@@ -51,6 +51,7 @@ function setup(authSession: unknown = session, enabled = true) {
     },
   }
   const handlers = createStudioHandlers({
+    clock: () => now,
     isEnabled: () => enabled,
     getSession: async () => authSession,
     getStore: () => { loads++; return store },
@@ -64,7 +65,7 @@ test('guest and unverified sessions see only public entries and cannot write', a
     const response = await GET(new Request(endpoint + '?level=24&userId=google:player'))
     assert.equal(response.headers.get('cache-control'), 'private, no-store')
     assert.deepEqual(await response.json(), {
-      level: 24, owner: null, progress: null, profile: null,
+      now: '2026-12-22T18:00:00.000Z', level: 24, owner: null, progress: null, profile: null,
       entries: [
         { rank: 1, displayName: 'Dancer', score: 100, isYou: false },
         { rank: 1, displayName: 'Disco', score: 100, isYou: false },
@@ -214,4 +215,19 @@ test('joining and hiding are explicit, conflicts and backend failures omit inter
     assert.equal(response.status, 503)
     assert.doesNotMatch(await response.text(), /internal/)
   }
+})
+
+test('only trial saves can unlock via the lower thresholds, with server replay and no gaps',async()=>{
+  const trial=setup(session,true,'2026-12-27T08:00:00.000Z')
+  const after=setup(session,true,'2027-01-10T08:00:00.000Z')
+  for(const [level,limit] of [[1,80],[2,85],[3,90],[4,95]]) {
+    trial.bestScores[level]=limit-1
+    assert.equal((await trial.POST(post(round(level+1)))).status,403)
+    trial.bestScores[level]=limit
+    assert.equal((await trial.POST(post(round(level+1)))).status,200)
+  }
+  after.bestScores[1]=80
+  assert.equal((await after.POST(post(round(2)))).status,403)
+  after.store.progress=async()=>({earned:[1],bestScores:after.bestScores,attemptCount:1,recent:[]})
+  assert.equal((await after.POST(post(round(2)))).status,200)
 })

@@ -1,5 +1,5 @@
 import { assets } from './assets'
-import { lessons, passed } from './lessons'
+import { lessons, cleared, guestLimit } from './lessons'
 
 export type ScoresView = {
   level: number
@@ -186,8 +186,8 @@ export function createScoresPanel(actions: Actions) {
     }
     get('guestNote').hidden = !online || signedIn
     get('guestInfo').textContent = view.canSavePass
-      ? 'Sign in to save your Level 1 pass and continue. Other guest rounds stay in this browser.'
-      : 'Play Level 1 as a guest. Sign in to save your scores and play Levels 2–24.'
+      ? 'Sign in to save your passes. Other guest scores stay in this browser.'
+      : guestLimit()===2 ? 'Play Levels 1 and 2 as a guest. Sign in to continue to Level 3.' : 'Play Level 1 as a guest. Sign in to save your scores and play Levels 2–24.'
     button('scoreSignIn').hidden = !online || signedIn
     button('scoreSignOut').hidden = !signedIn
     button('refreshScores').hidden = !online
@@ -200,7 +200,7 @@ export function createScoresPanel(actions: Actions) {
     tiles.forEach(({ tile, score, label }, i) => {
       const best = bests[i]
       score.textContent = String(best ?? '—')
-      tile.dataset.state = best == null ? 'unplayed' : passed(best) ? 'passed' : 'played'
+      tile.dataset.state = best == null ? 'unplayed' : cleared(best,i) ? 'passed' : 'played'
       tile.setAttribute('aria-label', label + ', ' + (best == null ? 'unplayed' : best + ' out of 100'))
     })
     get('scoreRecent').replaceChildren(...view.recent.map(round => {

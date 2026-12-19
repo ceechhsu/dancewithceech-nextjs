@@ -222,7 +222,7 @@ export default function HomeBeatFirstDemo({ studioEnabled }: { studioEnabled: bo
           <a className={styles.play} href="https://dancewithceech.com/beat-first">
             <Play size={19} aria-hidden fill="currentColor" /> Play BeatFirst V2
           </a>
-          <p>Level 1 is free. Sign in with Google for Levels 2–24.</p>
+          <p>Start as a guest. Sign in with Google to save your progress.</p>
         </div>
       </div>
     </section>

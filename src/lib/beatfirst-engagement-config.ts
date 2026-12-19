@@ -57,6 +57,6 @@ export function beatFirstStagingPathAllowed(pathname: string, accountsEnabled: b
       pathname === '/favicon.ico' || pathname === '/favicon.png' || pathname === '/logo-mark.png' ||
       pathname === '/_next/image' || pathname.startsWith('/_next/static/') || pathname.startsWith('/images/')) return true
   return accountsEnabled && (pathname.startsWith('/api/auth/') || pathname === '/auth/retry' ||
-    pathname === '/api/beatfirst/studio' ||
+    pathname === '/api/beatfirst/studio' || pathname === '/api/beatfirst/studio/activity' ||
     pathname === '/api/beatfirst/progress' || pathname === '/api/beatfirst/progress/check-in' || pathname === '/api/beatfirst/leaderboard')
 }
