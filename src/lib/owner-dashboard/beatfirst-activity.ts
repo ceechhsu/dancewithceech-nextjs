@@ -1,5 +1,5 @@
 import type { EventRow } from '../beatfirst-activity'
-import { baseline, launch, end, phaseAt, required } from '../beatfirst-trial'
+import { launch, end, phaseAt, required } from '../beatfirst-trial'
 import { dayOf, daysEnding } from './beatfirst'
 
 export type Observation=EventRow & {recorded_at:string}
@@ -52,7 +52,7 @@ export function buildActivity(rows:Observation[],directory:Map<string,string>|nu
       ms:result?.active_ms??0,completed:Number(score!==null),
       pass:score!==null && score>=required(e.level_id,phaseAt(at)==='trial')}
   }).sort((a,b)=>a.at.localeCompare(b.at))
-  const comparison={baseline:cohort(),trial:cohort()}
+  const trial=cohort()
   const seen=new Set<string>()
   const today=dayOf(asOf)
   for(const p of plays) {
@@ -60,15 +60,15 @@ export function buildActivity(rows:Observation[],directory:Map<string,string>|nu
     const first=!seen.has(person) && (!!e.user_id || !seenBrowsers.has(e.browser_id))
     seen.add(person)
     seenBrowsers.add(e.browser_id)
-    if(!first || e.level_id!==1 || at<baseline || at>=end) continue
-    const stats=at<launch?comparison.baseline:comparison.trial
+    if(!first || e.level_id!==1 || at<launch || at>=end) continue
+    const stats=trial
     stats.first++
     const same=sessions.get(session(e))!.filter(r=>Date.parse(r.recorded_at)>=Date.parse(at) &&
-      (!r.user_id || r.user_id===person) && Date.parse(r.recorded_at)<Date.parse(at<launch?launch:end))
+      (!r.user_id || r.user_id===person) && Date.parse(r.recorded_at)<Date.parse(end))
     function pass(level:number) {
       return same.some(r=>{
         const result=finishes.get(key(r))
-        return r.level_id===level && result?.level_id===level && (result.score??-1)>=required(level,at>=launch)
+        return r.level_id===level && result?.level_id===level && (result.score??-1)>=required(level,true)
       })
     }
     if(pass(1)) stats.passed1++
@@ -109,7 +109,7 @@ export function buildActivity(rows:Observation[],directory:Map<string,string>|nu
     return {days,total:summarize(total),bins,byDay:byDay.map(summarize),levels:levels.map(summarize),
       types:types.map(summarize),people:Array.from(accounts,([id,b])=>({...b,label:names.get(id)!,days:b.days.size}))}
   }
-  return {comparison,phase:phaseAt(asOf),periods:[period([today]),period(daysEnding(asOf,2).slice(0,1)),
+  return {trial,phase:phaseAt(asOf),periods:[period([today]),period(daysEnding(asOf,2).slice(0,1)),
     period(daysEnding(asOf,7)),period(daysEnding(asOf,30))]}
 }
 export type ActivityReport=ReturnType<typeof buildActivity>

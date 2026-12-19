@@ -25,7 +25,7 @@ function post(body: unknown, level = 1) {
   })
 }
 
-function setup(authSession: unknown = session, enabled = true, now = '2026-12-22T18:00:00.000Z') {
+function setup(authSession: unknown = session, enabled = true, now = '2026-12-18T18:00:00.000Z') {
   const recent: StudioAttempt[] = []
   const bestScores: Record<string, number> = {}
   const levels: number[] = []
@@ -65,7 +65,7 @@ test('guest and unverified sessions see only public entries and cannot write', a
     const response = await GET(new Request(endpoint + '?level=24&userId=google:player'))
     assert.equal(response.headers.get('cache-control'), 'private, no-store')
     assert.deepEqual(await response.json(), {
-      now: '2026-12-22T18:00:00.000Z', level: 24, owner: null, progress: null, profile: null,
+      now: '2026-12-18T18:00:00.000Z', level: 24, owner: null, progress: null, profile: null,
       entries: [
         { rank: 1, displayName: 'Dancer', score: 100, isYou: false },
         { rank: 1, displayName: 'Disco', score: 100, isYou: false },

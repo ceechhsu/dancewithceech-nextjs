@@ -2,6 +2,7 @@
 import {useState} from 'react'
 import {AudioLines, CalendarDays, Clock, LockKeyhole, Play, RefreshCw, Timer, Users} from 'lucide-react'
 import type {ActivityReport} from '@/lib/owner-dashboard/beatfirst-activity'
+import {launch,end} from '@/lib/beatfirst-trial'
 import {lessons} from '../../../studio/lessons'
 import s from './BeatFirstReport.module.css'
 
@@ -17,25 +18,24 @@ const short=(day:string)=>Number(day.slice(5,7))+'/'+Number(day.slice(8))
 const stamp=new Intl.DateTimeFormat('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZone:'America/Los_Angeles'})
 const dayLabel=(d:string)=>new Date(d+'T12:00Z').toLocaleDateString('en-US',{timeZone:'UTC',month:'short',day:'numeric',year:'numeric'})
 function Comparison({report}:{report:ActivityReport}) {
-  const {baseline:a,trial:b}=report.comparison
+  const {trial}=report
   const metrics=[
     ['first','First Level 1 starts'],['passed1','Passed Level 1'],['started2','Started Level 2'],
     ['passed2','Passed Level 2'],['signed','Signed in during play'],['started3','Started Level 3'],['returned','Returned next day'],
   ] as const
-  const state={setup:'Starts Dec 20',baseline:'Baseline in progress',trial:'Trial in progress',complete:'Trial ended'}
-  if(report.phase==='complete' && report.periods[0].days[0]>='2027-02-18') return <section className={s.block}><h2>Level 2 trial closed</h2><p>Baseline records have begun to expire. The full comparison is no longer available.</p></section>
+  const state={setup:'Trial scheduled',trial:'Trial in progress',complete:'Trial ended'}
+  if(Date.parse(report.periods[0].days[0]) >= Date.parse(launch)+59*86400000) return <section className={s.block}><h2>Level 2 trial closed</h2><p>The full trial period is outside the activity history.</p></section>
   return <section className={s.block}>
     <h2>How many players reach Level 2?</h2>
-    <p>{state[report.phase]} · The trial changes both the pass marks and when guests sign in. Dates are Pacific time.</p>
-    <div className={s.scroll}><table className={s.data+" "+s.compare}><thead><tr><th>First session</th><th>Baseline<small>Dec 20–26</small></th><th>Trial<small>Dec 27–Jan 9</small></th><th>Change</th></tr></thead>
+    <p>{state[report.phase]} · {stamp.format(new Date(launch))} – {stamp.format(new Date(end))} PT</p>
+    <p>The new rules went live without a baseline week. These figures show trial activity only.</p>
+    <div className={s.scroll}><table className={s.data+" "+s.compare}><thead><tr><th>First session</th><th>Players</th><th>Eligible</th><th>Rate</th></tr></thead>
     <tbody>{metrics.map(([key,label])=>{
-      const da=key==='returned'?a.eligible:a.first, db=key==='returned'?b.eligible:b.first
-      const diff=da&&db?Math.round(1000*(b[key]/db-a[key]/da))/10:0
-      const cell=(n:number,d:number)=>!d?'—':key==='first'?n:n+' / '+d+' · '+pct(n,d)
-      return <tr key={key} data-focus={key==='started2'||key==='returned'}><th>{label}</th><td>{cell(a[key],da)}</td><td>{cell(b[key],db)}</td>
-        <td>{da&&db&&key!=='first'?(diff>0?'+':'')+diff+' pp':'—'}</td></tr>
+      const eligible=key==='returned'?trial.eligible:trial.first
+      return <tr key={key} data-focus={key==='started2'||key==='returned'}><th>{label}</th><td>{trial[key]}</td>
+        <td>{key==='first'?'—':eligible}</td><td>{key==='first'?'—':pct(trial[key],eligible)}</td></tr>
     })}</tbody></table></div>
-    <p>First observed players who began on Level 1. The same tab session ends after 30 idle minutes. Next-day rates include only players with a full following day. Changes are in percentage points.</p>
+    <p>First observed players who began on Level 1. The same tab session ends after 30 idle minutes. Next-day rates include only players with a full following day.</p>
   </section>
 }
 export default function BeatFirstActivity({report,asOf}:{report:ActivityReport|null;asOf:string}) {

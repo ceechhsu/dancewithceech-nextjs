@@ -88,7 +88,7 @@ const slots = Array.from({length:8},(_,i)=>{
   return el
 })
 function refreshLevels() {
-  $('passMark').textContent=target(level)+'/100 to pass'
+  $('passMark').textContent=loaded ? target(level)+'/100 to pass' : 'Loading target…'
   $('playRules').textContent=guestLimit()===2
     ? 'Play Levels 1 and 2 as a guest. Score 80, then 85. Sign in with Google for Level 3. Score 90 there and 95 from Level 4 on. Extra taps lower your score.'
     : 'Play Level 1 as a guest. Score 95/100 to pass, then sign in with Google to save your pass and play Levels 2–24. Extra taps lower your score.'

@@ -5,16 +5,16 @@ import { readFile } from 'node:fs/promises'
 import { PGlite } from '@electric-sql/pglite'
 import { activity, type EventRow } from '../src/lib/beatfirst-activity'
 import { buildActivity, type Observation } from '../src/lib/owner-dashboard/beatfirst-activity'
-import { phaseAt, baseline, launch, end } from '../src/lib/beatfirst-trial'
+import { phaseAt, launch, end } from '../src/lib/beatfirst-trial'
 import { canPlay, readHandoff, resumeLevel } from '../studio/access'
 import { configureRules, passed, target } from '../studio/lessons'
 
-test('Pacific calendar boundaries, guest gates and both pass proofs',()=>{
-  for (const [stamp,before,during] of [[baseline,'setup','baseline'],[launch,'baseline','trial'],[end,'trial','complete']]) {
+test('Immediate rollout boundaries, guest gates and both pass proofs',()=>{
+  for (const [stamp,before,during] of [[launch,'setup','trial'],[end,'trial','complete']]) {
     assert.equal(phaseAt(stamp),during)
     assert.equal(phaseAt(new Date(Date.parse(stamp)-1).toISOString()),before)
   }
-  assert.equal(Date.parse(launch)-Date.parse(baseline),7*86400000)
+  assert.equal(phaseAt('2026-12-19T22:10:00.000Z'),'trial')
   assert.equal(Date.parse(end)-Date.parse(launch),14*86400000)
   configureRules(true)
   assert.deepEqual([0,1,2,3,23].map(target),[80,85,90,95,95])
@@ -58,20 +58,18 @@ test('one fresh player per cohort, first session only, Pacific next day and no r
   const make=(id:string,at:string,level:number,user:string|null=null,session='tab1'):Observation=>({
     round_id:id,browser_id:'browser-'+id[0],session_id:session,level_id:level,
     recorded_at:at,event:level?'start':'signin',score:null,active_ms:0,user_id:user})
-  const a=make('a1',baseline,1)
+  const a=make('a1',launch,1)
   const b=make('b1','2026-12-28T07:45:00Z',1)
   const rows:Observation[]=[a,{...a,event:'end',active_ms:1100,score:94},
-    make('a2','2026-12-20T08:10:00Z',2,'google:other','elsewhere'),
+    make('a2','2026-12-19T23:10:00Z',2,'google:other','elsewhere'),
     b,{...b,event:'end',active_ms:1100,score:80},
     make('b2','2026-12-28T07:46:00Z',2),
     make('bs','2026-12-28T07:47:00Z',0,'google:test'),
     make('b3','2026-12-28T08:05:00Z',3,'google:test'),
     make('b4','2026-12-28T09:15:00Z',1,'google:test','tab2')]
   const data=buildActivity(rows,new Map([['google:test','Test']]),'2026-12-29T08:00:00Z')
-  assert.equal(data.comparison.baseline.started2,0)
-  assert.equal(data.comparison.baseline.passed1,0)
-  assert.deepEqual(data.comparison.trial,{first:1,passed1:1,started2:1,passed2:0,signed:1,started3:1,eligible:1,returned:1})
-  assert.equal(buildActivity(rows,null,'2026-12-28T23:30:00Z').comparison.trial.eligible,0)
+  assert.deepEqual(data.trial,{first:2,passed1:2,started2:1,passed2:0,signed:1,started3:1,eligible:2,returned:1})
+  assert.equal(buildActivity(rows,null,'2026-12-28T23:30:00Z').trial.eligible,1)
   const week=data.periods[2]
   assert.equal(week.people.length,1)
   assert.equal(week.people[0].label,'Test')
