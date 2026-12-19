@@ -1,7 +1,10 @@
+import type { TieNotice } from '../src/lib/beatfirst-studio-service'
+import { createPodium, podiumMarkup } from './podium'
 import { assets } from './assets'
 import { lessons, cleared, guestLimit } from './lessons'
 
 export type ScoresView = {
+  notice?: TieNotice
   level: number
   bests: readonly number[]
   attemptCount: number
@@ -21,6 +24,7 @@ export type ScoresView = {
 type Actions = {
   level: (n: number) => void
   profile: (displayName: string, listed: boolean) => void
+  dismiss: (id:string) => void
   signIn: () => void
   signOut: () => void
   retry: () => void
@@ -49,10 +53,15 @@ export function createScoresPanel(actions: Actions) {
       </div>
       <div role="tablist" aria-label="Scores">
         <button type="button" id="recordsTab" role="tab" aria-selected="true" aria-controls="scoreRecords">My records</button>
-        <button type="button" id="topTab" role="tab" aria-selected="false" aria-controls="scoreTop" tabindex="-1">Top 10</button>
+        <button type="button" id="topTab" role="tab" aria-selected="false" aria-controls="scoreTop" tabindex="-1"><svg aria-hidden="true"><use href="#cup"/></svg> Top 10</button>
       </div>
     </div>
     <div id="scoresBody">
+      <div id="tieAlert" hidden>
+        <h3 id="tieHeading"></h3><p id="tieReason"></p>
+        <div class="row"><button id="viewTie">View Top 10</button><button id="dismissTie">Dismiss</button></div>
+      </div>
+      <label class="boardToggle guestBoard" id="guestChoice" hidden><input id="scoresListed" type="checkbox" checked><span>New player? Show my qualifying scores in the public Top 10 under a random nickname.<small>Edit your nickname or hide scores anytime in Scores → Top 10.</small></span></label>
       <div class="scoreAccount">
         <p id="scoreAccountLabel"></p>
         <button type="button" id="scoreSignIn" hidden>Sign in with Google</button>
@@ -74,26 +83,7 @@ export function createScoresPanel(actions: Actions) {
         <p id="noRounds">Finish a round to see your timing score here.</p>
       </section>
       <section id="scoreTop" role="tabpanel" aria-labelledby="topTab" tabindex="0" hidden>
-        <div class="leaderChoice">
-          <select id="scoreLevel" aria-label="Leaderboard level"></select>
-          <div>Your best<strong id="levelBest"></strong></div>
-        </div>
-        <form id="scoreProfile" hidden>
-          <div class="row">
-            <label for="publicName">Public nickname</label>
-            <button type="button" id="hideScores">Hide my scores</button>
-          </div>
-          <div class="scoreNameEntry">
-            <input id="publicName" type="text" placeholder="Nickname" autocomplete="off" autocapitalize="off"
-              spellcheck="false" aria-describedby="nameHelp nameError" required>
-            <button type="submit" id="listScores">Join Top 10</button>
-          </div>
-          <p id="nameError" role="alert"></p>
-          <p id="nameHelp"></p>
-        </form>
-        <h3>Leaderboard</h3>
-        <ol id="leaderEntries" aria-label="Top scores"></ol>
-        <p id="noEntries"></p>
+        ${podiumMarkup}
       </section>
     </div>`
   const get = <T extends HTMLElement = HTMLElement>(id:string) => panel.querySelector<T>('#' + id)!
@@ -106,6 +96,8 @@ export function createScoresPanel(actions: Actions) {
       tab.tabIndex = i === index ? 0 : -1
       get(tab.getAttribute('aria-controls')!).hidden = i !== index
     })
+    panel.classList.toggle('viewTop',index===1)
+    button('viewTie').hidden=index===1 && get('viewTie').dataset.here==='true'
     body.scrollTop = 0
   }
   tabs.forEach((tab, i) => {
@@ -124,11 +116,9 @@ export function createScoresPanel(actions: Actions) {
   button('scoreSignOut').onclick = () => actions.signOut()
   button('refreshScores').onclick = () => actions.retry()
 
-  const picker = get<HTMLSelectElement>('scoreLevel')
-  picker.onchange = () => actions.level(Number(picker.value))
+  const renderPodium = createPodium(panel, actions)
   const tiles = lessons.map((song, index) => {
     const label = 'Level ' + (index + 1)
-    picker.add(new Option(label + ' · ' + song.title, String(index + 1)))
     const tile = document.createElement('li')
     tile.dataset.level = String(index + 1)
     const cover = document.createElement('img')
@@ -140,41 +130,10 @@ export function createScoresPanel(actions: Actions) {
     return { tile, score, label }
   })
 
-  const name = get<HTMLInputElement>('publicName')
-  const form = get<HTMLFormElement>('scoreProfile')
-  let savedName = ''
-  function resetError() {
-    name.removeAttribute('aria-invalid')
-    get('nameError').textContent = ''
-  }
-  name.oninput = resetError
-  form.onsubmit = event => {
-    event.preventDefault()
-    if (form.hidden || button('listScores').disabled) return
-    const value = name.value.trim().replace(/\s+/g, ' ')
-    if (!/^[a-zA-Z0-9 ._-]{3,20}$/.test(value)) {
-      get('nameError').textContent = 'Use 3–20 characters from A–Z, 0–9, spaces, periods, underscores or hyphens.'
-      name.setAttribute('aria-invalid', 'true')
-      name.focus()
-      return
-    }
-    name.value = value
-    actions.profile(value, true)
-  }
-  button('hideScores').onclick = () => {
-    name.value = savedName
-    resetError()
-    actions.profile(savedName, false)
-  }
-  panel.addEventListener('close', () => {
-    name.value = savedName
-    resetError()
-    body.scrollTop = 0
-  })
+  panel.addEventListener('close', () => { body.scrollTop = 0 })
 
   function render(view: ScoresView) {
-    const { bests, level, attemptCount, online, signedIn, loading, profile } = view
-    const listed = !!profile?.listed
+    const { bests, attemptCount, online, signedIn, loading } = view
     const rewards = view.rewards
     get('accountRewards').hidden = !signedIn || !rewards
     if (rewards) {
@@ -184,14 +143,32 @@ export function createScoresPanel(actions: Actions) {
       get('dailyBonus').textContent = (rewards.restarted ? 'Welcome back! Your streak restarted. ' : '') +
         (rewards.awarded ? '+25 points for today’s check-in.' : 'Daily bonus collected. Come back tomorrow!')
     }
+    const notice=view.notice
+    get('tieAlert').hidden=!notice
+    if (notice) {
+      const next=notice.priorRank+1
+      get('tieHeading').textContent='Level '+notice.levelId+' · You moved from #'+notice.priorRank+' to #'+next
+      get('tieReason').textContent='Your best is still '+notice.score+'. Another player matched it more recently and moved ahead. Play again and match your best to move ahead of the tie.'
+      button('dismissTie').disabled=button('viewTie').disabled=loading
+      button('dismissTie').onclick=()=>actions.dismiss(notice.id)
+      button('viewTie').onclick=()=>{
+        select(1)
+        actions.level(notice.levelId)
+        button('topTab').focus()
+      }
+      button('viewTie').dataset.here=String(view.level===notice.levelId)
+      button('viewTie').hidden=view.level===notice.levelId && panel.classList.contains('viewTop')
+    }
+    panel.classList.toggle('hasAccount',signedIn)
+    get('guestChoice').hidden=!online||signedIn
     get('guestNote').hidden = !online || signedIn
     get('guestInfo').textContent = view.canSavePass
-      ? 'Sign in to save your passes. Other guest scores stay in this browser.'
+      ? 'Sign in to save your passes. Guest rounds stay off the Top 10.'
       : guestLimit()===2 ? 'Play Levels 1 and 2 as a guest. Sign in to continue to Level 3.' : 'Play Level 1 as a guest. Sign in to save your scores and play Levels 2–24.'
     button('scoreSignIn').hidden = !online || signedIn
     button('scoreSignOut').hidden = !signedIn
     button('refreshScores').hidden = !online
-    for (const id of ['refreshScores', 'scoreSignIn', 'scoreSignOut', 'listScores', 'hideScores']) {
+    for (const id of ['refreshScores', 'scoreSignIn', 'scoreSignOut']) {
       button(id).disabled = loading
     }
     get('scoreAccountLabel').textContent = signedIn ? 'Signed in' : online ? 'Save across devices' : 'Saved in this browser'
@@ -214,34 +191,7 @@ export function createScoresPanel(actions: Actions) {
     }))
     get('noRounds').hidden = loading || view.recent.length > 0
 
-    picker.value = String(level)
-    picker.disabled = loading
-    get('levelBest').textContent = String(bests[level - 1] ?? '—')
-    form.hidden = !online || !signedIn
-    const currentName = signedIn ? profile?.displayName ?? '' : ''
-    if (currentName !== savedName || !signedIn) {
-      savedName = currentName
-      name.value = savedName
-      resetError()
-    }
-    name.readOnly = loading
-    button('hideScores').hidden = !listed
-    button('listScores').textContent = listed ? 'Save name' : 'Join Top 10'
-    get('nameHelp').textContent = listed ? 'Your nickname and top scores are public.' :
-      'Joining makes your nickname and qualifying scores public on all levels.'
-    const entries = online ? view.entries.slice(0, 10) : []
-    get('leaderEntries').replaceChildren(...entries.map(entry => {
-      const row = document.createElement('li')
-      const player = element('b', entry.displayName)
-      player.dir = 'auto'
-      row.dataset.you = String(entry.isYou)
-      if (entry.isYou) player.append(element('small', 'You'))
-      row.append(element('span', String(entry.rank)), player, element('strong', String(entry.score)))
-      return row
-    }))
-    get('noEntries').hidden = loading || entries.length > 0 || !!view.message
-    get('noEntries').textContent = online ? 'No public scores yet for Level ' + level + '.' :
-      'Top 10 is unavailable offline. You can still track your personal bests.'
+    renderPodium(view)
   }
-  return { render }
+  return { render, select }
 }

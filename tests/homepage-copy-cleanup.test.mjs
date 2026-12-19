@@ -24,5 +24,14 @@ test("BeatFirst copy describes the rhythm trainer and free action plainly", () =
   assert.doesNotMatch(source, /unlock real dance move tutorials|15 beats/);
   assert.match(source, /BeatFirst V2 is here/);
   assert.match(source, /Play BeatFirst V2/);
-  assert.match(source, /Level 1 is free\. Sign in with Google for Levels 2–24\./);
+  assert.match(source, /Start as a guest\. Sign in with Google to save your progress\./);
+  assert.doesNotMatch(source, /Sign in with Google for Levels 2–24/);
+});
+
+test("the homepage opens Challenge a Friend only when the challenge release is enabled", () => {
+  const home = fs.readFileSync(path.join(siteRoot, "src/app/page.tsx"), "utf8");
+  assert.match(home, /const challenges = beatFirstChallengesEnabled\(\)/);
+  assert.match(home, /challenges && \(\s*<a href="\/beat-first#challenge=new"/);
+  assert.match(home, /Challenge Mode is here/);
+  assert.match(home, /Challenge a friend/);
 });

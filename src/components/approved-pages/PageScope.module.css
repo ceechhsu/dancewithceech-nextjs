@@ -31,3 +31,23 @@
   .scope [data-approved-testimonials] p span { opacity:1!important; filter:none!important; transform:none!important; }
   .scope [data-approved-testimonials] div:has(> h3) { opacity:1!important; transform:none!important; }
 }
+
+.beatFirstUpdate {
+  display:flex; align-items:center; justify-content:center; gap:14px;
+  padding:10px 20px; min-height:52px; background:linear-gradient(105deg,#20172e,#382445,#20172e);
+  color:#fff7ed; font-size:14px; line-height:1.4; text-decoration:none;
+  border-bottom:1px solid #ffcd633b;
+}
+.beatFirstUpdate .newLabel {
+  font-size:11px; text-transform:uppercase; font-weight:800; letter-spacing:.06em;
+  background:#ffda7f; color:#25182b; border-radius:6px; padding:4px 8px;
+}
+.beatFirstUpdate strong { color:#ffda7f; white-space:nowrap; }
+.beatFirstUpdate:hover strong { text-decoration:underline; text-underline-offset:3px; }
+.scope .beatFirstUpdate:focus-visible { outline-offset:-4px; }
+@media(max-width:860px) { .challengeDetail{display:none} }
+@media(max-width:560px) {
+  .beatFirstUpdate{display:grid; grid-template-columns:auto auto; gap:3px 14px; font-size:13px; padding:10px 12px}
+  .beatFirstUpdate .newLabel{justify-self:start; padding:0; background:transparent; color:#ffda7f; font-size:10px}
+  .beatFirstUpdate strong{grid-column:2; grid-row:1/3}
+}

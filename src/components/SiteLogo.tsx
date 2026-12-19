@@ -1,9 +1,11 @@
+import { WinterLogo } from "@/components/WinterCelebration";
 import Image from "next/image";
 import Link from "next/link";
 
 export default function SiteLogo() {
   return (
-    <Link href="/" prefetch={false} className="flex min-h-11 shrink-0 items-center gap-2" style={{ textDecoration: "none" }}>
+    <Link href="/" prefetch={false} className="flex min-h-11 shrink-0 items-center gap-2" style={{ textDecoration: "none", position: "relative" }}>
+      <WinterLogo />
       <Image
         src="/logo-mark.png"
         alt="DanceWithCeech"

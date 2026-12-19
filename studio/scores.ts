@@ -9,7 +9,7 @@ import { passKey, readHandoff, type GuestPass } from './access'
 
 type Result = ScoresView['recent'][number] & { id: string }
 type Pending = { result:Result, taps:number[] }
-type Snapshot = Pick<ScoresView, 'level'|'entries'|'profile'> & {
+type Snapshot = Pick<ScoresView, 'level'|'entries'|'profile'|'notice'> & {
   owner:string|null
   now:string
   progress:null|{earned?:number[],bestScores:Record<string,number>,attemptCount:number,recent:Result[]}
@@ -23,6 +23,20 @@ export class SessionCheckError extends Error {}
 
 const proofKey=passKey+'/proof'
 const loginKey=passKey+'/login'
+const preferenceKey=passKey+'/top10'
+function returningPreference() {
+  const url=new URL(location.href)
+  const marker=url.searchParams.get('board')
+  if(!marker)return
+  url.searchParams.delete('board')
+  history.replaceState(history.state,'',url)
+  try {
+    const saved=JSON.parse(sessionStorage.getItem(preferenceKey)??'null')
+    sessionStorage.removeItem(preferenceKey)
+    const elapsed=Date.now()-saved?.created
+    if(marker===saved?.marker && elapsed>=0 && elapsed<900000 && typeof saved.listed==='boolean')return saved.listed as boolean
+  } catch {}
+}
 function returningPass() {
   const url=new URL(location.href)
   const marker=url.searchParams.get('continue')
@@ -81,6 +95,7 @@ export function createRecords(onChange:(bests:number[])=>void) {
     if(!Number.isFinite(refreshAt) || refreshAt<=performance.now()) refreshAt=Infinity
     if(!owner) readGuest()
   }
+  let preference=returningPreference()
   let returning=returningPass()
   let redirecting=false
   async function checkSession() {
@@ -156,9 +171,13 @@ export function createRecords(onChange:(bests:number[])=>void) {
       if (!owner) return
       await sync({type:'profile',displayName,listed})
     }),
+    dismiss: id=>void enqueue(()=>sync({type:'dismissTie',id})),
     signIn: ()=>void auth(true),
     signOut: ()=>void auth(false),
   })
+  // Include the Scores checkbox, which is created by createScoresPanel.
+  const choices=Array.from(document.querySelectorAll<HTMLInputElement>('.guestBoard input'))
+  choices.forEach(input=>input.onchange=()=>choices.forEach(c=>{ c.checked=input.checked }))
   function render() {
     const progress=snapshot?.progress
     const waiting=pending.filter(p=>!progress?.recent.some(a=>a.id===p.result.id))
@@ -171,7 +190,9 @@ export function createRecords(onChange:(bests:number[])=>void) {
     trigger.dataset.sync=needsSync?(busy?'saving':'pending'):connected&&!known?'offline':owner?'account':'guest'
     document.getElementById('scoreState')!.textContent=connected?
       needsSync?(busy?'Saving…':'Sync needed'):!known?(busy?'Loading…':'Offline'):owner?(rewards?rewards.streak+'d · '+rewards.points.toLocaleString()+' pts':'My records'):'Sign in':''
+    if(owner && snapshot?.notice && !needsSync)document.getElementById('scoreState')!.textContent='New rank update'
     panel.render({
+      notice:owner?snapshot?.notice:undefined,
       bests:bests(), attemptCount:owner?(progress?.attemptCount??0)+waiting.length:guestCount,
       recent,level:selected, entries:snapshot?.level===selected?snapshot.entries:[],
       profile:snapshot?.profile??null,signedIn:!!owner,online:connected,loading:busy>0||redirecting,
@@ -222,15 +243,27 @@ export function createRecords(onChange:(bests:number[])=>void) {
     known=true
     snapshot=data
     restoreRules(data)
-    if(!owner) returning=[]
+    if(!owner) {returning=[];preference=undefined}
     void dailyBonus()
   }
+  const isNewPlayer=()=>!!owner && snapshot?.progress?.attemptCount===0 && !snapshot.profile
   async function flush() {
+    if(owner && preference!==undefined) {
+      const listed=preference
+      preference=undefined
+      if(isNewPlayer() && !pending.length) {
+        try { await sync({type:'newPlayer',listed}) }
+        catch(error) {
+          if(error instanceof Error && error.message===changed) throw error
+          message='Check your Top 10 settings in Scores. Your round can still be saved.'
+        }
+      }
+    }
     while(owner && returning.length) {
       const pass=returning[0]
       const has=(n:number)=>cleared(snapshot?.progress?.bestScores[n]??0,n-1)
       if(pass.levelId===1 || has(1)) {
-        if(!has(pass.levelId)) await sync(pass)
+        if(!has(pass.levelId)) await sync({...pass,type:'guestPass'})
       }
       returning.shift()
     }
@@ -245,7 +278,7 @@ export function createRecords(onChange:(bests:number[])=>void) {
     if(!connected) { render(); return Promise.resolve() }
     return enqueue(async()=>{ await sync(); await flush() })
   }
-  function auth(signIn:boolean) {
+  function auth(signIn:boolean, challenge?:string) {
     if(redirecting || busy || (signIn ? owner!==null : owner===null)) return
     return enqueue(async()=>{
       if(!connected) return
@@ -263,7 +296,7 @@ export function createRecords(onChange:(bests:number[])=>void) {
         try { sessionStorage.setItem(loginKey,String(Date.now())) } catch {}
       }
       const [guestPass,second]=transferable()
-      if(signIn && guestPass) {
+      if(signIn && !challenge && guestPass) {
         try {
           sessionStorage.setItem(passKey,JSON.stringify({...guestPass,created:Date.now(),second:second && {...second,created:Date.now()}}))
           callbackUrl+='?continue='+guestPass.id
@@ -271,6 +304,14 @@ export function createRecords(onChange:(bests:number[])=>void) {
           // Sign-in still works with disabled browser storage. In that case
           // a new player will need to play Level 1 while signed in.
         }
+      }
+      if(challenge) callbackUrl+='?challenge='+encodeURIComponent(challenge)
+      if(signIn && !challenge && choices.length) {
+        const marker=uuid()
+        try {
+          sessionStorage.setItem(preferenceKey,JSON.stringify({marker,created:Date.now(),listed:choices.every(choice=>choice.checked)}))
+          callbackUrl+=(callbackUrl.includes('?')?'&':'?')+'board='+marker
+        } catch { /* Missing preference never opts someone into sharing. */ }
       }
       const {url}=await request('/api/auth/'+(signIn?'signin/google':'signout'),{
         method:'POST',headers:{'X-Auth-Return-Redirect':'1','Content-Type':'application/x-www-form-urlencoded'},
@@ -320,6 +361,13 @@ export function createRecords(onChange:(bests:number[])=>void) {
   })
   return {
     bests, save, refresh,
+    needsChoice:()=>isNewPlayer() && preference===undefined && !pending.length,
+    chooseVisibility(listed:boolean) {
+      preference=listed
+      void enqueue(flush)
+    },
+    owner:()=>owner,
+    challengeLogin:async(id:string)=>{ await auth(true,id); return redirecting },
     signedIn:()=>!!owner,
     canSavePass:()=>transferable().length===guestLimit() && connected && !owner,
     hasFirstProof:()=>!!proofs[0] && passed(proofs[0].score,0),
@@ -336,6 +384,7 @@ export function createRecords(onChange:(bests:number[])=>void) {
     },
     open(level:number) {
       selected=level
+      panel.select(0)
       render()
       dialog.showModal()
       void refresh()

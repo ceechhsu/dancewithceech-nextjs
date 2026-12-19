@@ -1,3 +1,4 @@
+import { randomNickname } from '../../studio/nickname'
 import { createChartRound } from '../../studio/round'
 import { advanceRound, LEVEL, summarize, tapRound } from '../components/beatfirst-preview/engine'
 import { normalizeDisplayName } from '../components/beatfirst-preview/leaderboard-model'
@@ -7,17 +8,20 @@ import charts from './beatfirst-studio-charts.json'
 
 export type StudioProfile = { displayName: string; listed: boolean }
 export type StudioAttempt = {
-  id: string; levelId: number; score: number; hits: number; total: number; bestStreak: number; completedAt: string
+  guestPass?: boolean; id: string; levelId: number; score: number; hits: number; total: number; bestStreak: number; completedAt: string
 }
 export type StudioProgress = { earned?: number[]; bestScores: Record<string, number>; attemptCount: number; recent: StudioAttempt[] }
+export type TieNotice = { id: string; levelId: number; score: number; priorRank: number }
 export type StudioRow = { rank: number; userId: string; displayName: string; score: number }
 export class StudioConflict extends Error {}
 
 export interface StudioStore {
   progress(userId: string): Promise<StudioProgress>
+  notice(userId: string): Promise<TieNotice | null>
+  dismiss(userId: string, id: string): Promise<void>
   top(levelId: number): Promise<StudioRow[]>
   profile(userId: string): Promise<StudioProfile | null>
-  saveProfile(userId: string, profile: StudioProfile): Promise<void>
+  saveProfile(userId: string, profile: StudioProfile, createOnly?: boolean): Promise<void>
   save(userId: string, attempt: StudioAttempt): Promise<void>
 }
 
@@ -56,7 +60,7 @@ export async function readBody(request: Request): Promise<Record<string, unknown
 }
 
 // Replay the same 16- or 32-beat chart as the client, using only server-owned timing data.
-function replay(body: Record<string, unknown>): StudioAttempt | null {
+export function replay(body: Record<string, unknown>): StudioAttempt | null {
   const { id, levelId, taps } = body
   if (body.type !== 'attempt' || Object.keys(body).length !== 4 ||
       typeof id !== 'string' || !uuid.test(id) ||
@@ -80,8 +84,11 @@ async function snapshot(store: StudioStore, level: number, owner: string | null,
   const [rows, profile, progress] = await Promise.all([
     store.top(level), owner ? store.profile(owner) : null, owner ? store.progress(owner) : null,
   ])
+  // A notice outage must never interrupt playing or saving scores.
+  const notice = owner && profile?.listed ? await store.notice(owner).catch(() => null) : null
   return json({
     level, owner, now,
+    ...(notice ? {notice:{id:notice.id, levelId:notice.levelId, score:notice.score, priorRank:notice.priorRank}} : {}),
     profile: profile && { displayName: profile.displayName, listed: profile.listed },
     entries: rows.map(({ rank, displayName, score, userId }) => ({ rank, displayName, score, isYou: owner !== null && userId === owner })),
     progress,
@@ -115,6 +122,29 @@ export function createStudioHandlers(deps: {
       }
       let body: Record<string, unknown>
       try { body = await readBody(request) } catch { return json({ error: invalid }, 400) }
+      if (body.type === 'dismissTie') {
+        if (Object.keys(body).length !== 2 || typeof body.id !== 'string' || !uuid.test(body.id)) return json({error:invalid},400)
+        const store = deps.getStore()
+        await store.dismiss(owner, body.id)
+        return await snapshot(store, level, owner, now)
+      }
+      if (body.type === 'newPlayer') {
+        if (Object.keys(body).length !== 2 || typeof body.listed !== 'boolean') return json({ error: invalid }, 400)
+        const store = deps.getStore()
+        // Never turn a previous private score or an explicit opt-out into a public one.
+        // A concurrent edit wins even if it arrives between this check and the insert.
+        if (!await store.profile(owner) && (await store.progress(owner)).attemptCount === 0) {
+          for (let i = 0; i < 5; i++) {
+            try {
+              await store.saveProfile(owner, { displayName: randomNickname(), listed: body.listed }, true)
+              break
+            } catch (error) {
+              if (!(error instanceof StudioConflict) || i === 4) throw error
+            }
+          }
+        }
+        return await snapshot(store, level, owner, now)
+      }
       if (body.type === 'profile') {
         if (Object.keys(body).length !== 3 || typeof body.listed !== 'boolean') return json({ error: invalid }, 400)
         let displayName: string
@@ -124,8 +154,12 @@ export function createStudioHandlers(deps: {
         await store.saveProfile(owner, { displayName, listed: body.listed })
         return await snapshot(store, level, owner, now)
       }
-      const attempt = replay(body)
-      if (!attempt) return json({ error: invalid }, 400)
+      // A guest pass is validated and saved for progress only. Signing in
+      // later does not turn that earlier round into a public competition entry.
+      const transfer = body.type === 'guestPass'
+      const attempt = replay(transfer ? {...body,type:'attempt'} : body)
+      if (!attempt || (transfer && attempt.levelId>2)) return json({ error: invalid }, 400)
+      if (transfer) attempt.guestPass=true
       const store = deps.getStore()
       if (attempt.levelId > 1) {
         const { bestScores, earned } = await store.progress(owner)

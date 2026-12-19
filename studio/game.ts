@@ -1,3 +1,5 @@
+import { createChallenges } from './challenges'
+import type { MatchView } from '../src/lib/beatfirst-duels'
 import { initializeGoogleAnalytics } from '../src/lib/analytics/client'
 import { advanceRound, LEVEL, summarize, tapRound } from '../src/components/beatfirst-preview/engine'
 import { createCast } from './cast'
@@ -36,7 +38,10 @@ const scores=$<HTMLDialogElement>('scoresPanel')
 const scoresButton=$<HTMLButtonElement>('best')
 scoresButton.disabled=true
 const milestone=setupMilestone(audio)
-const modalOpen=()=>levelThreePrompt.open||help.open||cast.picker.open||tutorial.isOpen()||scores.open||milestone.isOpen()
+const introBoard=$<HTMLDialogElement>('introBoard')
+const challenge=$<HTMLButtonElement>('challenge')
+let match:MatchView|null=null,returnLevel=0
+const modalOpen=()=>challenges.isOpen()||introBoard.open||levelThreePrompt.open||help.open||cast.picker.open||tutorial.isOpen()||scores.open||milestone.isOpen()
 let taps:number[]=[]
 const records=createRecords(updated=>{
   bests=updated
@@ -46,10 +51,38 @@ const records=createRecords(updated=>{
     ready(undefined,false)
   } else refreshLevels()
 })
+const challenges=createChallenges({
+  current:()=>level+1,owner:records.owner,
+  signIn:id=>{void records.challengeLogin(id).then(redirecting=>{
+    if(!redirecting && challenges.isOpen())$('matchError').textContent='If sign-in didn’t open, please try again.'
+  })},
+  play:m=>{
+    if(!m.token||!records.signedIn()||isActive())return
+    stopTip()
+    document.body.classList.remove('guestPass','milestonePassed')
+    returnLevel=level
+    match=m
+    document.body.classList.add('inMatch')
+    select(m.level-1)
+    ready()
+  }
+})
+function exitMatch(){
+  match=null
+  document.body.classList.remove('inMatch')
+  select(returnLevel)
+  ready()
+}
+challenge.onclick=()=>{
+  if(!loaded||isActive()||modalOpen()||phase==='results'&&closeResults.disabled)return
+  stopTip()
+  if(match){exitMatch();return}
+  challenges.open()
+}
 let bests=records.bests()
 // The one-time sign-in marker has been removed before the page view.
 if (live) initializeGoogleAnalytics()
-const available=(index:number)=>canPlay(bests,index,records.signedIn()) &&
+const available=(index:number):boolean=>match?index===match.level-1:canPlay(bests,index,records.signedIn()) &&
   (records.signedIn() || index===0 || records.hasFirstProof())
 const resume=()=>records.signedIn() || records.hasFirstProof() ? resumeLevel(bests,records.signedIn()) : 0
 let level=resumeLevel(bests,records.signedIn()), track=lessons[level], round=chart(level)
@@ -63,6 +96,8 @@ const report = (message:string) => { $('status').textContent = message }
 
 function show(next:typeof phase) {
   phase = next
+  challenge.disabled=!loaded||next!=='ready'
+  challenge.textContent=match?'Leave challenge':'Challenge a friend'
   scoresButton.disabled=next!=='ready' || !loaded
   document.body.dataset.state = next
   if (!isActive()) document.body.classList.remove('listening')
@@ -90,7 +125,7 @@ const slots = Array.from({length:8},(_,i)=>{
   return el
 })
 function refreshLevels() {
-  $('passMark').textContent=loaded ? target(level)+'/100 to pass' : 'Loading target…'
+  $('passMark').textContent=match?'Private · Round '+match.round:loaded ? target(level)+'/100 to pass' : 'Loading target…'
   $('playRules').textContent=guestLimit()===2
     ? 'Play Levels 1 and 2 as a guest. Score 80, then 85. Sign in with Google for Level 3. Score 90 there and 95 from Level 4 on. Extra taps lower your score.'
     : 'Play Level 1 as a guest. Score 95/100 to pass, then sign in with Google to save your pass and play Levels 2–24. Extra taps lower your score.'
@@ -155,7 +190,7 @@ function select(i:number) {
   document.querySelector('.studioNo')!.textContent=endurance?'Los Angeles':'Studio 01'
   document.querySelector('.mobileName')!.textContent=endurance?'Los Angeles':'BeatFirst V2'
   stage.setAttribute('aria-label',endurance?'Los Angeles dance terrace overlooking the Hollywood sign':'Dance studio')
-  if(i===11) milestone.prepare()
+  if(!match && i===11) milestone.prepare()
   $('levelNo').textContent = String(i+1)
   $<HTMLImageElement>('sleeve').src = assets+'cover-'+track.sourceIndex+'.webp'
   $('now').textContent = track.title
@@ -319,7 +354,7 @@ function tick() {
     }
   } else {
     catchUp(time)
-    if (time>=0 && phase==='countin') { show('playing'); startPlay(level+1) }
+    if (time>=0 && phase==='countin') { show('playing'); if(!match)startPlay(level+1) }
     if (time>=round.durationMs) return finish()
     if (time>clearAt && $('judgment').textContent) $('judgment').textContent=''
   }
@@ -346,6 +381,10 @@ async function begin(demo:boolean) {
   if (!loaded || phase!=='ready' || modalOpen() || !available(level) || (!demo && !demonstrated)) return
   stage.querySelector('.burst')?.remove()
   if(records.needsRefresh()) { await records.refresh(); ready('Level rules updated. Press play when ready.'); return }
+  if(!match && !demo && records.needsChoice()) {
+    introBoard.showModal()
+    return
+  }
   const id=++generation
   round=chart(level)
   taps=[]
@@ -375,7 +414,7 @@ async function begin(demo:boolean) {
     if (phase==='loading' && generation===id) cancel('Music took too long. Check your connection.')
   },15000)
   try {
-    const access=level>0 && records.signedIn() ? records.checkSession() : undefined
+    const access=(match||level>0) && records.signedIn() ? records.checkSession() : undefined
     if (demo) await audio.demo(track.bpm,track.demoOffsets,access)
     else await audio.start(file(),track.bpm,access,track.beats)
     if (generation!==id) return
@@ -390,7 +429,7 @@ async function begin(demo:boolean) {
 }
 function cancel(message?:string) {
   if (!isActive()) return
-  if(phase==='playing') endPlay(Math.min(round.durationMs,audio.elapsedMs()))
+  if(!match && phase==='playing') endPlay(Math.min(round.durationMs,audio.elapsedMs()))
   generation++
   cancelAnimationFrame(animation)
   audio.stop()
@@ -399,6 +438,12 @@ function cancel(message?:string) {
 }
 function finish() {
   audio.stop()
+  if(match){
+    const played=match
+    exitMatch()
+    challenges.finish(played,taps)
+    return
+  }
   bests=records.bests()
   const result=summarize(round)
   const prior=bests[level]
@@ -454,6 +499,7 @@ function finish() {
       else enableContinue()
       continueSignIn.disabled=continueSignIn.hidden
       scoresButton.disabled=false
+      challenge.disabled=false
       enableReview()
     },RESULT_COOLDOWN_MS)
   })
@@ -473,6 +519,12 @@ function dismissResults() {
   if(invite) levelThreePrompt.showModal()
 }
 
+onPress($<HTMLButtonElement>('playWithChoice'),()=>{
+  if(!introBoard.open)return
+  records.chooseVisibility($<HTMLInputElement>('firstListed').checked)
+  introBoard.close()
+  void begin(false)
+})
 onPress(closeResults,dismissResults)
 onPress($<HTMLButtonElement>('keepPracticing'),()=>levelThreePrompt.close())
 onPress(saveAndContinue,async()=>{
@@ -489,9 +541,7 @@ for(const button of [continueSignIn,unlockLevel]) onPress(button,async()=>{
     levelThreePrompt.showModal()
     return
   }
-  button.disabled=true
-  try { await records.continueWithGoogle() }
-  finally { button.disabled=false }
+  records.open(level+1)
 })
 onPress(scoresButton,()=>{
   if(isActive() || modalOpen() || (phase==='results' && closeResults.disabled)) return
@@ -571,7 +621,8 @@ async function init() {
     if(restored!==level) select(restored)
     loaded=true
     ready(undefined,false)
-    tutorial.offer(bests.length>0)
+    if(challenges.invitation)challenges.open(challenges.invitation)
+    else tutorial.offer(bests.length>0)
   } catch {
     $('hint').textContent='Dance moves couldn’t load. Check your connection.'
     report('Dance moves couldn’t load. Select Reload to try again.')

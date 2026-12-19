@@ -26,6 +26,12 @@ export function beatFirstStudioEnabled(environment: Environment = process.env) {
     [environment.VERCEL_ENV, environment.VERCEL_TARGET_ENV].every(target => !target || target === 'production')
 }
 
+// Keep the homepage and invitation endpoint behind the same release switch.
+export function beatFirstChallengesEnabled(environment: Environment = process.env) {
+  return beatFirstStudioEnabled(environment) && environment.VERCEL_ENV === 'production' &&
+    environment.BEATFIRST_CHALLENGE_EMAIL_ENABLED === 'true' && !!environment.RESEND_API_KEY
+}
+
 export function requiresBeatFirstStagingDatabase(environment: Environment = process.env) {
   return !isVercelProduction(environment) && (isVercelPreview(environment) || isBeatFirstStaging(environment))
 }
@@ -57,6 +63,6 @@ export function beatFirstStagingPathAllowed(pathname: string, accountsEnabled: b
       pathname === '/favicon.ico' || pathname === '/favicon.png' || pathname === '/logo-mark.png' ||
       pathname === '/_next/image' || pathname.startsWith('/_next/static/') || pathname.startsWith('/images/')) return true
   return accountsEnabled && (pathname.startsWith('/api/auth/') || pathname === '/auth/retry' ||
-    pathname === '/api/beatfirst/studio' || pathname === '/api/beatfirst/studio/activity' ||
+    pathname === '/api/beatfirst/studio' || pathname === '/api/beatfirst/studio/activity' || pathname === '/api/beatfirst/studio/challenge' ||
     pathname === '/api/beatfirst/progress' || pathname === '/api/beatfirst/progress/check-in' || pathname === '/api/beatfirst/leaderboard')
 }

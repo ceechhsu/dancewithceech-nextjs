@@ -1,8 +1,10 @@
+import { WinterCelebration } from '@/components/WinterCelebration'
 import Link from 'next/link'
 
 export default function Footer() {
   return (
     <footer className="border-t mt-20 py-12 px-6" style={{ borderColor: '#1f1f1f', backgroundColor: 'var(--background)' }}>
+      <WinterCelebration />
       <div className="max-w-5xl mx-auto grid grid-cols-2 md:grid-cols-4 gap-8 mb-10">
         <div>
           <Link href="/" prefetch={false} className="text-base font-bold tracking-tight" style={{ color: 'var(--foreground)' }}>

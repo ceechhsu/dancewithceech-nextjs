@@ -19,6 +19,8 @@ async function database(beforeUpgrade?: (db: PGlite) => Promise<void>) {
   }
   const endurance = new URL('../supabase/migrations/20261213235553_beatfirst_studio_endurance.sql', import.meta.url)
   await db.exec(await readFile(endurance, 'utf8'))
+  const podium = new URL('../supabase/migrations/20261219231800_beatfirst_studio_podium.sql', import.meta.url)
+  await db.exec(await readFile(podium, 'utf8'))
   await db.exec('set role service_role')
   return db
 }
@@ -65,7 +67,7 @@ test('isolated progress keeps the original score per owner and UUID, total count
   assert.deepEqual(await top(db), [])
 })
 
-test('only opted-in names appear once per level, ties share rank, and hiding or renaming takes immediate effect', async t => {
+test('listed names appear once per level, latest matching personal best wins ties, and hiding or renaming takes immediate effect', async t => {
   const db = await database()
   t.after(() => db.close())
   await attempt(db, 'a', 100, 1, randomUUID(), '2026-12-02')
@@ -80,8 +82,8 @@ test('only opted-in names appear once per level, ties share rank, and hiding or 
   await profile(db, 'b', 'Bravo')
   await profile(db, 'c', 'Charly')
   assert.deepEqual(await top(db), [
-    { rank: 1, user_id: 'b', display_name: 'Bravo', score: 100 },
     { rank: 1, user_id: 'a', display_name: 'Alpha', score: 100 },
+    { rank: 2, user_id: 'b', display_name: 'Bravo', score: 100 },
     { rank: 3, user_id: 'c', display_name: 'Charly', score: 93 },
   ])
   assert.deepEqual(await top(db, 12), [{ rank: 1, user_id: 'a', display_name: 'Alpha', score: 77 }])
@@ -98,7 +100,7 @@ test('only opted-in names appear once per level, ties share rank, and hiding or 
   }
   const rows = await top(db, 2)
   assert.equal(rows.length, 10)
-  assert(rows.every(r => r.rank === 1))
+  assert(rows.every((r,i) => r.rank === i+1))
   assert.equal(rows[9].user_id, 'player-09')
 })
 
@@ -149,6 +151,8 @@ test('Studio has RLS, invoker-only queries, restricted grants and append-only va
   for (const role of ['anon', 'authenticated']) {
     await db.exec('set role ' + role)
     await assert.rejects(top(db), /permission denied/)
+    await assert.rejects(db.exec('select * from public.beatfirst_studio_ties'), /permission denied/)
+    await assert.rejects(db.exec('select * from public.beatfirst_studio_places(1,null,null)'), /permission denied/)
     await assert.rejects(progress(db, 'a'), /permission denied/)
     await assert.rejects(profile(db, 'a', 'Intruder'), /permission denied/)
     await assert.rejects(attempt(db, 'a', 100), /permission denied/)
@@ -242,4 +246,46 @@ test('the adapter scopes all five operations and only typed nickname conflicts e
     for (const call of [failed.progress('a'), failed.top(1), failed.profile('a'), failed.saveProfile('a', profile),
       failed.save('a', attempt)]) await assert.rejects(call, e => e instanceof Error && !e.message.includes('PRIVATE_DETAIL'))
   `)
+})
+
+test('a newer matching best takes the crown, only displaced tied players get notices, and retries change nothing', async t => {
+  const db = await database()
+  t.after(() => db.close())
+  const notices = async () => (await db.query('select user_id,level_id,score,prior_rank from public.beatfirst_studio_ties order by user_id')).rows
+  for (const id of ['aaa','bbb','ccc']) await profile(db,id,id)
+  const first = randomUUID()
+  await attempt(db,'aaa',100,1,first)
+  await attempt(db,'bbb',100,1,randomUUID(),'2026-12-02')
+  await attempt(db,'aaa',90,1,randomUUID(),'2026-12-03')
+  await attempt(db,'aaa',100,1,first,'2026-12-04')
+  assert.equal((await top(db))[0].user_id,'bbb')
+  assert.deepEqual(await notices(),[{user_id:'aaa',level_id:1,score:100,prior_rank:1}])
+  await attempt(db,'aaa',100,1,randomUUID(),'2026-12-05')
+  assert.equal((await top(db))[0].user_id,'aaa')
+  assert.deepEqual(await notices(),[{user_id:'bbb',level_id:1,score:100,prior_rank:1}])
+  await attempt(db,'ccc',99,1,randomUUID(),'2026-12-06')
+  await attempt(db,'ccc',100,1,randomUUID(),'2026-12-07')
+  assert.deepEqual(await notices(),[{user_id:'aaa',level_id:1,score:100,prior_rank:1},{user_id:'bbb',level_id:1,score:100,prior_rank:2}])
+  await profile(db,'bbb','bbb',false)
+  assert.deepEqual(await notices(),[{user_id:'aaa',level_id:1,score:100,prior_rank:1}])
+  assert.deepEqual((await progress(db,'bbb')).best_scores,{'1':100})
+  await attempt(db,'aaa',80,2)
+  await attempt(db,'ccc',95,2)
+  assert.equal((await notices()).length,1)
+})
+
+test('guest passes stay private for a listed account even after opting out and in again', async t => {
+  const db=await database()
+  t.after(()=>db.close())
+  await profile(db,'a','Alpha')
+  await db.exec(`insert into public.beatfirst_studio_attempts
+    (user_id,attempt_id,level_id,score,hits,total,best_streak,completed_at,guest_pass)
+    values ('a',gen_random_uuid(),1,100,16,16,16,now(),true)`)
+  assert.deepEqual((await progress(db,'a')).best_scores,{'1':100})
+  assert.deepEqual(await top(db),[])
+  await profile(db,'a','Alpha',false)
+  await profile(db,'a','Alpha',true)
+  await attempt(db,'a',91)
+  assert.deepEqual((await top(db)).map(row=>row.score),[91])
+  assert.deepEqual((await db.query('select * from public.beatfirst_studio_ties')).rows,[])
 })

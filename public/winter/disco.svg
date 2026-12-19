@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 110 110">
+ <defs>
+  <radialGradient id="glow" cx=".35" cy=".3" r=".7"><stop stop-color="#fff"/><stop offset=".32" stop-color="#ffebb1"/><stop offset=".66" stop-color="#ffae48"/><stop offset=".9" stop-color="#af4769"/><stop offset="1" stop-color="#8a66d1"/></radialGradient>
+  <clipPath id="ball"><circle cx="55" cy="55" r="42"/></clipPath>
+ </defs>
+ <g transform="rotate(-15 55 55)" clip-path="url(#ball)">
+ <circle cx="55" cy="55" r="42" fill="url(#glow)"/>
+ <path fill="#fff" opacity=".8" d="M56 41H70V55H56ZM28 56H40V70H28ZM70 69H82V81H70ZM28 29H40V42H28ZM55 82H66V94H55Z"/>
+ <path fill="#b15dcb" opacity=".45" d="M41 42H55V55H41ZM27 70H40V81H27ZM70 55H82V69H70ZM55 16H67V29H55Z"/>
+ <path fill="none" stroke="#51335e" stroke-width="1.4" opacity=".72" d="M55 10V99M41 10Q37 55 41 99M69 10Q73 55 69 99M34 10Q17 55 34 99M76 10Q93 55 76 99M26 10Q3 55 26 99M84 10Q107 55 84 99M10 55H99M10 39Q55 44 99 39M10 71Q55 66 99 71M10 23Q55 32 99 23M10 87Q55 78 99 87M10 13Q55 24 99 13M10 97Q55 86 99 97"/>
+ </g>
+ <path fill="white" d="M29 15Q32 34 48 36Q32 38 29 57Q27 38 10 36Q27 34 29 15ZM85 59Q87 72 99 74Q87 76 85 89Q83 76 71 74Q83 72 85 59Z"/>
+ <path fill="#ffe59e" d="M91 3L94 12 103 15 94 18 91 27 88 18 79 15 88 12Z"/>
+</svg>

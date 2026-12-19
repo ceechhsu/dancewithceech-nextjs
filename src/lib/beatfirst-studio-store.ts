@@ -62,21 +62,33 @@ export function createStudioStore(client: SupabaseClient): StudioStore {
       if (error || !Array.isArray(data)) throw new Error('Studio rankings could not be loaded.')
       return data.map(({ rank, user_id, display_name, score }) => ({ rank, userId: user_id, displayName: display_name, score }))
     },
+    async notice(userId) {
+      const {data,error} = await client.from('beatfirst_studio_ties')
+        .select('notice_id,level_id,score,prior_rank').eq('user_id',userId)
+        .order('created_at',{ascending:false}).limit(1).maybeSingle()
+      if (error) throw new Error('Standings update unavailable.')
+      return data ? {id:data.notice_id,levelId:data.level_id,score:data.score,priorRank:data.prior_rank} : null
+    },
+    async dismiss(userId,id) {
+      const {error} = await client.from('beatfirst_studio_ties').delete().eq('user_id',userId).eq('notice_id',id)
+      if (error) throw new Error('Could not dismiss standings update.')
+    },
     async profile(userId) {
       const { data, error } = await client.from('beatfirst_studio_profiles')
         .select('display_name,listed').eq('user_id', userId).maybeSingle<ProfileRow>()
       if (error) throw new Error('Studio profile could not be loaded.')
       return data ? { displayName: data.display_name, listed: data.listed } : null
     },
-    async saveProfile(userId, profile) {
+    async saveProfile(userId, profile, createOnly = false) {
       const { error } = await client.from('beatfirst_studio_profiles').upsert({
         user_id: userId, display_name: profile.displayName, listed: profile.listed,
-      }, { onConflict: 'user_id' })
+      }, { onConflict: 'user_id', ignoreDuplicates: createOnly })
       if (error?.code === '23505') throw new StudioConflict()
       if (error) throw new Error('Studio profile could not be saved.')
     },
     async save(userId, attempt) {
       const { error } = await client.from('beatfirst_studio_attempts').upsert({
+        ...(attempt.guestPass ? {guest_pass:true} : {}),
         user_id: userId, attempt_id: attempt.id, level_id: attempt.levelId, score: attempt.score,
         hits: attempt.hits, total: attempt.total, best_streak: attempt.bestStreak, completed_at: attempt.completedAt,
       }, { onConflict: 'user_id,attempt_id', ignoreDuplicates: true })

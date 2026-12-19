@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { NextRequest } from 'next/server'
-import { beatFirstStudioEnabled } from '../src/lib/beatfirst-engagement-config'
+import { beatFirstChallengesEnabled, beatFirstStudioEnabled } from '../src/lib/beatfirst-engagement-config'
 import { proxy } from '../src/proxy'
 
 const origin = 'https://studio.example.test'
@@ -46,7 +46,7 @@ test('Studio and Google account routes remain closed on staging without a dedica
     ...stage, BEATFIRST_STAGING_SUPABASE_URL: 'https://studio-data.example.test',
     BEATFIRST_STAGING_SUPABASE_SERVICE_ROLE_KEY: 'fixture',
   }
-  for (const path of ['/api/beatfirst/studio?level=1', '/api/auth/csrf', '/api/auth/signin/google',
+  for (const path of ['/api/beatfirst/studio?level=1', '/api/beatfirst/studio/challenge', '/api/auth/csrf', '/api/auth/signin/google',
     '/api/auth/callback/google', '/api/auth/session', '/api/auth/signout', '/auth/retry']) {
     assert.equal(route(stage, path).status, 404)
     assert.equal(route(isolated, path).headers.get('x-middleware-next'), '1')
@@ -87,5 +87,14 @@ test('production Studio changes only the exact game page and leaves the sign-in 
     for (const path of ['/', '/beat-first/practice', '/api/auth/callback/google', '/api/beatfirst/progress', '/api/beatfirst/studio?level=1', '/api/beatfirst/studio?level=24']) {
       assert.equal(route(env, path).headers.get('x-middleware-next'), '1')
     }
+  }
+})
+
+test('the homepage only offers challenges with Studio and invitation delivery enabled',()=>{
+  const ready={...release,BEATFIRST_CHALLENGE_EMAIL_ENABLED:'true',RESEND_API_KEY:'fixture'}
+  assert.equal(beatFirstChallengesEnabled(ready),true)
+  for(const override of [{RESEND_API_KEY:''},{BEATFIRST_CHALLENGE_EMAIL_ENABLED:'false'},
+    {BEATFIRST_STUDIO_ENABLED:'0'},stage,{VERCEL_TARGET_ENV:'preview'}]){
+    assert.equal(beatFirstChallengesEnabled({...ready,...override}),false)
   }
 })

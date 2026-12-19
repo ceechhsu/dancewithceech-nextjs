@@ -64,6 +64,7 @@
       <div class="ground"></div>
       <div class="wave" id="wave"></div>
       <canvas id="dancer" width="640" height="640" role="img" aria-label="Dance routine"></canvas>
+      <button type="button" id="challenge" aria-haspopup="dialog" disabled>Challenge a friend</button>
       <button type="button" id="chooseAvatar" aria-haspopup="dialog" aria-controls="avatarPicker" disabled>
         <canvas width="104" height="104" aria-hidden="true" id="avatarIcon"></canvas>
         <span>Dancer</span>
@@ -146,9 +147,20 @@
   <h2 id="passTitle" tabindex="-1" autofocus>You passed Level 2! <span aria-hidden="true">🎉</span></h2>
   <p id="passReason">Sign in for free to continue to Level 3.</p>
   <p id="passBenefit">Use your Google account to save your progress. No new username needed.</p>
+  <label class="boardToggle guestBoard"><input id="passListed" type="checkbox" checked><span>New player? Show my qualifying scores in the public Top 10 under a random nickname.<small>Edit your nickname or hide scores anytime in Scores → Top 10.</small></span></label>
   <button id="saveAndContinue" type="button">Sign in with Google</button>
   <button id="keepPracticing" type="button">Keep practicing as a guest</button>
   <a id="whySignIn" href="/beatfirst-v2/why-sign-in.html#from-game" target="_blank" rel="noopener noreferrer" aria-label="Why sign in? (opens in a new tab)">Why sign in? <span aria-hidden="true">↗</span></a>
+</dialog>
+<dialog id="matchPanel" aria-labelledby="matchTitle">
+  <div class="row"><h2 id="matchTitle">Challenge a friend</h2><button id="closeMatch" aria-label="Close challenges"><svg><use href="#x"/></svg></button></div>
+  <p id="matchError" role="status"></p>
+  <div id="matchBody"></div>
+</dialog>
+<dialog id="introBoard" aria-labelledby="introBoardTitle">
+  <h2 id="introBoardTitle">Your Top 10 settings</h2>
+  <label class="boardToggle guestBoard"><input id="firstListed" type="checkbox" checked><span>Show my qualifying scores in the public Top 10 under a random nickname.<small>Edit your nickname or hide scores anytime in Scores → Top 10. You can save your progress either way.</small></span></label>
+  <button id="playWithChoice" type="button">Play</button>
 </dialog>
 <dialog id="scoresPanel" aria-label="Scores"></dialog>
 <dialog id="avatarPicker" aria-labelledby="avatarTitle">

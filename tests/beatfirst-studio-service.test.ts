@@ -33,6 +33,8 @@ function setup(authSession: unknown = session, enabled = true, now = '2026-12-18
   let savedProfile: StudioProfile | null = null
   let loads = 0
   const store: StudioStore = {
+    async notice() { return null },
+    async dismiss() {},
     async top(level) {
       levels.push(level)
       return [
@@ -230,4 +232,64 @@ test('only trial saves can unlock via the lower thresholds, with server replay a
   assert.equal((await after.POST(post(round(2)))).status,403)
   after.store.progress=async()=>({earned:[1],bestScores:after.bestScores,attemptCount:1,recent:[]})
   assert.equal((await after.POST(post(round(2)))).status,200)
+})
+
+test('only a new player can receive a default nickname and their choice survives retries', async () => {
+  for (const listed of [true, false]) {
+    const { POST, store } = setup()
+    const save = store.saveProfile
+    let tries = 0
+    store.saveProfile = async (user, value, createOnly) => {
+      assert.equal(createOnly, true)
+      if (!tries++) throw new StudioConflict()
+      await save(user, value)
+    }
+    const first = await (await POST(post({ type:'newPlayer', listed }))).json()
+    assert.match(first.profile.displayName, /^[A-Za-z]{4,18}[0-9]{2}$/)
+    assert.equal(first.profile.listed, listed)
+    assert.equal(tries, 2)
+    const second = await (await POST(post({ type:'newPlayer', listed:!listed }))).json()
+    assert.deepEqual(second.profile, first.profile)
+    assert.equal(tries, 2)
+  }
+})
+
+test('default enrollment never publishes previously private scores or changes a chosen nickname', async () => {
+  const { POST } = setup()
+  await POST(post(round()))
+  const init = { type:'newPlayer', listed:true }
+  assert.equal((await (await POST(post(init))).json()).profile, null)
+  await POST(post({ ...profile, listed:false }))
+  assert.deepEqual((await (await POST(post(init))).json()).profile, {displayName:'Disco Star',listed:false})
+  assert.equal((await POST(post({...init, displayName:'Someone'}))).status,400)
+  assert.equal((await POST(post({...init, listed:'true'}))).status,400)
+  assert.equal((await setup(null).POST(post(init))).status,401)
+})
+
+test('notices and dismissals are scoped to the verified listed player', async () => {
+  const {store,POST,GET}=setup()
+  const notice={id:randomUUID(),levelId:2,priorRank:10,score:98}
+  const read=async()=> (await GET(new Request(endpoint+'?level=1'))).json()
+  let count=0
+  store.notice=async user=>{assert.equal(user,owner);count++;return {...notice,userId:'private'}}
+  store.dismiss=async (user,id)=>{assert.equal(user,owner);assert.equal(id,notice.id);store.notice=async()=>null}
+  assert.equal((await read()).notice,undefined)
+  assert.equal(count,0)
+  await POST(post(profile))
+  assert.deepEqual((await read()).notice,notice)
+  const dismiss={type:'dismissTie',id:notice.id}
+  assert.equal((await POST(post({...dismiss,userId:'other'}))).status,400)
+  assert.equal((await setup(null).POST(post(dismiss))).status,401)
+  assert.equal((await (await POST(post(dismiss))).json()).notice,undefined)
+})
+
+test('guest pass transfer needs verified sign-in and marks the round private', async () => {
+  const transfer={...round(),type:'guestPass'}
+  const {POST,recent}=setup()
+  assert.equal((await setup(null).POST(post(transfer))).status,401)
+  assert.equal((await POST(post(transfer))).status,200)
+  assert.equal(recent[0].guestPass,true)
+  assert.equal((await POST(post({...round(3),type:'guestPass'}))).status,400)
+  assert.equal((await POST(post(round()))).status,200)
+  assert.equal(recent[0].guestPass,undefined)
 })

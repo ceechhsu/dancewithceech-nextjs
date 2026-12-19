@@ -1,3 +1,4 @@
+import { WinterCelebration } from '@/components/WinterCelebration'
 import Link from 'next/link'
 import type { ReactNode } from 'react'
 import { lessonNavLinks } from '@/components/LessonNavLinks'
@@ -5,6 +6,7 @@ import { lessonNavLinks } from '@/components/LessonNavLinks'
 export default function Footer({ children, promoteDanceFloorReady = false }: { children?: ReactNode; promoteDanceFloorReady?: boolean }) {
   return (
     <footer className="border-t mt-20 py-12 px-6" style={{ borderColor: '#1f1f1f', backgroundColor: 'var(--background)' }}>
+      <WinterCelebration />
       {children}
       <div className="max-w-5xl mx-auto grid grid-cols-2 md:grid-cols-4 gap-8 mb-10">
         <div>

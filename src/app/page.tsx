@@ -8,7 +8,7 @@ import StatsBar from "@/components/StatsBar";
 import HomePrivateCoaching from "@/components/approved-pages/HomePrivateCoaching";
 import HomeTutorials from "@/components/approved-pages/HomeTutorials";
 import HomeBeatFirstDemo from "@/components/HomeBeatFirstDemo";
-import { beatFirstStudioEnabled } from "@/lib/beatfirst-engagement-config";
+import { beatFirstChallengesEnabled, beatFirstStudioEnabled } from "@/lib/beatfirst-engagement-config";
 import HomeSocialLinks from "@/components/approved-pages/HomeSocialLinks";
 import DeferredHomeTestimonials from "@/components/approved-pages/DeferredHomeTestimonials";
 import { homepageFaqs, homepageSchema } from "@/lib/approved-pages/homepage-details";
@@ -28,9 +28,17 @@ export const metadata = {
 
 export default async function Home() {
   const reviewSummary = await getReviewSummary();
-  return <HalloweenSeason className={approvedStyles.scope}><a href="#main-content" className={approvedStyles.skipLink}>Skip to content</a><Nav /><main id="main-content">
+  const challenges = beatFirstChallengesEnabled();
+  return <HalloweenSeason className={approvedStyles.scope}><a href="#main-content" className={approvedStyles.skipLink}>Skip to content</a><Nav position={challenges ? "sticky" : "fixed"} /><main id="main-content">
+    {challenges && (
+      <a href="/beat-first#challenge=new" className={approvedStyles.beatFirstUpdate}>
+        <span className={approvedStyles.newLabel}>New in BeatFirst</span>
+        <span>Challenge Mode is here. <span className={approvedStyles.challengeDetail}>Pick any level and see who can stay on beat.</span></span>
+        <strong>Challenge a friend <span aria-hidden="true">→</span></strong>
+      </a>
+    )}
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(homepageSchema).replace(/</g, "\\u003c") }} />
-    <VideoHero />
+    <VideoHero challenges={challenges} />
     <StatsBar />
     <HomePrivateCoaching uniformHeading />
       {/* CREDIBILITY */}
