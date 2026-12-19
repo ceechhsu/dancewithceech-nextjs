@@ -1,0 +1,57 @@
+@font-face{font-family:Display;src:url(fonts/barlow-condensed.woff2) format("woff2");font-weight:800;font-display:swap}
+@font-face{font-family:Geist;src:url(fonts/geist.woff2) format("woff2");font-weight:100 900;font-display:swap}
+*{box-sizing:border-box}
+:root{color-scheme:dark;--gold:#ffce59;--cream:#fff7ed;--line:#ffffff24;font:16px/1.58 Geist,system-ui,sans-serif;color:#ded6ed;background:#141021}
+body{min-height:100vh;margin:0;background:radial-gradient(ellipse 940px 570px at 55% 0,#392549,transparent)}
+header,main{width:min(100% - 40px,1030px);margin-inline:auto}
+header,.brand,.intro,figure,dl div{display:flex;align-items:center;justify-content:space-between}
+header{min-height:80px;border-bottom:1px solid var(--line)}
+.brand,h1{font:800 30px/1 Display,sans-serif;text-transform:uppercase;color:var(--cream)}
+.brand img{margin-right:9px;border-radius:8px}
+.brand small{margin-left:18px;padding-left:18px;border-left:1px solid #ffffff45;color:#dbd0ea;font:550 14px/1.5 Geist,sans-serif;text-transform:none}
+.brand span,a,strong,dd,figure div:last-child span{color:var(--gold)}
+a{text-underline-offset:4px}
+a:focus-visible{outline:3px solid #9aeaf2;outline-offset:4px;border-radius:4px}
+.back{display:inline-flex;align-items:center;justify-content:center;min-height:44px;font-weight:650;font-size:14px}
+.intro{padding:clamp(28px,5vw,54px) 0;gap:5%;border-bottom:1px solid var(--line)}
+h1{margin:0 0 16px;font-size:clamp(52px,8vw,82px);letter-spacing:-.015em}
+.lead{font-size:clamp(19px,2.4vw,25px);line-height:1.32;font-weight:650;max-width:37ch;text-wrap:pretty;color:var(--cream)}
+.free{margin:0;max-width:51ch}
+figure{margin:0;flex:none;width:min(40%,385px);text-align:center;position:relative;isolation:isolate}
+figure:before{content:'';position:absolute;left:10%;right:10%;top:29%;border-top:2px dashed #ffce5970;z-index:-1}
+figure div{width:29%;display:grid;justify-items:center;gap:2px}
+figure img{width:95%;height:auto;border-radius:18%;box-shadow:0 8px 24px #09051650;margin-bottom:10px}
+figure div:last-child img{outline:3px solid var(--gold);outline-offset:3px}
+figure b{color:var(--cream);font-size:16px}
+figure span{font-size:13px;font-weight:650;color:#8fe0c6}
+.columns{display:grid;grid-template-columns:1.15fr 1fr;gap:7%;padding-top:38px}
+section+section,footer{border-top:1px solid var(--line);padding-top:26px;margin-top:27px}
+h2{font-size:clamp(21px,2.4vw,25px);line-height:1.22;letter-spacing:-.025em;margin:0 0 12px;color:var(--cream);text-wrap:balance}
+p{margin:0 0 14px}
+strong{font-weight:650}
+.rewards{background:linear-gradient(120deg,#352746,#201931);border:1px solid #534062;border-radius:20px;padding:clamp(19px,2.6vw,29px)}
+h3{margin:22px 0 6px;color:#ffdd88;font-size:13px;letter-spacing:.1em;text-transform:uppercase}
+dl{margin:0 0 16px}
+dl div{padding:9px 0;border-bottom:1px solid var(--line)}
+dd{font-size:20px;font-weight:800;line-height:1.3;margin:0 0 0 8px;font-variant-numeric:tabular-nums}
+.note{font-size:14px;color:#cbbfdd;margin:0}
+.tools{border:0;padding:0}
+ul{padding:0;list-style:none;margin:0}
+li{padding:12px 0;border-top:1px solid var(--line)}
+li a{display:table;font-weight:650;margin-bottom:4px}
+footer{padding-bottom:44px;text-align:center}
+.primary{width:min(100%,340px);min-height:52px;background:linear-gradient(#ffe790,#ffc149);color:#171224;font-size:17px;font-weight:730;text-decoration:none;border-radius:14px;box-shadow:0 3px #b36130}
+#returnNote{margin-top:16px}
+@media(max-width:800px){
+ header,main{max-width:600px}
+ .columns,.columns>div{display:flex;flex-direction:column;gap:0}
+ .columns{padding-top:26px}
+ .columns>div{display:contents}
+ .columns>div:first-child section:last-child{order:1}
+ .rewards{margin-top:24px}
+ .intro{flex-direction:column;gap:28px;align-items:flex-start}
+ figure{width:min(92%,330px);align-self:center}
+ figure img{width:85%;margin-bottom:6px}
+ figure b{font-size:14px}
+}
+@media(max-width:550px){header{min-height:68px}.brand{font-size:23px}.brand small{display:none}.brand img{width:24px;height:24px;margin-right:6px}.back:not(.primary){font-size:13px}}

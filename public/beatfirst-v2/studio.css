@@ -566,6 +566,16 @@ body[data-move="skeeter-to-scooby"] #move{font-size:clamp(15px,5.1vw,32px);font-
 #saveAndContinue{background:linear-gradient(#ffe790,#ffc149);color:var(--ink);font-size:17px;box-shadow:0 3px #b36130}
 #keepPracticing{margin-top:10px;color:#e5ddef;font-size:15px}
 #keepPracticing:hover{background:#ffffff0d}
+#whySignIn{display:inline-flex;align-items:center;gap:5px;min-height:44px;padding:0 14px;
+  font-size:14px;font-weight:550;color:#d5caeb;text-decoration:underline;text-underline-offset:4px}
+#whySignIn:hover{color:white}
+#whySignIn:focus-visible{outline:3px solid #9aeaf2;border-radius:10px}
+@media(max-height:600px){
+  #levelThreePrompt{padding-block:18px 8px}
+  #levelThreePrompt .passBadge{display:none}
+  #levelThreePrompt #passBenefit{margin-bottom:14px}
+  #levelThreePrompt #keepPracticing{margin-top:6px}
+}
 @media(max-height:480px){
   #levelThreePrompt{padding:16px 20px 8px}
   #levelThreePrompt .passBadge{display:none}
