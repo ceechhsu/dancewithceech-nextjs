@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { winterSchedule, type WinterPhase } from "@/lib/winter-season";
+import { useWinterToy } from "./useWinterToy";
 import styles from "./WinterCelebration.module.css";
 
 const greetings = {
@@ -76,38 +77,55 @@ function Party({ phase, hero, challenges }: { phase: WinterPhase; hero: boolean;
   const xmas = christmas(phase);
   const dialog = useRef<HTMLDialogElement>(null);
   const sound = useRef<HTMLAudioElement | null>(null);
+  const giftSound = useRef<HTMLAudioElement | null>(null);
+  const present = useRef<HTMLSpanElement>(null);
+  const character = useWinterToy(xmas ? "mittens" : "gold-dj");
+  const gift = useWinterToy(xmas ? "ribbon" : "midnight");
   const heading = useId();
   const [plays, setPlays] = useState(0);
   const [move, setMove] = useState(0);
   const [openings, setOpenings] = useState(0);
   const special = phase !== "advent" && phase !== "countdown";
 
-  useEffect(() => () => sound.current?.pause(), []);
+  useEffect(() => () => {
+    sound.current?.pause();
+    giftSound.current?.pause();
+  }, []);
   useEffect(() => {
     if (!plays) return;
-    const timer = setTimeout(() => setPlays(0), 2450);
+    const timer = setTimeout(() => setPlays(0), xmas ? 2450 : 4630);
     return () => clearTimeout(timer);
-  }, [plays]);
+  }, [plays, xmas]);
 
   function play() {
     setPlays(n => n + 1);
-    const audio = sound.current ??= new Audio(xmas ? "/winter/cheer.mp3" : "/winter/groove.mp3");
+    const audio = sound.current ??= new Audio(xmas ? "/winter/cheer.mp3" : "/winter/neon-kick.mp3");
     audio.currentTime = 0;
     void audio.play().catch(() => { /* the visual greeting works without sound */ });
+    character.animate(audio);
   }
   function unwrap() {
     setMove(n => openings ? (n + 1) % moves.length : Math.floor(Math.random() * moves.length));
     setOpenings(n => n + 1);
     if (!dialog.current?.open) dialog.current?.showModal();
+    sound.current?.pause();
+    setPlays(0);
+    character.reset();
+    const audio = giftSound.current ??= new Audio(
+      xmas ? "/winter/ribbon-sparkle.mp3" : "/winter/cork-and-confetti.mp3"
+    );
+    audio.currentTime = 0;
+    void audio.play().catch(() => { /* the move and animation still work */ });
+    gift.animate(audio, present);
   }
 
   return <div className={styles.scene} data-season={phase} data-theme={xmas ? "christmas" : "gold"}>
     <span aria-hidden="true" className={styles.lights} />
     {hero && special && <Confetti />}
     <div className={styles.row}>
-      <button type="button" className={styles.sound} onClick={play}
-        aria-label={greetings[phase] + (xmas ? " Play the snowman’s Ho ho ho!" : " Play a four-count beat")}>
-        <span key={plays} className={styles.character} data-dance={!!plays} aria-hidden="true" />
+      <button type="button" className={styles.sound} {...character.controls} onClick={play}
+        aria-label={greetings[phase] + (xmas ? " Play the snowman’s Ho ho ho!" : " Play Gold DJ’s Neon Kick beat")}>
+        <span ref={character.art} className={styles.character} data-dance={!!plays} aria-hidden="true" />
         <span className={styles.words}>
           <strong>{greetings[phase]}</strong>
           <span aria-live="polite">
@@ -116,14 +134,19 @@ function Party({ phase, hero, challenges }: { phase: WinterPhase; hero: boolean;
           </span>
         </span>
       </button>
-      <button type="button" className={styles.gift} onClick={unwrap} aria-haspopup="dialog">
-        <span aria-hidden="true" />{xmas ? "Open me" : "Surprise!"}
+      <button type="button" className={styles.gift} {...gift.controls} onClick={unwrap} aria-haspopup="dialog">
+        <span ref={gift.art} aria-hidden="true" />
+        <svg aria-hidden="true" width="13" height="13" viewBox="0 0 20 20" fill="currentColor"><path d="M2 7h4l5-4v14l-5-4H2z"/><path d="M14 7q3 3 0 6m2-9q6 6 0 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/></svg>
+        {xmas ? "Open me" : "Surprise!"}
       </button>
     </div>
-    <dialog className={styles.dialog} ref={dialog} aria-labelledby={heading}>
-      <div key={openings} className={styles.card}>
-        <Confetti />
-        <span className={styles.present} aria-hidden="true" />
+    <dialog className={styles.dialog} ref={dialog} aria-labelledby={heading} onClose={() => {
+      giftSound.current?.pause();
+      gift.reset();
+    }}>
+      <div className={styles.card}>
+        <Confetti key={openings} />
+        <span ref={present} className={styles.present} aria-hidden="true" />
         <p>{greetings[phase]} Try this move.</p>
         <div aria-live="polite" aria-atomic="true">
           <h2 id={heading}>{moves[move][0]}</h2>

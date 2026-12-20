@@ -12,11 +12,11 @@ main > section:first-child > .hero { top:69px; }
 main > section:first-child > .hero[data-visible="true"] + div { padding-top:215px!important; }
 .footer { text-align:center; margin:-48px -24px 32px; }
 .scene {
-  --tint:#ffdb84; --lights:url(/winter/lights.svg); --character:url(/winter/snow.svg);
+  --tint:#ffdb84; --lights:url(/winter/lights.svg); --character:url(/winter/mittens.webp); --box:url(/winter/ribbon.webp);
   --shade:#0f302b; --extra:#66edca; isolation:isolate; position:relative; color:white;
 }
 .scene[data-theme="gold"] {
-  --tint:#ffe49c; --lights:url(/winter/gold.svg); --character:url(/winter/disco.svg);
+  --tint:#ffe49c; --lights:url(/winter/gold.svg); --character:url(/winter/gold-dj.webp); --box:url(/winter/midnight.webp);
   --shade:#302054; --extra:#c29aff;
 }
 .lights {
@@ -40,9 +40,10 @@ main > section:first-child > .hero[data-visible="true"] + div { padding-top:215p
 .words strong { font-size:clamp(16px,2vw,23px); letter-spacing:-.032em; line-height:1.15; text-wrap:balance; }
 .words span,.gift { color:var(--tint); font-weight:700; font-size:13px; line-height:1.25; }
 .words span { display:flex; align-items:center; gap:6px; }
-.gift { flex-direction:column; gap:2px; min-width:68px; }
-.gift span,.present { width:62px; background-image:url(/winter/gift.svg); }
-.scene[data-theme="gold"] .gift span,.scene[data-theme="gold"] .present { filter:hue-rotate(275deg) drop-shadow(0 0 8px #ffbf4650); }
+.sound,.gift { touch-action:pan-y pinch-zoom; user-select:none; -webkit-user-select:none; }
+.gift { min-width:68px; display:grid; grid-template-columns:auto auto; gap:2px 4px; justify-items:center; justify-content:center; }
+.gift span,.present { width:62px; background-image:var(--box); }
+.gift span { grid-column:1/-1; }
 .toggle { min-height:44px; font-size:13px; color:#bdc6d4; text-decoration:underline; text-underline-offset:3px; }
 .scene :focus-visible,.toggle:focus-visible { outline:3px solid #93c5fd; outline-offset:3px; }
 .dialog {
@@ -52,7 +53,7 @@ main > section:first-child > .hero[data-visible="true"] + div { padding-top:215p
 }
 .dialog::backdrop { background:#050711bf; backdrop-filter:blur(5px); }
 .card { position:relative; padding:26px 24px 0; }
-.present { width:76px; margin:0 auto 14px; }
+.present { width:clamp(80px,19svh,132px); margin:0 auto 14px; }
 .card > p { color:var(--tint); font-weight:650; font-size:14px; }
 .dialog h2 { font-weight:800; font-size:28px; line-height:1.15; letter-spacing:-.04em; margin:8px 0 12px; }
 .card div p { color:#ecedf6; font-size:16px; line-height:1.55; text-wrap:pretty; }
@@ -76,11 +77,10 @@ main > section:first-child > .hero[data-visible="true"] + div { padding-top:215p
 @media(prefers-reduced-motion:no-preference) {
   .character,.gift span { transition:transform .25s; }
   .sound:hover .character,.gift:hover span { transform:scale(1.09) rotate(-10deg); }
-  .character[data-dance="true"] { animation:groove .43s ease-in-out 4; transform-origin:50% 90%; }
+  .scene[data-theme="gold"] .character[data-dance="true"] { animation:groove .5085s ease-in-out 8; transform-origin:50% 90%; }
   .confetti i { animation:fall 1.9s ease-in forwards; }
-  .card .present { animation:groove .4s ease-in-out 1; }
   .lights { animation:twinkle 1.5s ease-in-out 2; }
 }
-@keyframes groove { 25% { transform:rotate(-12deg) translateY(-6px) } 75% { transform:rotate(10deg) } }
+@keyframes groove { 50% { transform:translateY(-3%) scale(1.035) } }
 @keyframes fall { to { transform:translate(var(--drift),350px) rotate(450deg); opacity:0; } }
 @keyframes twinkle { 50% { opacity:.68; } }
