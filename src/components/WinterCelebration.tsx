@@ -99,7 +99,7 @@ function Party({ phase, hero, challenges }: { phase: WinterPhase; hero: boolean;
 
   function play() {
     setPlays(n => n + 1);
-    const audio = sound.current ??= new Audio(xmas ? "/winter/cheer.mp3" : "/winter/neon-kick.mp3");
+    const audio = sound.current ??= new Audio(xmas ? "/winter/classic-santa.mp3" : "/winter/neon-kick.mp3");
     audio.currentTime = 0;
     void audio.play().catch(() => { /* the visual greeting works without sound */ });
     character.animate(audio);
