@@ -1,6 +1,6 @@
 # BeatFirst Studio
 
-The 24 levels use a 95-point pass threshold. Levels 1–12 run for 16 beats in the studio. Levels 13–24 repeat the original tap patterns for 32 beats in Los Angeles. Levels 13–16 use Twirl & Lock, 17–20 use Leo Walk, and 21–24 use Skeeter Rabbit → Scooby Doo. Each 16-beat clip plays twice. Eight original funk and disco tracks are followed by four alternate mixes. Each recording plays once. Players who already passed the first twelve levels can start at Level 13. Passing Level 12 plays the milestone clip before Continue becomes available. Reduced motion uses a still image, and mute also silences the fanfare.
+Passing scores are 70 on Level 1, 75 on Level 2, 80 on Levels 3–4, 85 on Levels 5–6, 90 on Levels 7–8 and 95 on Levels 9–24. Levels 1–12 run for 16 beats in the studio. Levels 13–24 repeat the original tap patterns for 32 beats in Los Angeles. Levels 13–16 use Twirl & Lock, 17–20 use Leo Walk, and 21–24 use Skeeter Rabbit → Scooby Doo. Each 16-beat clip plays twice. Eight original funk and disco tracks are followed by four alternate mixes. Each recording plays once. Players who already passed the first twelve levels can start at Level 13. Passing Level 12 plays the milestone clip before Continue becomes available. Reduced motion uses a still image, and mute also silences the fanfare.
 
 The original trainer remains available by disabling Studio. V1 scores never unlock Studio levels.
 

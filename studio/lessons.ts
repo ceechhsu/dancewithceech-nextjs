@@ -4,13 +4,12 @@ import { intro, advanced } from './catalog'
 import { createChartRound, ROUND_BEATS } from './round'
 
 import { required } from '../src/lib/beatfirst-trial'
-export const PASS = 95
-// Per document, configured from the authenticated Studio response.
-let trial = false, earned:number[] = []
-export function configureRules(active:boolean, saved:number[] = []) { trial=active; earned=saved }
+// Only guest access depends on the trial window.
+let trial = false
+export function configureRules(active:boolean) { trial=active }
 export const guestLimit=()=>trial ? 2 : 1
-export const target=(index:number)=>required(index+1,trial)
-export const cleared=(score:number,index:number)=>valid(score) && score>=required(index+1,trial || earned.includes(index+1))
+export const target=(index:number)=>required(index+1)
+export const cleared=(score:number,index:number)=>valid(score) && score>=target(index)
 // Each four-count bar has eight slots, half a beat apart.
 // Read these masks left to right as "1 & 2 & 3 & 4 &".
 function addedTaps(name:string,mask:string) {
@@ -77,7 +76,7 @@ export function chart(index:number):Round {
 // Separate keys also prevent an older tab from overwriting other levels.
 export const progressKey=(index:number)=>'beatfirst-studio-v2/lessons-1/'+lessons[index].id
 const valid=(score:number)=>Number.isInteger(score) && score>=0 && score<=100
-export const passed=(score:number,index=0)=>valid(score) && score>=target(index)
+export const passed=(score:number,index=0)=>cleared(score,index)
 export function canEnter(bests:readonly number[], index:number) {
   if (!Number.isInteger(index) || index<0 || index>=lessons.length) return false
   for(let i=0;i<index;i++) if(!cleared(bests[i],i)) return false

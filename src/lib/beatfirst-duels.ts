@@ -9,11 +9,11 @@ type State = {
   token:string, pending:Pair<number|null>, last:Pair<number>|null,
   status:'invited'|'active'|'declined'|'finished'|'cancelled'
 }
-export type Duel = {id:string,sender:string,opponent:string|null,invitee:string,state:State,version:number}
+export type Duel = {id:string,sender:string,opponent:string|null,invitee:string,state:State,version:number,updated_at?:string}
 export type MatchView = {
   id:string,level:number,format:1|3|5,status:State['status'],host:boolean,
   you:string,friend:string,wins:number,losses:number,round:number,
-  last:Pair<number>|null,submitted:boolean,token:string|null
+  last:Pair<number>|null,submitted:boolean,token:string|null,friendReady:boolean,updatedAt?:string
 }
 export interface DuelStore {
   reserve(duel:Duel):Promise<boolean>
@@ -50,6 +50,7 @@ function present(d:Duel,side:0|1):MatchView {
     id:d.id,level:s.level,format:s.format,status:s.status,host:side===0,
     you:s.names[side],friend:s.names[other],wins:s.wins[side],losses:s.wins[other],round:s.round,
     last:s.last?[s.last[side],s.last[other]]:null,submitted:s.pending[side]!==null,
+    friendReady:s.status==='active' && s.pending[other]!==null,
     token:s.status==='active' && s.pending[side]===null?s.token:null
   }
 }
@@ -72,7 +73,7 @@ export async function duelRequest(req:Request,deps:Deps) {
     if(action==='list'){
       const matches=(await store.list(user,address)).flatMap(d=>{
         const i=seat(d,user,address)
-        return i===null?[]:[present(d,i)]
+        return i===null?[]:[{...present(d,i),updatedAt:d.updated_at}]
       })
       return json({matches,emailEnabled:deps.emailEnabled})
     }

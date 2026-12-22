@@ -1,4 +1,5 @@
 import type { MatchView } from '../src/lib/beatfirst-duels'
+import { eventKey } from './notification-state'
 import { lessons } from './lessons'
 import { assets } from './assets'
 
@@ -40,7 +41,7 @@ function track(n:number){
 type Result={match?:MatchView,matches?:MatchView[],emailEnabled?:boolean,error?:string}
 export function createChallenges(opts:{
   owner:()=>string|null, signIn:(id:string)=>void, play:(match:MatchView)=>void,
-  current:()=>number
+  current:()=>number, changed:()=>void
 }){
   const modal=document.querySelector<HTMLDialogElement>('#matchPanel')!
   const body=document.querySelector('#matchBody')!
@@ -48,11 +49,13 @@ export function createChallenges(opts:{
   const error=document.querySelector('#matchError')!
   let busy=false,level=1,format=1,address='',enabled=false
   let pending:{id:string,token:string,taps:number[]}|null=null
+  let displayed:MatchView|null=null
   let generation=0
   const close=document.querySelector<HTMLButtonElement>('#closeMatch')!
   close.onclick=()=>modal.close()
   modal.onclose=()=>{generation++;busy=false;address=''}
   function show(heading:string,...items:HTMLElement[]){
+    displayed=null
     title.textContent=heading
     error.textContent=''
     body.replaceChildren(...items)
@@ -79,7 +82,11 @@ export function createChallenges(opts:{
       else done(res)
     }catch{
       if(current===generation)error.textContent='Couldn’t confirm the update. Check your matches and try again.'
-    }finally{clearTimeout(timeout);if(current===generation)busy=false}
+    }finally{
+      clearTimeout(timeout)
+      if(current===generation)busy=false
+      if(data.action!=='list' && data.action!=='view')opts.changed()
+    }
   }
   function submit(){
     if(!pending)return
@@ -122,6 +129,7 @@ export function createChallenges(opts:{
     }
     parts.push(button('My matches',list))
     show('You vs. '+m.friend,...parts)
+    displayed=m
   }
   function choose(){
     const tiles=el('div','','challengeTiles')
@@ -258,6 +266,11 @@ export function createChallenges(opts:{
     }
   }
   return {
+    sync(matches:MatchView[]){
+      if(!modal.open||!displayed||pending||busy)return
+      const current=matches.find(m=>m.id===displayed!.id)
+      if(current && eventKey(current)!==eventKey(displayed))detail(current)
+    },
     open,invitation,isOpen:()=>modal.open,
     finish(m:MatchView,taps:number[]){
       pending={id:m.id,token:m.token!,taps:taps.slice()}

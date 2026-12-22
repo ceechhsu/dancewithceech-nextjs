@@ -7,7 +7,7 @@ import { proxy } from '../src/proxy'
 const origin = 'https://studio.example.test'
 const stage = { VERCEL_ENV: 'preview', VERCEL_GIT_COMMIT_REF: 'codex/beatfirst-engagement-staging' }
 const release = { VERCEL_ENV: 'production', BEATFIRST_STUDIO_ENABLED: '1' }
-const assets = ['index.html', 'game.js', 'studio.css', 'scores.css', 'audio/song.mp3',
+const assets = ['index.html', 'game.js', 'studio.css', 'scores.css', 'notifications.css', 'audio/song.mp3',
   'fonts/geist.woff2', 'choreography.json', 'cover-2.webp', 'how-to-play.mp4', 'guide.jpg',
   'hollywood.webp', 'audio/13.mp3', 'audio/24.mp3', 'milestone.mp4', 'milestone.mp3']
 

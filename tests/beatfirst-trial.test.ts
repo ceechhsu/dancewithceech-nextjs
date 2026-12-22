@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises'
 import { PGlite } from '@electric-sql/pglite'
 import { activity, type EventRow } from '../src/lib/beatfirst-activity'
 import { buildActivity, type Observation } from '../src/lib/owner-dashboard/beatfirst-activity'
-import { phaseAt, launch, end } from '../src/lib/beatfirst-trial'
+import { phaseAt, launch, end, scoringChange, requiredAt } from '../src/lib/beatfirst-trial'
 import { canPlay, readHandoff, resumeLevel } from '../studio/access'
 import { configureRules, passed, target } from '../studio/lessons'
 
@@ -17,20 +17,24 @@ test('Immediate rollout boundaries, guest gates and both pass proofs',()=>{
   assert.equal(phaseAt('2026-12-19T22:10:00.000Z'),'trial')
   assert.equal(Date.parse(end)-Date.parse(launch),14*86400000)
   configureRules(true)
-  assert.deepEqual([0,1,2,3,23].map(target),[80,85,90,95,95])
-  assert.equal(canPlay([79],1,false),false)
-  assert.equal(canPlay([80],1,false),true)
-  assert.equal(canPlay([80,85],2,false),false)
-  assert.equal(resumeLevel([80,85,90,94],true),3)
-  assert.equal(passed(84,1),false)
+  assert.deepEqual([0,1,2,3,23].map(target),[70,75,80,80,95])
+  assert.equal(canPlay([69],1,false),false)
+  assert.equal(canPlay([70],1,false),true)
+  assert.equal(canPlay([70,75],2,false),false)
+  assert.equal(resumeLevel([70,75,80,79],true),3)
+  assert.equal(passed(74,1),false)
   const created=Date.now(),id=randomUUID(),second={id:randomUUID(),taps:[1,2],created}
   const raw=JSON.stringify({id,created,taps:[0],second})
   assert.deepEqual(readHandoff(raw,id,created).map(p=>p.levelId),[1,2])
   assert.equal(readHandoff(raw,second.id,created).length,0)
   assert.equal(readHandoff(raw,id,created+900001).length,0)
-  configureRules(false,[1,2])
-  assert.equal(resumeLevel([80,85,89],true),2)
-  assert.equal(resumeLevel([80,85,89],false),0)
+  configureRules(false)
+  assert.equal(requiredAt(1,'2026-12-01T00:00:00.000Z'),95)
+  assert.equal(requiredAt(1,launch),80)
+  assert.equal(requiredAt(1,scoringChange),70)
+  assert.equal(requiredAt(1,end),70)
+  assert.equal(resumeLevel([70,75,79],true),2)
+  assert.equal(resumeLevel([70,75,79],false),0)
   configureRules(false)
 })
 

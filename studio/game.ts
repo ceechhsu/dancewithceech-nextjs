@@ -1,3 +1,4 @@
+import { mountNotifications } from './notifications'
 import { createChallenges } from './challenges'
 import type { MatchView } from '../src/lib/beatfirst-duels'
 import { initializeGoogleAnalytics } from '../src/lib/analytics/client'
@@ -41,18 +42,20 @@ const milestone=setupMilestone(audio)
 const introBoard=$<HTMLDialogElement>('introBoard')
 const challenge=$<HTMLButtonElement>('challenge')
 let match:MatchView|null=null,returnLevel=0
-const modalOpen=()=>challenges.isOpen()||introBoard.open||levelThreePrompt.open||help.open||cast.picker.open||tutorial.isOpen()||scores.open||milestone.isOpen()
+let notices:ReturnType<typeof mountNotifications>|undefined
+const modalOpen=()=>notices?.isOpen()||challenges.isOpen()||introBoard.open||levelThreePrompt.open||help.open||cast.picker.open||tutorial.isOpen()||scores.open||milestone.isOpen()
 let taps:number[]=[]
 const records=createRecords(updated=>{
   bests=updated
   if(!loaded) return
+  attachBell()
   if(phase==='ready' && !available(level)) {
     select(resume())
     ready(undefined,false)
   } else refreshLevels()
 })
 const challenges=createChallenges({
-  current:()=>level+1,owner:records.owner,
+  current:()=>level+1,owner:records.owner,changed:()=>notices?.refresh(),
   signIn:id=>{void records.challengeLogin(id).then(redirecting=>{
     if(!redirecting && challenges.isOpen())$('matchError').textContent='If sign-in didn’t open, please try again.'
   })},
@@ -67,6 +70,35 @@ const challenges=createChallenges({
     ready()
   }
 })
+function attachBell(){
+  const owner=records.owner()
+  if(!owner)return
+  const name=records.nickname() || 'My scores'
+  function label(button:HTMLButtonElement){
+    button.title=name
+    button.setAttribute('aria-label','Open my scores')
+    button.textContent=records.nickname()?.slice(0,1).toUpperCase() || 'Me'
+  }
+  if(notices){
+    const existing=document.querySelector<HTMLButtonElement>('.bf-avatar')
+    if(existing)label(existing)
+    return
+  }
+  const root=document.createElement('div')
+  root.className='bf-account'
+  document.querySelector('header .actions')!.append(root)
+  notices=mountNotifications(root,owner,{
+    open:challenges.open,
+    onUpdate:challenges.sync,
+    paused:()=>isActive()||!!match
+  })
+  const avatar=document.createElement('button')
+  avatar.type='button'
+  avatar.className='bf-avatar'
+  label(avatar)
+  avatar.onclick=()=>scoresButton.click()
+  root.append(avatar)
+}
 function exitMatch(){
   match=null
   document.body.classList.remove('inMatch')
@@ -126,9 +158,11 @@ const slots = Array.from({length:8},(_,i)=>{
 })
 function refreshLevels() {
   $('passMark').textContent=match?'Private · Round '+match.round:loaded ? target(level)+'/100 to pass' : 'Loading target…'
-  $('playRules').textContent=guestLimit()===2
-    ? 'Play Levels 1 and 2 as a guest. Score 80, then 85. Sign in with Google for Level 3. Score 90 there and 95 from Level 4 on. Extra taps lower your score.'
-    : 'Play Level 1 as a guest. Score 95/100 to pass, then sign in with Google to save your pass and play Levels 2–24. Extra taps lower your score.'
+  $('playRules').textContent=(guestLimit()===2
+    ? 'Play Levels 1 and 2 as a guest. Sign in with Google for Level 3.'
+    : 'Play Level 1 as a guest. Sign in with Google for Level 2.') +
+    ' Score '+target(0)+' on Level 1, '+target(1)+' on Level 2, '+target(2)+' on Levels 3–4, '+
+    target(4)+' on Levels 5–6, '+target(6)+' on Levels 7–8 and '+target(8)+' from Level 9 on. Extra taps lower your score.'
   unlockLevel.textContent='Sign in to save progress and play Level '+(guestLimit()+1)
   $('record').textContent=String(bests[level]??'—')
   levels.forEach((b,i)=>{
@@ -621,6 +655,7 @@ async function init() {
     if(restored!==level) select(restored)
     loaded=true
     ready(undefined,false)
+    attachBell()
     if(challenges.invitation)challenges.open(challenges.invitation)
     else tutorial.offer(bests.length>0)
   } catch {

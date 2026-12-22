@@ -1,4 +1,4 @@
-import { required, phaseAt } from '../beatfirst-trial'
+import { requiredAt } from '../beatfirst-trial'
 import charts from '../beatfirst-studio-charts.json'
 import { DASHBOARD_OWNER_EMAIL } from './access'
 
@@ -34,7 +34,7 @@ export function summarizeSaves(saves: Save[], directory: Map<string, string> | n
       bins.set(key, bin)
       players.get(id)!.buckets.push(bin)
     }
-    bin.passed ||= score>=required(level,phaseAt(new Date(last).toISOString())==='trial')
+    bin.passed ||= score>=requiredAt(level,new Date(last).toISOString())
     bin.count++
     bin.total += score
     bin.best = Math.max(bin.best, score)

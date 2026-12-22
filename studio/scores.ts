@@ -12,7 +12,7 @@ type Pending = { result:Result, taps:number[] }
 type Snapshot = Pick<ScoresView, 'level'|'entries'|'profile'|'notice'> & {
   owner:string|null
   now:string
-  progress:null|{earned?:number[],bestScores:Record<string,number>,attemptCount:number,recent:Result[]}
+  progress:null|{bestScores:Record<string,number>,attemptCount:number,recent:Result[]}
 }
 const connected = /^\/(?:beat-first\/?|beatfirst-v2\/(?:index\.html)?)$/.test(location.pathname)
 const historyKey='beatfirst-studio-v2/guest-history-1'
@@ -90,7 +90,7 @@ export function createRecords(onChange:(bests:number[])=>void) {
   }
   function restoreRules(data:Snapshot) {
     const active=phaseAt(data.now)==='trial'
-    configureRules(active,data.progress?.earned)
+    configureRules(active)
     refreshAt=performance.now()+(Date.parse(active?end:launch)-Date.parse(data.now))
     if(!Number.isFinite(refreshAt) || refreshAt<=performance.now()) refreshAt=Infinity
     if(!owner) readGuest()
@@ -367,6 +367,7 @@ export function createRecords(onChange:(bests:number[])=>void) {
       void enqueue(flush)
     },
     owner:()=>owner,
+    nickname:()=>snapshot?.profile?.displayName,
     challengeLogin:async(id:string)=>{ await auth(true,id); return redirecting },
     signedIn:()=>!!owner,
     canSavePass:()=>transferable().length===guestLimit() && connected && !owner,

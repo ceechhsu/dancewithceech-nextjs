@@ -3,14 +3,14 @@ import { createChartRound } from '../../studio/round'
 import { advanceRound, LEVEL, summarize, tapRound } from '../components/beatfirst-preview/engine'
 import { normalizeDisplayName } from '../components/beatfirst-preview/leaderboard-model'
 import { identityFromSession, MAX_TAPS } from '../components/beatfirst-preview/progress'
-import { phaseAt, required } from './beatfirst-trial'
+import { required } from './beatfirst-trial'
 import charts from './beatfirst-studio-charts.json'
 
 export type StudioProfile = { displayName: string; listed: boolean }
 export type StudioAttempt = {
   guestPass?: boolean; id: string; levelId: number; score: number; hits: number; total: number; bestStreak: number; completedAt: string
 }
-export type StudioProgress = { earned?: number[]; bestScores: Record<string, number>; attemptCount: number; recent: StudioAttempt[] }
+export type StudioProgress = { bestScores: Record<string, number>; attemptCount: number; recent: StudioAttempt[] }
 export type TieNotice = { id: string; levelId: number; score: number; priorRank: number }
 export type StudioRow = { rank: number; userId: string; displayName: string; score: number }
 export class StudioConflict extends Error {}
@@ -87,7 +87,7 @@ async function snapshot(store: StudioStore, level: number, owner: string | null,
   // A notice outage must never interrupt playing or saving scores.
   const notice = owner && profile?.listed ? await store.notice(owner).catch(() => null) : null
   return json({
-    level, owner, now,
+    level, owner, now, passMarks: charts.map((_,index)=>required(index+1)),
     ...(notice ? {notice:{id:notice.id, levelId:notice.levelId, score:notice.score, priorRank:notice.priorRank}} : {}),
     profile: profile && { displayName: profile.displayName, listed: profile.listed },
     entries: rows.map(({ rank, displayName, score, userId }) => ({ rank, displayName, score, isYou: owner !== null && userId === owner })),
@@ -162,9 +162,9 @@ export function createStudioHandlers(deps: {
       if (transfer) attempt.guestPass=true
       const store = deps.getStore()
       if (attempt.levelId > 1) {
-        const { bestScores, earned } = await store.progress(owner)
+        const { bestScores } = await store.progress(owner)
         for (let prior = 1; prior < attempt.levelId; prior++) {
-          const minimum = required(prior, phaseAt(now)==='trial' || !!earned?.includes(prior))
+          const minimum = required(prior)
           if (!(bestScores[prior] >= minimum)) return json({ error: 'Score '+minimum+' on Level '+prior+' first.' }, 403)
         }
       }

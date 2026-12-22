@@ -41,7 +41,7 @@ test('the first five lessons count every number and teach the requested offbeats
     const quarters=advanceRound(Array.from({length:16},(_,k)=>k*rhythm.durationMs/16).reduce(
       (r,time)=>tapRound(r,time).round,rhythm),rhythm.durationMs)
     assert.equal(summarize(quarters).score,80)
-    assert(!passed(summarize(quarters).score))
+    assert.equal(passed(summarize(quarters).score,i),i<4)
     assert.equal(summarize(perform(i,1)).score,95)
   }
 })
@@ -127,14 +127,14 @@ test('levels 9–12 have five taps per bar with gentle tempo steps',()=>{
   }
 })
 
-test('displayed 94 fails, 95 succeeds, and the final level cannot run past the end',()=>{
+test('each threshold is inclusive, and the final level cannot run past the end',()=>{
   const low = summarize(perform(0,1))
   assert.equal(low.score,94)
-  assert.equal(passed(low.score),false)
+  assert.equal(passed(low.score),true)
   const onGate = summarize(perform(2,1))
   assert.equal(onGate.score,95)
   assert.equal(passed(onGate.score),true)
-  assert.equal(nextLevel([low.score]),0)
+  assert.equal(nextLevel([low.score]),1)
   assert.equal(nextLevel([95,95,onGate.score]),3)
   assert.equal(nextLevel([100,100,100,100]),4)
   assert.equal(nextLevel(Array(10).fill(95)),10)
@@ -144,8 +144,11 @@ test('displayed 94 fails, 95 succeeds, and the final level cannot run past the e
   for(let level=0;level<lessons.length;level++) {
     const scores=Array(level).fill(95)
     assert.equal(canEnter(scores,level),true)
-    assert.equal(canEnter([...scores,94],level+1),false)
-    assert.equal(canEnter([...scores,95],level+1),level<23)
+    const cutoff = [70,75,80,80,85,85,90,90][level] ?? 95
+    assert.equal(passed(cutoff-1,level),false)
+    assert.equal(passed(cutoff,level),true)
+    assert.equal(canEnter([...scores,cutoff-1],level+1),false)
+    assert.equal(canEnter([...scores,cutoff],level+1),level<23)
   }
   for (const score of [94.9,101,NaN,Infinity]) assert.equal(passed(score),false)
   assert.equal(canEnter([100],2),false)
@@ -177,7 +180,7 @@ test('old free-track records, holes and incomplete rounds cannot open later less
   assert.throws(()=>recordBest(fresh(),0,chart(0)))
   assert.throws(()=>recordBest([],0,perform(3)))
   assert.throws(()=>chart(24),RangeError)
-  assert.equal(nextLevel(recordBest([],0,perform(0,1))),0)
+  assert.equal(nextLevel(recordBest([],0,perform(0,1))),1)
   store.delete(progressKey(1))
   for(let i=0;i<lessons.length;i++) {
     assert.equal(nextLevel(fresh()),i)

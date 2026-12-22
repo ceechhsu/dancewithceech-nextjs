@@ -1,5 +1,5 @@
 import type { EventRow } from '../beatfirst-activity'
-import { launch, end, phaseAt, required } from '../beatfirst-trial'
+import { launch, end, phaseAt, requiredAt } from '../beatfirst-trial'
 import { dayOf, daysEnding } from './beatfirst'
 
 export type Observation=EventRow & {recorded_at:string}
@@ -50,7 +50,7 @@ export function buildActivity(rows:Observation[],directory:Map<string,string>|nu
     const score=result?.score ?? null
     return {e,person,account,at,day,hour:Number(hour.format(new Date(at))),
       ms:result?.active_ms??0,completed:Number(score!==null),
-      pass:score!==null && score>=required(e.level_id,phaseAt(at)==='trial')}
+      pass:score!==null && score>=requiredAt(e.level_id,at)}
   }).sort((a,b)=>a.at.localeCompare(b.at))
   const trial=cohort()
   const seen=new Set<string>()
@@ -68,7 +68,7 @@ export function buildActivity(rows:Observation[],directory:Map<string,string>|nu
     function pass(level:number) {
       return same.some(r=>{
         const result=finishes.get(key(r))
-        return r.level_id===level && result?.level_id===level && (result.score??-1)>=required(level,true)
+        return r.level_id===level && result?.level_id===level && (result.score??-1)>=requiredAt(level,new Date(r.recorded_at).toISOString())
       })
     }
     if(pass(1)) stats.passed1++

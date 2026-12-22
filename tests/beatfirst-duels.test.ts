@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 import test from 'node:test'
 import { PGlite } from '@electric-sql/pglite'
 import { duelRequest, type Duel, type DuelStore } from '../src/lib/beatfirst-duels'
+import { eventKey, notification } from '../studio/notification-state'
 import charts from '../src/lib/beatfirst-studio-charts.json'
 
 const origin='https://game.example.test'
@@ -54,6 +55,47 @@ test('invites require distinct Gmail accounts, private acceptance and no live ma
   assert.equal((await call('playerb','decline')).match.status,'declined')
   assert.equal((await call('playerb','accept')).status,409)
 })
+test('both players see invitation, acceptance, readiness and private results in their own feeds',async()=>{
+  const {create,call,perfect}=setup(1)
+  const feed=async(user:string)=>(await call(user,'list')).matches[0]
+  await create()
+  const host=await feed('playera'),guest=await feed('playerb')
+  assert.equal(notification(host).title,'Challenge sent')
+  assert.equal(notification(guest).title,host.you+' challenged you')
+  assert.equal(await feed('other'),undefined)
+  await call('playerb','accept')
+  const turn=await feed('playera')
+  assert.notEqual(eventKey(host),eventKey(turn))
+  assert.match(notification(turn).title,/accepted/)
+  await call('playerb','submit',{token:turn.token,taps:perfect})
+  const wait=await feed('playerb'),ready=await feed('playera')
+  assert.equal(notification(wait).title,'Round complete')
+  assert.equal(notification(ready).title,'Your turn to play')
+  assert.notEqual(eventKey(ready),eventKey(turn))
+  assert.deepEqual(ready,{...turn,friendReady:true})
+  assert.equal(wait.last,null)
+  assert.equal(ready.last,null)
+  assert.doesNotMatch(JSON.stringify([ready,wait]),/gmail|google:|pending|invitee|sender|opponent/)
+  assert.ok(!eventKey(ready).includes(turn.token))
+  await call('playera','submit',{token:turn.token,taps:[]})
+  assert.deepEqual((await feed('playera')).last,[0,100])
+  assert.deepEqual((await feed('playerb')).last,[100,0])
+  assert.equal(notification(await feed('playerb')).title,'You won!')
+  assert.notEqual(eventKey(await feed('playerb')),eventKey(wait))
+})
+
+test('only the sender can cancel and both notifications close',async()=>{
+  const {create,call}=setup()
+  await create()
+  assert.equal((await call('playerb','cancel')).status,409)
+  assert.equal((await call('playera','cancel')).status,200)
+  for(const user of ['playera','playerb']){
+    const m=(await call(user,'list')).matches[0]
+    assert.equal(m.status,'cancelled')
+    assert.equal(notification(m).title,'Challenge canceled')
+  }
+  assert.equal((await call('playerb','accept')).status,409)
+})
 for (const format of [1,3,5])test('format '+format+' uses fresh private rounds, simultaneous submissions and tie replays',async()=>{
   const {create,call,perfect}=setup(format)
   await create()
@@ -75,7 +117,7 @@ for (const format of [1,3,5])test('format '+format+' uses fresh private rounds, 
     await call('playerb','submit',{token,taps:[]})
     await call('playerb','submit',{token,taps:perfect})
     const view=(await call('playera','view')).match
-    assert.deepEqual(view,current)
+    assert.deepEqual(view,{...current,friendReady:true})
     assert.doesNotMatch(JSON.stringify(view),/gmail|google:|pending|invitee/)
     current=(await call('playera','submit',{token,taps:perfect})).match
     assert.equal(current.wins,i)

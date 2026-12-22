@@ -8,6 +8,7 @@ import SiteLogo from "@/components/SiteLogo";
 import ShopNavLink from "@/components/ShopNavLink";
 import LessonNavLinks from "@/components/LessonNavLinks";
 import MobileMenu from "@/components/approved-pages/MobileMenu";
+import ChallengeBell from "@/components/ChallengeBell";
 import UserMenu from "@/components/UserMenu";
 import SignInButton from "@/components/SignInButton";
 import LearnFreeMenu from "@/components/approved-pages/LearnFreeMenu";
@@ -18,6 +19,7 @@ type NavUser = {
   name?: string | null;
   email?: string | null;
   image?: string | null;
+  googleSub?: string | null;
   googleEmailVerified?: boolean;
 };
 
@@ -45,10 +47,10 @@ export default function Nav({ user: initialUser, position = "fixed" }: Props = {
   const showAttendance = canSeeAttendance(user);
   const archeryHref = useArcheryNavigation(user?.email);
   return (
-    <nav aria-label="Main navigation" className={`${styles.navigation} ${position === "sticky" ? "sticky" : "fixed"} top-0 left-0 right-0 z-50 flex items-center justify-between gap-3 px-4 py-3 sm:px-6`} style={{ backgroundColor: "var(--background)", borderBottom: "1px solid #1f1f1f" }}>
+    <nav aria-label="Main navigation" className={`${styles.navigation} ${position === "sticky" ? "sticky" : "fixed"} top-0 left-0 right-0 z-50 flex items-center justify-between gap-1 px-2 min-[380px]:gap-3 min-[380px]:px-4 py-3 sm:px-6`} style={{ backgroundColor: "var(--background)", borderBottom: "1px solid #1f1f1f" }}>
       <SiteLogo />
       {/* Desktop nav links */}
-      <div className="hidden xl:flex items-center gap-5 text-sm whitespace-nowrap" style={{ color: "var(--muted)" }}>
+      <div className="ml-auto hidden xl:flex items-center gap-5 text-sm whitespace-nowrap" style={{ color: "var(--muted)" }}>
         <LessonNavLinks className="hover:text-white transition-colors" />
         <LearnFreeMenu />
         <Link href="/about" prefetch={false} className="hover:text-white transition-colors">About Ceech</Link>
@@ -57,13 +59,14 @@ export default function Nav({ user: initialUser, position = "fixed" }: Props = {
         {showAttendance && <a href="/attendance/instructor" className="inline-flex min-h-11 items-center font-semibold text-blue-300 hover:text-white">Attendance</a>}
         {archeryHref && <a href={archeryHref} className="inline-flex min-h-11 items-center font-semibold text-blue-300 hover:text-white">Archery</a>}
         <Link href="/private-lessons#booking" prefetch={false} className={styles.booking}>Book a Free Call</Link>
-        <div className="text-xs">
+      </div>
+      <ChallengeBell user={user} />
+      <div className="hidden text-xs xl:block">
         {user ? (
           <UserMenu name={user.name} email={user.email} image={user.image} />
         ) : (
           <SignInButton />
         )}
-        </div>
       </div>
       {/* Mobile: fluid hamburger menu */}
       <MobileMenu user={user} showAttendance={showAttendance} archeryHref={archeryHref} />

@@ -68,6 +68,7 @@ test('guest and unverified sessions see only public entries and cannot write', a
     assert.equal(response.headers.get('cache-control'), 'private, no-store')
     assert.deepEqual(await response.json(), {
       now: '2026-12-18T18:00:00.000Z', level: 24, owner: null, progress: null, profile: null,
+      passMarks: [70,75,80,80,85,85,90,90,...Array(16).fill(95)],
       entries: [
         { rank: 1, displayName: 'Dancer', score: 100, isYou: false },
         { rank: 1, displayName: 'Disco', score: 100, isYou: false },
@@ -171,17 +172,17 @@ test('existing passes unlock endurance, but playing just the original 16 beats c
   assert.equal(bestScores[13], 100)
 })
 
-test('95 is required on every preceding level, including when a higher score exists after a gap', async () => {
+test('the minimum is required on every preceding level, including when a higher score exists after a gap', async () => {
   const { POST, bestScores, recent } = setup()
   const miss = round()
-  miss.taps.pop()
+  miss.taps.splice(11)
   assert.equal((await POST(post(miss))).status, 200)
-  assert.equal(bestScores[1], 94)
+  assert.equal(bestScores[1], 69)
   assert.equal((await POST(post(round(2), 2))).status, 403)
   bestScores[2] = 100
   assert.equal((await POST(post(round(3), 3))).status, 403)
   assert.equal(recent.length, 1)
-  bestScores[1] = 95
+  bestScores[1] = 70
   assert.equal((await POST(post(round(3), 3))).status, 200)
 })
 
@@ -219,18 +220,22 @@ test('joining and hiding are explicit, conflicts and backend failures omit inter
   }
 })
 
-test('only trial saves can unlock via the lower thresholds, with server replay and no gaps',async()=>{
+test('server and public marks agree at every boundary during and after the guest trial',async()=>{
   const trial=setup(session,true,'2026-12-27T08:00:00.000Z')
   const after=setup(session,true,'2027-01-10T08:00:00.000Z')
-  for(const [level,limit] of [[1,80],[2,85],[3,90],[4,95]]) {
+  const marks=[70,75,80,80,85,85,90,90,...Array(16).fill(95)]
+  const data=await (await trial.GET(new Request(endpoint+'?level=1'))).json()
+  assert.deepEqual(data.passMarks,marks)
+  for(let level=1;level<24;level++) {
+    const limit=marks[level-1]
     trial.bestScores[level]=limit-1
     assert.equal((await trial.POST(post(round(level+1)))).status,403)
     trial.bestScores[level]=limit
     assert.equal((await trial.POST(post(round(level+1)))).status,200)
   }
-  after.bestScores[1]=80
+  after.bestScores[1]=69
   assert.equal((await after.POST(post(round(2)))).status,403)
-  after.store.progress=async()=>({earned:[1],bestScores:after.bestScores,attemptCount:1,recent:[]})
+  after.bestScores[1]=70
   assert.equal((await after.POST(post(round(2)))).status,200)
 })
 
