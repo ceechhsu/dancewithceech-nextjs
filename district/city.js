@@ -9,9 +9,33 @@ async function readSave(){
  if(!res.ok)throw Error('Private save unavailable')
  return res.json()
 }
+// Reuse a tab only on refresh. A new window can inherit a copy of sessionStorage.
+async function gameTab(owner){
+ const key='groove.tab.v1'
+ let id=crypto.randomUUID()
+ try{
+  const previous=JSON.parse(sessionStorage.getItem(key)||'null')
+  if(performance.getEntriesByType('navigation')[0]?.type==='reload' &&
+     previous?.owner===owner && /^[a-f0-9-]{36}$/.test(previous.id))id=previous.id
+  if(navigator.locks){
+   const hold=token=>new Promise((resolve,reject)=>{
+    navigator.locks.request('groove:'+token,{ifAvailable:true},lock=>{
+     resolve(!!lock)
+     if(lock)return new Promise(done=>window.addEventListener('pagehide',()=>done(),{once:true}))
+    }).catch(reject)
+   })
+   if(!await hold(id)){
+    id=crypto.randomUUID()
+    await hold(id)
+   }
+  }
+  sessionStorage.setItem(key,JSON.stringify({owner,id}))
+ }catch{ return crypto.randomUUID() }
+ return id
+}
 async function start(){
  let initial=await readSave()
- const tabId=crypto.randomUUID()
+ const tabId=await gameTab(initial.ownerKey)
  const gameHeaders={'Content-Type':'application/json','x-groove-tab':tabId}
  let paused=false,signingOut=false
  function gate(title,detail,button){
