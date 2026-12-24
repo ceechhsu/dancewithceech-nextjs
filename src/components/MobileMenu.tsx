@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { Menu, X } from "lucide-react";
+import GrooveNavLink from "@/components/GrooveNavLink";
 import ShopNavLink from "@/components/ShopNavLink";
 import { freeLinks } from "./LearnFreeMenu";
 import SignInButton from "./SignInButton";
@@ -89,6 +90,7 @@ export default function MobileMenu({ user, showAttendance = false, archeryHref, 
       <Link href="/private-lessons" prefetch={false}>Private Lessons</Link>
       <p className="mt-3 text-xs font-semibold uppercase tracking-wider text-zinc-400">Learn Free</p>
       {freeLinks.map(({ label, href }) => <Link key={href} href={href} prefetch={false} className="shrink-0 pl-3">{label}</Link>)}
+      <GrooveNavLink />
       {links.map(({ label, href }) => <Link key={href} href={href} prefetch={false} className="shrink-0">{label}</Link>)}
       {showShop && <ShopNavLink />}
       <div className="mt-3 border-t border-white/10 pt-3 pb-32 text-xs">

@@ -5,6 +5,7 @@ import { getSession } from "next-auth/react";
 import { canSeeAttendance } from "@/lib/attendance/navigation";
 import Link from "next/link";
 import SiteLogo from "@/components/SiteLogo";
+import GrooveNavLink from "@/components/GrooveNavLink";
 import ShopNavLink from "@/components/ShopNavLink";
 import LessonNavLinks from "@/components/LessonNavLinks";
 import MobileMenu from "@/components/approved-pages/MobileMenu";
@@ -50,9 +51,10 @@ export default function Nav({ user: initialUser, position = "fixed" }: Props = {
     <nav aria-label="Main navigation" className={`${styles.navigation} ${position === "sticky" ? "sticky" : "fixed"} top-0 left-0 right-0 z-50 flex items-center justify-between gap-1 px-2 min-[380px]:gap-3 min-[380px]:px-4 py-3 sm:px-6`} style={{ backgroundColor: "var(--background)", borderBottom: "1px solid #1f1f1f" }}>
       <SiteLogo />
       {/* Desktop nav links */}
-      <div className="ml-auto hidden xl:flex items-center gap-5 text-sm whitespace-nowrap" style={{ color: "var(--muted)" }}>
+      <div className="ml-auto hidden xl:flex items-center gap-3 2xl:gap-5 text-sm whitespace-nowrap" style={{ color: "var(--muted)" }}>
         <LessonNavLinks className="hover:text-white transition-colors" />
         <LearnFreeMenu />
+        <GrooveNavLink />
         <Link href="/about" prefetch={false} className="hover:text-white transition-colors">About Ceech</Link>
         <ShopNavLink />
         {/* Fresh document applies attendance permissions and unloads marketing scripts. */}
