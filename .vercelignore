@@ -1,0 +1,15 @@
+node_modules
+.next
+pack.py
+sync-client.txt
+*.tsbuildinfo
+district-check.cjs
+meet.txt
+account.txt
+menu.css
+atlas.txt
+social.txt
+social-test.cjs
+
+names.txt
+starvoice.py

@@ -92,6 +92,7 @@ export function proxy(request: NextRequest) {
     return NextResponse.next({ headers });
   }
   if (isBeatFirstStaging()) {
+    if (pathname === '/groove' || pathname.startsWith('/groove/')) return NextResponse.next({ headers: studioHeaders(true) });
     if (pathname === '/') return NextResponse.redirect(new URL('/beat-first', request.url));
     const headers = { 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'private, no-store' };
     if (!beatFirstStagingPathAllowed(pathname, beatFirstAccountsEnabled())) return new Response('Not found.', { status: 404, headers });
