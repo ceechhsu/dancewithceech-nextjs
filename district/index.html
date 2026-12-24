@@ -45,7 +45,7 @@ dialog.stage{background:linear-gradient(#180c31aa,transparent 27%,transparent 67
 .closet[open]{display:grid;grid-template-columns:45% 55%;width:min(780px,96vw);height:min(595px,94dvh);padding:0;overflow:hidden}
 .closet section{min-height:0;min-width:0}
 #glass{position:relative;background:#30234b;border:4px solid #d4a854;border-radius:20px;overflow:hidden}
-#pose{position:absolute;bottom:2%;left:50%;transform:translateX(-50%);white-space:nowrap;z-index:2;font-size:13px;padding:9px 12px}
+#pose{max-width:94%;width:auto;touch-action:manipulation;color:white;background:#30234b;border:1px solid #dfb960;border-radius:24px;font-weight:700;position:absolute;bottom:2%;left:50%;transform:translateX(-50%);white-space:nowrap;z-index:2;font-size:13px;padding:9px 12px}
 #rack{display:flex;flex-direction:column;padding:10px 16px}
 .top,#garments label{display:flex;align-items:center;justify-content:space-between}
 .top small{color:#ffde6b;letter-spacing:1px}
@@ -183,5 +183,24 @@ dialog.atlas{width:min(830px,97vw);padding:15px;touch-action:pan-y}
  .peerName{max-width:106px;padding:5px 8px;font-size:11px}
 }
 </style>
-<body><div id=ui><header><a id="siteHome" href="https://dancewithceech.com/" title="Dance With Ceech home" aria-label="Home – Dance With Ceech"><img src="/logo-mark.png" width="46" height="46" alt=""></a><small hidden id=place></small><button id=map>Map</button><button id=account>Account</button><button id=reset hidden>Reset View</button><button id=help aria-label="Controls">?</button></header><div id=labels></div><div id=pad><i></i></div><span id=swipe>↔ Swipe to rotate</span><footer><div id=hint>W A S D &nbsp; / &nbsp; ↑ ↓ ← → &nbsp; Move　 ·　 Click to walk · Drag to rotate　 ·　 E to interact</div><button id=act class=gold hidden></button></footer></div>
+<style>
+#starters{padding:4px 5px;color:#fff;text-align:left}
+.starterHeading,.editHeading{font-size:14px;font-weight:750;display:flex;align-items:center;justify-content:space-between;margin:6px 0 10px}
+.starterHeading button{background:none;color:#78fbe0;margin:0;font-size:12px;padding:4px}
+.lineup{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.lineup button{position:relative;overflow:hidden;margin:0;background:#241e38;color:white;border:1px solid #594d70;padding:0 0 6px;border-radius:12px;display:grid;gap:2px;text-align:center;font-size:14px}
+.lineup img{width:100%;aspect-ratio:1.35;object-fit:cover;border-bottom:2px solid var(--accent);margin-bottom:3px}
+.lineup small{color:#ddd7ea;font-weight:500;font-size:11px;text-transform:none;letter-spacing:0}
+.lineup button[aria-pressed=true]{border-color:#72ffdf;background:#18443e}
+.lineup button[aria-pressed=true]:after{content:"✓";position:absolute;right:4px;top:4px;background:#72ffdf;color:#13241f;border-radius:50%;width:20px;line-height:20px}
+.editHeading{margin:16px 0 3px;color:#72ffdf}
+@media(max-width:470px){.lineup img{aspect-ratio:1.6}.lineup button{font-size:12px}}
+.timingGuide{position:absolute;inset:0 0 16%;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:min(2cqh,9px);font:700 clamp(10px,min(11cqw,7cqh),16px)/1.15 system-ui;background:#180f2bed;text-align:center}
+.timingGuide strong{max-width:96%;text-wrap:balance}
+#lane .timingGuide .beat{position:static;transform:none;width:65%;height:min(17cqh,36px);min-height:0;box-shadow:none;border:0;border-radius:5px}
+.timingGuide b:nth-of-type(1){color:#68efc7}
+.timingGuide b:nth-of-type(2){color:#ffe18a}
+.timingGuide b:nth-of-type(3){color:#ffaf65}
+.timingGuide b:nth-of-type(4){color:#ff8591}
+</style><body><div id=ui><header><a id="siteHome" href="https://dancewithceech.com/" title="Dance With Ceech home" aria-label="Home – Dance With Ceech"><img src="/logo-mark.png" width="46" height="46" alt=""></a><small hidden id=place></small><button id=map>Map</button><button id=account>Account</button><button id=reset hidden>Reset View</button><button id=help aria-label="Controls">?</button></header><div id=labels></div><div id=pad><i></i></div><span id=swipe>↔ Swipe to rotate</span><footer><div id=hint>W A S D &nbsp; / &nbsp; ↑ ↓ ← → &nbsp; Move　 ·　 Click to walk · Drag to rotate　 ·　 E to interact</div><button id=act class=gold hidden></button></footer></div>
 <dialog id=box></dialog><script type=module src="/groove/city.js"></script></body></html>

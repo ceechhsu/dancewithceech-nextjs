@@ -10,9 +10,47 @@ async function readSave(){
  return res.json()
 }
 async function start(){
- const initial=await readSave()
+ let initial=await readSave()
+ const tabId=crypto.randomUUID()
+ const gameHeaders={'Content-Type':'application/json','x-groove-tab':tabId}
+ let paused=false,signingOut=false
+ function gate(title,detail,button){
+  const modal=document.createElement('dialog')
+  modal.innerHTML='<h2></h2><p></p><button></button><br><a href="/" style="color:#82ffe0">Return home</a>'
+  modal.querySelector('h2').textContent=title
+  modal.querySelector('p').textContent=detail
+  modal.oncancel=e=>e.preventDefault()
+  const btn=modal.querySelector('button')
+  btn.textContent=button
+  document.body.append(modal);modal.showModal()
+  return new Promise(resolve=>{btn.onclick=()=>{modal.close();modal.remove();resolve()}})
+ }
+ async function claim(action){
+  const res=await fetch('/groove/device',{signal:AbortSignal.timeout(action==='release'?4500:12000),method:'POST',headers:gameHeaders,body:JSON.stringify({action,ownerKey:initial.ownerKey})})
+  if(action==='release'&&res.status===423)return {released:true}
+  if(!res.ok)throw Error()
+  return res.json()
+ }
+ const entry=await claim('open')
+ if(entry.conflict){
+  await gate('Already playing elsewhere','Switch to this device? Your other game will pause. Only saved progress carries over.','Switch to this device')
+  if(!(await claim('switch')).active)throw Error()
+  initial=await readSave()
+ }else if(!entry.active)throw Error()
+ function pauseGame(){
+  if(paused)return
+  paused=true
+  clearTimeout(nextPoll)
+  window.onkeydown=null
+  tap=null
+  run++
+  ac?.close()
+  quiet()
+  document.querySelectorAll('audio,video').forEach(el=>el.pause())
+  gate('Game paused','Your game is active on another device. Your website account is still signed in.','Check active device').then(()=>location.reload())
+ }
 async function dancerName(action,wanted=''){
- const res=await fetch('/groove/name',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,wanted,ownerKey:initial.ownerKey})})
+ const res=await fetch('/groove/name',{method:'POST',headers:gameHeaders,body:JSON.stringify({action,wanted,ownerKey:initial.ownerKey})})
  if(!res.ok)throw Error()
  return res.json()
 }
@@ -87,12 +125,13 @@ function editName(){
  if(line)line.textContent=text
  }
  async function sync(){
- if(blocked||pending||!dirty)return
+ if(paused||blocked||pending||!dirty)return
  pending=true
  try{
  while(dirty){
  dirty=false
- const res=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({state,revision,ownerKey:initial.ownerKey}),keepalive:true})
+ const res=await fetch(endpoint,{method:'POST',headers:gameHeaders,body:JSON.stringify({state,revision,ownerKey:initial.ownerKey}),keepalive:true})
+ if(res.status===423){dirty=true;pauseGame();return}
  if(res.status===409){blocked=true;dirty=true;message('Newer save elsewhere · Tap to reload');return}
  if(!res.ok)throw Error()
  revision=(await res.json()).revision
@@ -111,14 +150,14 @@ function editName(){
 const $=id=>document.getElementById(id),pi=Math.PI,V=T.Vector3
 const r=new T.WebGLRenderer({antialias:true}),s=new T.Scene(),cam=new T.PerspectiveCamera(51,1,.1,130)
 document.body.prepend(r.domElement)
-r.setPixelRatio(Math.min(devicePixelRatio,1.75))
-function resize(){cam.aspect=innerWidth/innerHeight;cam.fov=cam.aspect<1?64:51;cam.updateProjectionMatrix();r.setSize(innerWidth,innerHeight)}
+r.setPixelRatio(1)
+function resize(){r.setPixelRatio(Math.min(2.5,Math.max(1.25,devicePixelRatio),Math.max(1,Math.sqrt(4400000/(innerWidth*innerHeight)))));cam.aspect=innerWidth/innerHeight;cam.fov=cam.aspect<1?64:51;cam.updateProjectionMatrix();r.setSize(innerWidth,innerHeight)}
 resize();window.onresize=resize
-s.fog=new T.FogExp2(0xf597b0,.019)
-s.add(new T.HemisphereLight(0xffedff,0xf591b4,1.87))
+s.fog=new T.FogExp2(0x59668a,.014)
+s.add(new T.HemisphereLight(0xddeaff,0x9286c4,1.74))
 const sun=new T.DirectionalLight(0xffdcaa,2.1);sun.position.set(-9,15,7);s.add(sun)
 const world=new T.Group();s.add(world)
-const cube=new T.BoxGeometry(),ball=new T.SphereGeometry(.5,18,14),tube=new T.CylinderGeometry(.5,.5,1,24),mat=new Map()
+const cube=new T.BoxGeometry(),ball=new T.SphereGeometry(.5,32,24),tube=new T.CylinderGeometry(.5,.5,1,24),mat=new Map()
 const mint='#46ffdf',gold='#ffcc38',navy='#211937',pink='#ff467d',cream='#fff1c0'
 function shape(parent,geo,c,x,y,z,w,h,d,lit=false){
  const key=c+lit
@@ -134,18 +173,144 @@ function sign(text,x,y,z,w,h,bg,fg,angle=0){
 }
 let grad=document.createElement('canvas');grad.width=2;grad.height=512
 let ctx=grad.getContext('2d'),g=ctx.createLinearGradient(0,0,0,512)
-g.addColorStop(0,'#7452be');g.addColorStop(.23,'#ff98a1');g.addColorStop(.38,'#ffd588');g.addColorStop(1,'#ffb798');ctx.fillStyle=g;ctx.fillRect(0,0,2,512)
+g.addColorStop(0,'#091736');g.addColorStop(.23,'#253f72');g.addColorStop(.38,'#986694');g.addColorStop(1,'#ffb187');ctx.fillStyle=g;ctx.fillRect(0,0,2,512)
 s.background=new T.CanvasTexture(grad);s.background.colorSpace=T.SRGBColorSpace
 S(world,'#ffe19c',9,10,-46,11,11,2,true)
 let seed=4;function rnd(){seed=seed*16807%2147483647;return seed/2147483647}
 for(let i=0;i<42;i++){
  let x=(i%21-10)*3.4,z=-21-Math.floor(i/21)*14,h=6+rnd()*11
- B(world,['#614184','#73518f','#543868'][i%3],x,h/2,z,3.25,h,4)
+ B(world,['#172440','#293552','#182543'][i%3],x,h/2,z,3.25,h,4)
  for(let j=1;j<h-1;j+=1.2)for(let k=-1;k<=1;k++)if(rnd()>.5)B(world,'#ffc477',x+k,j,z+2.01,.48,.58,.04,true)
 }
-B(world,'#484067',0,-.22,0,82,.4,36)
-for(let i=-12;i<=16;i++)for(let j=-5;j<=5;j++)B(world,'#696185',i*2.5,-.1,j*2.5,2.47,.18,2.47)
-for(let i=-5;i<=5;i++){B(world,'#efbfa0',i*1.1,.006,9,.65,.01,2.5);B(world,gold,i*3,.005,11.7,1.45,.01,.09)}
+function painted(w,h,paint){
+ const el=document.createElement('canvas');el.width=w;el.height=h;paint(el.getContext('2d'),w,h)
+ const tex=new T.CanvasTexture(el);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=Math.min(8,r.capabilities.getMaxAnisotropy());return tex
+}
+function artPanel(tex,x,y,z,w,h,flat=false){
+ const mesh=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:tex}))
+ mesh.position.set(x,y,z);if(flat)mesh.rotation.x=-pi/2;world.add(mesh);return mesh
+}
+function grit(a,w,h,v){
+ const data=a.getImageData(0,0,w,h),p=data.data
+ for(let n=0;n<p.length;n+=4){const d=(rnd()-.5)*v;for(let i=0;i<3;i++)p[n+i]+=d}
+ a.putImageData(data,0,0)
+}
+const pavingMap=painted(4096,1024,(a,w,h)=>{
+ a.fillStyle='#182338';a.fillRect(0,0,w,h)
+ for(let j=0;j<7;j++)for(let i=0;i<42;i++){
+ const x=i*100-(j%2)*50,y=j*100
+ a.fillStyle=['#374055','#354155','#394157','#364357'][Math.floor(rnd()*4)]
+ a.fillRect(x,y,98,98);a.fillStyle='#647084';a.fillRect(x,y,98,1)
+ for(let n=0;n<3;n++){a.fillStyle='#15193366';a.fillRect(x+5+n*43,y+5,2,2)}
+ }
+ for(let x=0;x<w;x+=64){a.fillStyle='#a4aec2';a.fillRect(x,700,62,13)}
+ for(let x=0;x<w;x+=140){a.fillStyle='#fbb568';a.fillRect(x,913,89,4)}
+ for(let x of [1048,2048,3048])for(let i=-5;i<=5;i++){a.fillStyle='#b8bec6';a.fillRect(x+i*46-15,740,30,136)}
+ for(let j=0;j<7;j++){
+ const x=798+j*500,col=['#ff4779','#ffc757','#46ffdf','#ff6dd7','#ffd4a7','#46ffdf','#ffc757'][j]
+ for(let i=-1;i<=1;i++){
+ a.save();a.translate(x+i*135,74);a.scale(1,2.9)
+ const glow=a.createRadialGradient(0,0,0,0,0,140);glow.addColorStop(0,col+'92');glow.addColorStop(1,col+'00');a.fillStyle=glow;a.fillRect(-140,-140,280,280);a.restore()
+ for(let k=0;k<340;k++){a.fillStyle=col+'21';a.fillRect(x+i*135+(rnd()-.5)*108,rnd()**2*470+70,rnd()*34,1)}
+ }
+ }
+ grit(a,w,h,26)
+})
+B(world,'#182335',5,-.24,0,86,.4,36)
+artPanel(pavingMap,0,-.01,3.24,81.92,20.48,true)
+const brick=painted(512,512,(a,w,h)=>{
+ a.fillStyle='#202436';a.fillRect(0,0,w,h)
+ for(let j=0;j<32;j++)for(let i=0;i<12;i++){
+ a.fillStyle=['#454155','#534657','#493d50','#463e50'][Math.floor(rnd()*4)];a.fillRect(i*48-j%2*24,j*16,46,14)
+ }
+ grit(a,w,h,22)
+})
+function building(x,z,w,h,c,accent,name){
+ const club=x===5,steel='#111b30',light=club?'#ff71c7':accent
+ B(world,c,x,h/2,z-3,w,h,6)
+ artPanel(brick,x,h/2,z+.01,w,h)
+ for(let y of [3.45,h-.25,h])B(world,steel,x,y,z-3,w+.24,.15,6.45)
+ for(let k of [-1,1]){
+ B(world,steel,x+k*(w/2-.13),h/2,z+.12,.28,h,.36)
+ B(world,light,x+k*(w/2-.13),1.85,z+.31,.035,3.12,.04,true)
+ }
+ const glass=painted(768,768,(a,W,H)=>{
+ const bg=a.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#101329');bg.addColorStop(.68,light);bg.addColorStop(1,'#151831');a.fillStyle=bg;a.fillRect(0,0,W,H)
+ a.fillStyle='#13172a';a.fillRect(0,0,768,88)
+ for(let i=0;i<6;i++){
+ a.fillStyle='#161b32';a.fillRect(0,107+i*15,768,5)
+ a.fillStyle='#fff3c7';a.fillRect(35+i*124,105,85,6)
+ }
+ if(club){
+ for(let i=0;i<6;i++)for(let j=0;j<3;j++){
+ a.fillStyle='#201733';a.beginPath();a.arc(65+i*128,248+j*130,57,0,pi*2);a.fill()
+ a.fillStyle=['#ffd773','#fe5581','#69ffea'][(i+j)%3];a.beginPath();a.arc(65+i*128,248+j*130,16,0,pi*2);a.fill()
+ }
+ }else{
+ a.fillStyle='#162637';a.textAlign='center';a.font='900 234px Arial';a.fillText('0'+([-5,-15,-25,15,25,35].indexOf(x)+1),384,470)
+ a.font='bold 30px Arial';a.fillText('D A N C E    /    L A B',384,525)
+ }
+ a.fillStyle='#14172d';a.fillRect(0,590,W,28);a.fillRect(0,665,W,105)
+ for(let i=0;i<5;i++){a.fillStyle='#ffffff13';a.beginPath();a.moveTo(i*200,0);a.lineTo(i*200+70,0);a.lineTo(i*200-235,768);a.lineTo(i*200-305,768);a.fill()}
+ grit(a,W,H,12)
+ })
+ for(let i=-1;i<=1;i++){
+ const xx=x+i*2.91
+ B(world,steel,xx,1.6,z+.09,2.89,3.2,.18)
+ if(i)artPanel(glass,xx,1.72,z+.19,2.65,2.78)
+ else{
+ B(world,'#233448',xx,1.55,z+.2,2.45,3,.04)
+ for(let k of [-1,1]){
+ B(world,light,x+k*1.24,1.55,z+.25,.045,3,.1,true)
+ B(world,cream,x+k*.14,1.31,z+.29,.04,.64,.08,true)
+ }
+ sign(club?'LISTENING ROOM':'OPEN   /   CLASSES',x,2.24,z+.24,1.85,.28,steel,light)
+ }
+ B(world,steel,xx,1.6,z+.23,.06,3.2,.08)
+ for(let k=-1;k<=1;k++){
+ const wx=xx+k*.76
+ B(world,steel,wx,5.84,z+.06,.76,1.69,.14)
+ B(world,rnd()>.55?'#ffbb83':'#344664',wx,5.84,z+.15,.65,1.51,.04,true)
+ for(let dy of [-.25,.48])B(world,steel,wx,5.84+dy,z+.19,.68,.05,.05)
+ }
+ B(world,steel,xx,5,z+.13,2.56,.12,.48)
+ }
+ B(world,steel,x,4.12,z+.35,w,1.32,.76)
+ sign(name,x,4.14,z+.74,w-.45,.94,steel,light)
+ B(world,light,x,3.52,z+.76,w,.045,.04,true)
+ for(let i=-4;i<=4;i++)B(world,cream,x+i,3.38,z+.52,.34,.034,.11,true)
+ for(let i=0;i<2;i++){
+ B(world,steel,x-3+i*1.56,h+.41,z-1.5,1.46,.83,1.22)
+ for(let k=0;k<5;k++)B(world,'#657188',x-3+i*1.56,h+.2+k*.1,z-.87,1.21,.034,.06)
+ }
+}
+for(let x=-30;x<=40;x+=10){
+ C(world,'#11182c',x,2.4,-3.9,.115,4.8,.115)
+ C(world,'#17233a',x,.44,-3.9,.29,.88,.29)
+ B(world,'#17233a',x,4.8,-3.49,.21,.14,1.04)
+ B(world,'#ffdaae',x,4.72,-3.26,.18,.06,.61,true)
+ for(let i of [-1,1]){
+ B(world,'#202739',x+i*.89,.29,-3.94,1.2,.58,.72)
+ for(let j=0;j<13;j++)S(world,['#16534f','#20786a','#379879'][j%3],x+i*.89+(rnd()-.5),.63+rnd()*.22,-3.94+rnd()*.32,.41,.6,.37)
+ }
+}
+// Close the reverse view beyond the pedestrian boundary.
+for(let x=-35;x<=45;x+=5){
+ const roof=6+rnd()*9
+ B(world,'#202a42',x,roof/2,18,4.98,roof,4)
+ B(world,'#11172b',x,3.7,15.6,5,.35,1.35)
+ B(world,x%2?mint:pink,x,3.67,14.91,4.8,.04,.03,true)
+ for(let y=1.8;y<roof-.8;y+=2.8)for(let k=-1;k<=1;k++){
+ B(world,'#131624',x+k*1.46,y,15.93,1.32,2.16,.14)
+ B(world,rnd()>.59?'#f4b177':'#36425b',x+k*1.46,y,15.81,1.16,1.93,.04,true)
+ B(world,'#141a2c',x+k*1.46,y+.38,15.73,1.2,.07,.06)
+ }
+}
+sign('CHANGING ROOM',0,4.45,15.57,7.8,1.15,'#11172b',cream,pi)
+for(const side of [-1,1]){
+ const rim=new T.DirectionalLight(side===1?0xff7ebe:0x56f5fb,1.3)
+ rim.position.set(side*7,3,-6);s.add(rim)
+}
 C(world,'#272441',0,.004,2,9.4,.025,9.4)
 
 const plazaTexture=new T.TextureLoader().load('/logo-mark.png')
@@ -156,25 +321,6 @@ const plazaLogo=new T.Mesh(new T.PlaneGeometry(plazaSize,plazaSize),new T.MeshBa
 plazaLogo.position.set(0,.028,2)
 plazaLogo.rotation.x=-pi/2
 world.add(plazaLogo)
-function building(x,z,w,h,c,accent,name){
- B(world,c,x,h/2,z-3,w,h,6)
- for(let y of [3.8,h-.35,h])B(world,navy,x,y,z-3,w+.24,.21,6.4)
- B(world,accent,x,3.68,z+.23,w,.09,.16,true)
- for(let i=-1;i<=1;i++){
- let xx=x+i*w*.31
- B(world,navy,xx,1.55,z+.05,w*.29,3.1,.15)
- B(world,i?'#443967':'#151528',xx,1.6,z+.14,w*.26,2.8,.04)
- if(i)for(let j=0;j<7;j++)B(world,accent,xx+(j-3)*.24,.6,z+.18,.13,.14+rnd()*.75,.03,true)
- else {for(let k of [-1,1])B(world,accent,xx+k*w*.134,1.45,z+.21,.07,2.9,.07,true);B(world,accent,xx,2.9,z+.2,w*.27,.08,.08,true)}
- for(let y=5.9;y<h-1;y+=2.3){
- B(world,navy,xx,y,z+.03,w*.21,1.68,.15)
- for(let j of [-1,1])B(world,rnd()>.52?'#ffc882':'#514772',xx+j*w*.048,y,z+.13,w*.084,1.4,.08,true)
- B(world,'#422c52',xx,y-.89,z+.1,w*.24,.14,.4)
- }}
- B(world,navy,x,4.2,z+.32,w*.83,1.25,.3)
- sign(name,x,4.21,z+.5,w*.81,1.17,navy,accent)
- for(let i=-4;i<=4;i++)B(world,i%2?accent:cream,x+i*w/9,3.32,z+.51,w/9,.24,.99).rotation.x=.23
-}
 const moves=['Two-Step','Roger Rabbit','Running Man','Twirl & Lock','Leo Walk','Skeeter Rabbit → Scooby Doo']
 const xs=[-5,-15,-25,15,25,35]
 xs.forEach((x,j)=>building(x,-5,9,7+j%3,['#a55063','#683e76','#965c64','#5260a2','#47717b','#944773'][j],[mint,gold,pink,cream,mint,gold][j],moves[j].toUpperCase()+' STUDIO'))
@@ -251,68 +397,435 @@ for(const part of world.children){let k=part.geometry.id+'-'+part.material.id;if
 for(const batch of batches.values()){let group=new T.InstancedMesh(batch[0].geometry,batch[0].material,batch.length);batch.forEach((p,i)=>group.setMatrixAt(i,p.matrixWorld));s.add(group)}
 s.remove(world)
 function group(parent,x=0,y=0,z=0){let a=new T.Group();a.position.set(x,y,z);parent.add(a);return a}
+
+const contactMap=painted(128,128,a=>{
+ const shade=a.createRadialGradient(64,64,0,64,64,64)
+ shade.addColorStop(0,'#080c20da');shade.addColorStop(1,'#080c2000');a.fillStyle=shade;a.fillRect(0,0,128,128)
+})
+// Cross-sections from bottom to top: elevation, half width, depth, forward offset.
+const cutPalette=new Map()
+const profiles=new Map()
+const legCut=painted(256,2,(a,w,h)=>{
+ a.fillStyle='#744095';a.fillRect(0,0,128,h)
+ a.fillStyle='#c52162';a.fillRect(128,0,5,h)
+ a.fillStyle='#f22b78';a.fillRect(133,0,123,h)
+})
+function tailor(parent,color,rows,fold=0){
+ const key=JSON.stringify([rows,fold])
+ if(!profiles.has(key)){
+ const geo=new T.BufferGeometry(),xyz=[],indices=[],uv=[],N=32
+ rows.forEach(([y,w,d,z=0],j)=>{
+ for(let k=0;k<=N;k++){
+ const angle=k*2*pi/N, wrinkle=1+fold*(Math.sin(9*angle+j*.48)+.55*Math.sin(15*angle-j))
+ xyz.push(Math.sin(angle)*w*wrinkle,y,Math.cos(angle)*d*wrinkle+z)
+ uv.push(k/N,j/(rows.length-1))
+ const n=j*(N+1)+k
+ if(j&&k<N)indices.push(n-N-1,n-N,n,n-N,n+1,n)
+ }
+ })
+ geo.setAttribute('position',new T.Float32BufferAttribute(xyz,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(indices);geo.computeVertexNormals();profiles.set(key,geo)
+ }
+ return shape(parent,profiles.get(key),color,0,0,0,1,1,1)
+}
+// Each garment is cut at the same landmarks, including pockets and stitching.
+const cuts=[
+ [[-.1,1],[.74,1]],
+ [[-.1,1],[.12,.988],[.3,1.012],[.55,1.105],[.64,1.094],[.73,1.035]],
+ [[-.1,1.13],[.02,1.09],[.13,.89],[.26,.781],[.44,.916],[.61,.884],[.73,.865]]
+]
+function cutAt(y,k){
+ const curve=cuts[k]
+ for(let j=1;j<curve.length;j++){
+ const [y0,a]=curve[j-1],[y1,b]=curve[j]
+ if(y<=y1)return a+(b-a)*Math.max(0,(y-y0)/(y1-y0))
+ }
+ return curve[curve.length-1][1]
+}
+const fittedGeometry=new WeakMap()
+function refit(mesh,k,region){
+ const src=mesh.userData.sourceGeo??=mesh.geometry
+ if(!k){mesh.geometry=src;return}
+ if(!fittedGeometry.has(src))fittedGeometry.set(src,new Map())
+ const cache=fittedGeometry.get(src),id=region+k
+ if(!cache.has(id)){
+ const g=src.clone(),p=g.attributes.position
+ for(let j=0;j<p.count;j++){
+ const y=p.getY(j)
+ let factor=cutAt(y,k)
+ if(region==='face'){
+ const jaw=T.MathUtils.smoothstep(-y,.025,.161)
+ factor=k===1?1.015+.28*jaw:1-.20*jaw
+ }else if(region==='leg'){
+ const thigh=T.MathUtils.smoothstep(y,-.47,-.08)
+ factor=k===1?1.045: .81+.35*thigh
+ }
+ p.setX(j,p.getX(j)*factor)
+ }
+ g.computeVertexNormals();g.computeBoundingSphere();cache.set(id,g)
+ }
+ mesh.geometry=cache.get(id)
+}
+function setLook(actor,k){
+ const {head,jacketFit,limbs,neck,face,brows,lips}=actor
+ const masc=k===1,fem=k===2
+ actor.detail.visible=actor.waist.visible=fem
+ for(const brow of brows)brow.visible=!fem
+ for(const m of jacketFit.children){
+ if(m.isMesh&&!m.position.x&&!m.position.y&&!m.position.z)refit(m,k,'coat')
+ else if(m.position.x){
+ const x=m.userData.restX??=m.position.x
+ m.position.x=x*cutAt(m.position.y,k)
+ }
+ }
+ refit(face,k,'face')
+ head.scale.set(masc?.962:fem?.935:.946,masc?.987:fem?.973:.978,.966)
+ neck.scale.x=masc?1.12:fem?.80:1
+ lips.scale.set(masc?.93:fem?1.08:1,fem?1.03:1,1)
+ lips.material.color.set(fem?'#9f4552':'#633535')
+ for(const brow of brows){
+ brow.scale.y=masc?.89:fem?1.25:1
+ brow.position.y=masc?.004:fem?-.004:0
+ }
+ for(const {arm,leg,shin,i} of limbs){
+ arm.position.x=i*[.27,.302,.241][k]
+ arm.scale.set(masc?.91:fem?.737:1,1,masc?.93:fem?.88:1)
+ leg.position.x=i*[.123,.125,.141][k]
+ leg.userData.hip=leg.position.x
+ leg.getObjectByName('trouser').position.y=fem?-.035:0
+ for(const m of leg.children)if(m.geometry===cube)m.visible=!fem
+ refit(leg.getObjectByName('trouser'),k,'leg')
+ shin.scale.x=masc?1.04:fem?.81:1
+ }
+}
+
 function dancer(x,z,c,skin,hair){
- let base=group(s,x,0,z),person=group(base),body=group(person,0,.83),limbs=[]
- C(base,'#30253e',0,.043,0,1.24,.009,.78,true)
- S(body,c,0,.41,0,.88,1,.65)
- C(body,c,0,.23,0,.8,.46,.61)
- C(body,navy,0,.015,0,.79,.12,.6)
- S(body,skin,0,1.07,.026,.83,.86,.8)
- S(body,hair,0,1.28,-.08,.92,.72,.86)
- for(let i of [-1,1]){
- S(body,skin,.385*i,1,.02,.17,.23,.17)
- S(body,navy,.15*i,1.07,.391,.07,.112,.046,true)
- S(body,cream,.37*i,.925,.108,.07,.09,.065,true)
- let arm=group(body,i*.375,.61),leg=group(person,.205*i,.87)
- C(arm,c,0,-.19,0,.29,.38,.29);S(arm,c,0,0,0,.29,.29,.29)
- let low=group(arm,0,-.38);low.rotation.x=-.69
- S(low,c,0,-.07,0,.28,.46,.28);S(low,skin,0,-.31,.02,.23,.27,.23)
- C(leg,navy,0,-.22,0,.355,.45,.355)
- let shin=group(leg,0,-.405);C(shin,navy,0,-.126,0,.32,.35,.32)
- B(shin,'#fff6ef',0,-.324,.06,.35,.195,.53)
- B(shin,c,0,-.28,.195,.36,.073,.2)
- limbs.push({arm,leg,shin,low,i})
+ const base=group(s,x,0,z),person=group(base),body=group(person,0,1.15),limbs=[]
+ body.scale.y=.95
+ const shade=new T.Mesh(new T.PlaneGeometry(1.65,1.08),new T.MeshBasicMaterial({map:contactMap,transparent:true,depthWrite:false}))
+ shade.rotation.x=-pi/2;shade.position.y=.037;base.add(shade)
+ const ink='#171924',denim='#242939',rubber='#c2bec0',thread='#eee7dd'
+ const jacketFit=group(body),head=group(body,0,.934,.05)
+ const seam=(p,col,r,pts)=>shape(p,new T.TubeGeometry(new T.CatmullRomCurve3(pts.map(v=>new V(...v))),12,r,5,false),col,0,0,0,1,1,1)
+ tailor(jacketFit,c,[[.001,.244,.165],[.015,.246,.165],[.045,.267,.176],[.084,.254,.159],[.115,.263,.169],[.26,.238,.149],[.425,.265,.176,.008],[.51,.285,.168,.006],[.591,.289,.138],[.642,.241,.114],[.703,.119,.106],[.712,0,0]],.013)
+ const hemRing=tailor(jacketFit,ink,[[-.056,.239,.164],[.004,.249,.168]])
+ tailor(jacketFit,thread,[[-.028,.246,.169],[-.02,.247,.169]])
+ const neck=tailor(body,skin,[[.6,.101,.093],[.766,.078,.08],[.84,.082,.079,.031]])
+ tailor(jacketFit,ink,[[.633,.155,.135],[.717,.127,.121],[.725,.09,.09]])
+ seam(jacketFit,ink,.009,[[0,-.05,.165],[0,.053,.181],[0,.26,.166],[0,.446,.197],[0,.608,.154],[0,.713,.12]])
+ B(jacketFit,rubber,0,.599,.165,.017,.061,.014)
+ for(const i of [-1,1]){
+ seam(jacketFit,thread,.003,[[i*.227,.631,.076],[i*.186,.541,.136],[i*.205,.421,.125]])
+ seam(jacketFit,ink,.006,[[i*.113,.681,-.076],[i*.21,.594,-.111],[i*.227,.523,-.136]])
  }
- C(body,c,0,1.44,0,.96,.21,.96)
- S(body,c,0,1.535,0,.92,.33,.92)
- S(body,c,0,1.37,.425,.86,.065,.53)
- C(body,gold,0,.48,.33,.146,.04,.146,true).rotation.x=pi/2
- for(let i of [-1,1])B(body,gold,.087*i,.61,.312,.025,.29,.025,true).rotation.z=-i*.55
- return {base,body,limbs,twoStep(u){
- // Plant one shoe while the other steps out or closes.
- const k=Math.floor(u),j=((k%4)+4)%4,f=u-k,w=(1-Math.cos(pi*f))/2
- const feet=[[-.29,-.29],[.29,-.29],[.29,.29],[.29,-.29]]
- const pos=feet[j].map((x,l)=>x+(feet[(j+1)%4][l]-x)*w)
- const hip=(pos[0]+pos[1])/2+.09*Math.sin(pi*u/2),bounce=.08*(1+Math.cos(2*pi*u))/2
- person.position.x=hip;body.position.y=.81-bounce
- body.rotation.z=-.13*Math.cos(pi*u/2);body.rotation.y=.21*Math.sin(pi*u/2)
- for(let {arm,leg,shin,low,i} of limbs){
- const idx=i===1?0:1,dx=pos[idx]-hip,lift=feet[j][idx]!==feet[(j+1)%4][idx]?.14*Math.sin(pi*f):0
- const height=.78-bounce-lift,flex=Math.acos(Math.min(1,Math.hypot(height,dx)/.81))
- leg.position.y=.87-bounce
- leg.rotation.set(-flex,0,Math.atan2(dx,height),'ZXY')
- shin.rotation.x=2*flex
- shin.children[1].rotation.set(-flex,0,-leg.rotation.z)
- arm.rotation.z=i*(.53+.26*Math.sin(pi*u+i));arm.rotation.x=.4*i*Math.sin(pi*u/2)
- low.rotation.x=-1.25+.35*Math.cos(pi*u)
+ B(jacketFit,ink,-.13,.47,.171,.09,.035,.007).rotation.y=-.28
+ B(jacketFit,thread,-.13,.47,.176,.061,.008,.008).rotation.y=-.28
+ S(jacketFit,c,0,.548,-.141,.453,.236,.197)
+ // Jaw, cheeks, temples, hairline
+ const face=tailor(head,skin,[[-.174,0,0,.08],[-.166,.047,.054,.08],[-.139,.081,.102,.041],[-.097,.113,.137,.017],[-.039,.13,.154,.002],[.008,.128,.156],[.042,.13,.161],[.094,.125,.152],[.138,.104,.127],[.17,.063,.08],[.185,0,0]])
+ const scalp=tailor(head,hair,[[.056,.131,.151,-.017],[.093,.138,.164,-.009],[.14,.12,.153,-.007],[.186,.078,.101],[.2,0,0]],.014)
+ S(head,hair,0,.022,-.099,.239,.266,.152)
+ tailor(head,skin,[[-.066,0,0,.151],[-.058,.026,.02,.157],[-.045,.022,.026,.161],[.022,.013,.012,.152],[.034,0,0,.148]])
+ // Build cheek planes and shallow eye sockets into the head.
+ face.geometry=face.geometry.clone()
+ const vertices=face.geometry.attributes.position
+ for(let n=0;n<vertices.count;n++){
+ const x=Math.abs(vertices.getX(n)),y=vertices.getY(n),z=vertices.getZ(n)
+ if(z<.04)continue
+ const influence=(cx,cy,wx,wy)=>Math.exp(-(((x-cx)/wx)**2+((y-cy)/wy)**2))
+ vertices.setZ(n,z+.009*influence(.082,-.046,.046,.031)-.008*influence(.056,.004,.038,.026)+.008*influence(.061,.044,.055,.023))
  }
- },animate(t,walk,groove){
- let a=Math.sin(t),v=groove?.18:.04
- body.rotation.z=a*v;body.rotation.y=Math.cos(t)*v*1.8
- body.position.y=.85-.06*a*a
- for(let {arm,leg,shin,low,i} of limbs){
- let p=a*i;arm.rotation.z=i*(groove?.88+p*.65:.29);arm.rotation.x=walk?p*.62:-.23
- low.rotation.x=groove?-1.15:-.44
- leg.rotation.x=walk?-p*.59:groove?-.32-.17*p:-.06
- shin.rotation.x=walk?Math.max(0,p)*.65:groove?.5+p*.25:.12
- leg.rotation.z=i*(groove?.25:.08)
+ face.geometry.computeVertexNormals()
+ const detail=group(head),waist=group(jacketFit)
+ detail.visible=waist.visible=false
+ S(detail,'#a14355',0,-.102,.153,.069,.015,.011)
+ for(const i of [-1,1]){
+ seam(detail,hair,.0065,[[i*.024,.027,.159],[i*.06,.039,.144],[i*.089,.027,.118]])
+ seam(detail,ink,.004,[[i*.024,-.005,.155],[i*.052,.007,.151],[i*.079,.002,.131],[i*.092,.01,.118]])
+ S(detail,thread,i*.049,-.002,.154,.006,.006,.005,true)
+ shape(detail,new T.TorusGeometry(.039,.005,7,24),'#ffd57e',i*.15,-.099,.034,1,1.21,1,true)
+ S(detail,'#ffdb85',i*.147,-.056,.032,.016,.017,.018,true)
+ }
+ tailor(waist,ink,[[.167,.216,.172],[.198,.205,.17],[.224,.198,.163]])
+ tailor(waist,thread,[[.187,.213,.173],[.194,.21,.172]])
+ const brows=[],lips=seam(head,'#633535',.005,[[-.045,-.092,.145],[0,-.098,.154],[.045,-.091,.145]])
+ lips.material=lips.material.clone()
+ S(head,'#8b5047',0,-.101,.153,.065,.01,.008)
+ seam(head,'#562d32',.0025,[[-.041,-.093,.148],[0,-.096,.16],[.041,-.093,.148]])
+ const hats=[C(head,c,0,.103,-.003,.31,.107,.371),S(head,c,0,.157,-.003,.309,.146,.37),S(head,c,0,.06,.186,.301,.024,.218)]
+ hats[2].rotation.x=.1
+ const jewels=[C(jacketFit,gold,0,.418,.2,.054,.013,.054,true)]
+ jewels[0].rotation.x=pi/2
+ for(const i of [-1,1]){
+ S(head,skin,i*.128,-.028,-.005,.046,.093,.057)
+ S(head,thread,i*.053,-.006,.143,.061,.025,.014).rotation.y=i*.29
+ S(head,'#392335',i*.052,-.006,.15,.023,.024,.011)
+ S(head,'#151323',i*.052,-.006,.155,.013,.016,.006)
+ S(head,'#fffbed',i*.052-.004,-.001,.16,.006,.006,.004,true)
+ brows.push(seam(head,hair,.009,[[i*.019,.024,.166],[i*.064,.04,.153],[i*.094,.026,.115]]))
+ seam(head,ink,.003,[[i*.028,-.004,.153],[i*.054,.004,.149],[i*.08,-.003,.125]])
+ jewels.push(seam(jacketFit,gold,.005,[[i*.116,.705,.073],[i*.085,.565,.16],[0,.434,.201]]))
+ seam(jacketFit,ink,.008,[[i*.12,.085,.161],[i*.166,.15,.135],[i*.201,.216,.104]])
+ const arm=group(body,i*.278,.58),low=group(arm,0,-.387),leg=group(person,i*.123,1.15),shin=group(leg,0,-.55)
+ tailor(arm,c,[[-.418,.08,.083],[-.364,.098,.099],[-.33,.089,.099],[-.255,.095,.107],[-.093,.111,.12],[.006,.106,.109],[.061,.074,.078],[.079,0,0]],.024)
+ C(arm,ink,0,-.142,0,.217,.032,.238)
+ C(arm,thread,0,-.168,0,.214,.012,.236)
+ tailor(low,c,[[-.333,.064,.065],[-.278,.079,.083],[-.255,.074,.075],[-.214,.083,.086],[-.086,.096,.096],[-.036,.093,.094],[.018,.091,.092],[.064,0,0]],.021)
+ C(low,ink,0,-.327,0,.134,.062,.135)
+ tailor(low,skin,[[-.567,0,0,.003],[-.55,.028,.04],[-.493,.042,.067],[-.413,.047,.065],[-.366,.039,.046],[-.34,.046,.041]])
+ S(low,skin,-i*.027,-.435,.06,.046,.1,.052).rotation.x=-.45
+ tailor(leg,denim,[[-.557,.097,.101],[-.508,.109,.108],[-.39,.115,.124],[-.235,.127,.143]],.009).name="trouser"
+ B(leg,'#333a4a',i*.126,-.245,.004,.022,.169,.175)
+ B(leg,ink,i*.138,-.183,.004,.019,.042,.184)
+ tailor(shin,denim,[[-.49,.082,.088],[-.43,.085,.086],[-.403,.105,.099],[-.375,.088,.089],[-.337,.106,.102],[-.3,.094,.095],[-.134,.113,.116,-.012],[-.08,.111,.11],[-.03,.105,.113],[.014,.112,.116],[.073,0,0]],.031)
+ shin.children[0].scale.y=1.07843
+ const foot=group(shin,0,-.55)
+ tailor(foot,'#fff6ef',[[-.095,.093,.186,.073],[-.069,.099,.193,.072],[-.026,.096,.18,.064],[.012,.085,.137,.028],[.045,.083,.109,.004],[.068,.078,.091],[.07,0,0]])
+ tailor(foot,rubber,[[-.13,0,0],[-.126,.09,.181,.072],[-.104,.101,.198,.072],[-.076,.101,.196,.072]])
+ S(foot,c,i*.088,-.043,.044,.022,.049,.193).rotation.x=.24
+ for(let n=0;n<4;n++)B(foot,thread,0,.046-n*.016,.088+n*.024,.107,.009,.012)
+ limbs.push({arm,leg,shin,low,i,foot})
+ }
+ // A separate rehearsal outfit fitted to the existing skeleton.
+ const retro=group(jacketFit),coral='#f22b78',plum='#744095'
+ const jersey=tailor(retro,coral,[[.15,.211,.146],[.247,.185,.139],[.326,.193,.145],[.45,.228,.174,.009],[.517,.239,.158],[.598,.232,.124],[.643,.187,.113],[.67,.118,.089],[.673,0,0]])
+ // Scoop neckline, with narrow fabric straps over both shoulders.
+ const torso=tailor(retro,skin,[[.445,.205,.146],[.518,.207,.141],[.575,.224,.135],[.633,.236,.116],[.678,.156,.097],[.7,.092,.085],[.703,0,0]])
+ jersey.geometry=jersey.geometry.clone()
+ const seamPos=jersey.geometry.attributes.position
+ for(let k=0;k<=32;k++){
+ const angle=k*pi/16,dx=Math.sin(angle),dz=Math.cos(angle)
+ const rise=.074*dx*dx
+ seamPos.setXYZ(4*33+k,dx*.222,.485+rise,dz*.169+.006)
+ }
+ jersey.geometry.setDrawRange(0,4*32*6)
+ for(const side of [-1,1]){
+ const strap=seam(retro,coral,.038,[[side*.145,.496,.134],[side*.159,.562,.114],[side*.167,.642,.087],[side*.166,.676,.003],[side*.162,.635,-.081],[side*.151,.55,-.118],[side*.134,.483,-.135]])
+ }
+  tailor(retro,'#fff6ee',[[.134,.223,.157],[.18,.215,.155],[.218,.202,.148]])
+ B(retro,'#eee2d3',0,.174,.158,.094,.082,.017)
+ B(retro,'#fffdf6',0,.174,.17,.069,.056,.009,true)
+ const headband=group(head)
+ C(headband,coral,0,.078,0,.354,.069,.402)
+ const hoops=detail.children.filter(m=>m.geometry?.type==='TorusGeometry')
+ hoops.forEach(m=>{m.material=m.material.clone()})
+  const danceParts=[]
+ for(const {arm,low,leg,shin,i} of limbs){
+ const sleeve=group(arm),fore=group(low),calf=group(shin),thigh=group(leg)
+ danceParts.push({arm,low,leg,shin,sleeve,fore,calf,thigh})
+ tailor(sleeve,skin,[[-.411,.071,.066],[-.352,.078,.072],[-.218,.087,.092],[-.123,.103,.096],[0,.109,.11],[.06,.078,.074],[.078,0,0]])
+ tailor(fore,skin,[[-.376,.045,.047],[-.241,.059,.058],[-.106,.08,.076],[-.03,.082,.079],[.017,.076,.068],[.048,0,0]])
+ C(fore,coral,0,-.295,0,.143,.078,.146)
+
+ tailor(thigh,plum,[[-.54,.079,.079],[-.48,.089,.09],[-.37,.104,.113],[-.19,.127,.139]]).name="danceTights"
+ const satin=tailor(calf,plum,[[-.51,.055,.055],[-.32,.067,.072],[-.154,.096,.098,-.012],[-.067,.089,.093],[-.005,.088,.088],[.046,0,0]])
+ const rows=[]
+ for(let j=0;j<=22;j++){
+ const radius=.112+.017*Math.sin(j*1.48)+.007*Math.cos(j*.7)
+ rows.push([-.413+j*.012,radius,radius+.007,-.008])
+ }
+ tailor(calf,coral,rows,.021)
+ C(calf,coral,0,-.15,-.009,.241,.063,.251)
+ satin.material=satin.material.clone();satin.material.roughness=.5
+ calf.scale.y=1.07843
+ const boot=group(shin.children[1])
+ danceParts[danceParts.length-1].boot=boot
+ tailor(boot,'#fff6ef',[[.002,.091,.13,.025],[.091,.093,.097],[.134,.095,.099],[.147,.081,.088]])
+ C(boot,'#fff6ef',0,.122,0,.204,.041,.219)
+ for(let j=0;j<3;j++)B(boot,'#eee9dd',0,.055+j*.022,.126-j*.013,.119,.012,.018)
+ }
+ function retroFit(on,o){
+ retro.visible=on
+ for(const {boot} of danceParts)boot.visible=on
+ for(const h of hoops){h.material.color.set(on?coral:'#ffd57e');h.scale.set(on?1.15:1,on?1.38:1.21,1);h.position.z=on?.182:.034;h.position.x=Math.sign(h.position.x)*(on?.169:.15)}
+ headband.visible=on&&o.hat===1
+ for(const obj of jacketFit.children)if(obj.isMesh)obj.visible=!on
+ waist.visible=!on&&o.look===2
+ for(const {arm,low,leg,shin,sleeve,fore,calf,thigh} of danceParts){
+ sleeve.visible=fore.visible=calf.visible=thigh.visible=on
+ arm.children.forEach(m=>{if(m.isMesh)m.visible=!on})
+ low.children.forEach(m=>{if(m.isMesh&&m===low.children[0]||m.isMesh&&m.geometry===tube)m.visible=!on})
+ leg.children.forEach(m=>{if(m.isMesh)m.visible=!on&&(m.geometry!==cube||o.look!==2)})
+ shin.children[0].visible=!on
+ }
+ }
+
+ // Stitch each half of the waist to its moving thigh in the pelvis coordinate frame.
+ const fronts=[]
+ const hipPanels=danceParts.map(({leg,thigh},index)=>{
+ const side=limbs[index].i,tights=thigh.getObjectByName('danceTights')
+ const surface=(color,rows)=>{
+ const geo=new T.BufferGeometry(),indices=[]
+ const pos=new T.BufferAttribute(new Float32Array((rows+1)*32*3),3)
+ for(let j=0;j<rows;j++)for(let n=0;n<32;n++){
+ const a=j*32+n,b=j*32+(n+1)%32
+ if(side===1)indices.push(a,a+32,b,b,a+32,b+32)
+ else indices.push(a,b,a+32,b,b+32,a+32)
+ }
+ geo.setAttribute('position',pos);geo.setIndex(indices)
+ const mesh=shape(person,geo,color,0,0,0,1,1,1)
+ mesh.frustumCulled=false
+ return {mesh,pos,rows,geo}
+ }
+ const cloth=surface(plum,13);fronts.push(cloth)
+ const trousers=leg.getObjectByName('trouser')
+ const ordinary=trousers.material.clone()
+ ordinary.side=T.DoubleSide
+ trousers.visible=false
+ cloth.mesh.material=cloth.mesh.material.clone()
+ cloth.mesh.material.emissive.set(0x170d26)
+ cloth.mesh.material.roughness=.5
+ cloth.mesh.material.color.set(0xffffff)
+ cloth.mesh.material.map=legCut
+ const rehearsal=cloth.mesh.material;rehearsal.side=T.DoubleSide
+ cloth.rehearsal=rehearsal
+ const cutUV=[]
+ // Keep the opening attached to the fabric as the hips turn.
+ for(let row=0;row<14;row++)for(let n=0;n<32;n++){
+ const t=n*pi/16
+ const outside=Math.max(0,Math.sin(t))
+ const front=Math.cos(t)>0
+ const f=row/10,rad=5.15*f*(1-f)*(1-.64*f)
+ const x0=.22*outside
+ const lateral=x0*(1-f)+(.157+.142*Math.sin(t))*f+.051*outside*rad
+ const y0=n<=16?.15:n>24?.15-.273*Math.sin((32-n)*pi/16):.15-.273*Math.pow(-Math.sin(t),.44)
+ const elevation=y0*(1-f)-.19*f
+ const hem=-.132+.244*T.MathUtils.smoothstep(Math.abs(lateral),front?.01:.035,front?.237:.277)
+ cutUV.push(.5+(elevation-hem)*1.15,.5)
+  }
+ cloth.geo.setAttribute('uv',new T.Float32BufferAttribute(cutUV,2))
+ tights.visible=false
+ const coords=new V(),inverse=new T.Matrix4(),start=new V(),end=new V(),relative=new T.Matrix4(),waistFrame=new T.Matrix4()
+ return ()=>{
+ const dance=retro.visible
+ trousers.visible=false
+ cloth.mesh.material=dance?rehearsal:ordinary
+ ordinary.color.copy(trousers.material.color)
+ const rim=(dance?jersey:hemRing).geometry.attributes.position
+ const source=(dance?tights:trousers).geometry.attributes.position
+ const top=rim.getY(0),depth=rim.getZ(0)
+
+ waistFrame.multiplyMatrices(body.matrix,jacketFit.matrix)
+ inverse.copy(waistFrame).invert();relative.copy(leg.matrix)
+ const raised=T.MathUtils.smoothstep(-leg.rotation.x,.75,1.42)
+ for(let n=0;n<32;n++){
+ const theta=n*pi/16,outer=n<=16
+ if(outer)start.fromBufferAttribute(rim,(side*n+32)%32)
+ else if(n>24){
+ const f=(32-n)/8
+ start.set(0,top-(top+.142)*Math.sin(f*pi/2),depth*Math.cos(f*pi/2))
+ }else start.set(0,top-(top+.142)*Math.pow(-Math.sin(theta),.64),depth*Math.cos(theta))
+ start.applyMatrix4(waistFrame)
+ end.fromBufferAttribute(source,3*33+(side*n+32)%32);end.y*=1.07843;end.applyMatrix4(relative)
+
+ {const part=cloth
+ for(let j=0;j<=10;j++){
+ const t=j/10
+ const bulge=5.15*t*(1-t)*(1-.64*t)
+ coords.set(start.x+(end.x-start.x)*t+side*(outer?(dance?.051:.017)*Math.sin(theta):0)*bulge,
+ start.y+(end.y-start.y)*t,start.z+(end.z-start.z)*t+(dance?.037:.012)*Math.cos(theta)*bulge)
+ // Shape the front as one fabric panel in waist space, independent of the stride.
+ if(j>0&&j<10&&(n>=25||n<7)){
+ coords.applyMatrix4(inverse)
+ const x=Math.abs(coords.x),y=coords.y
+ const blend=(1-T.MathUtils.smoothstep(x,.085,.232))*T.MathUtils.smoothstep(y,-.126,-.042)*(1-T.MathUtils.smoothstep(y,.092,.15))
+ const faceDepth=dance?.171-.48*x*x-.77*(y-.026)**2:depth-.68*x*x-.40*(y-top)**2
+ coords.z+=(faceDepth-coords.z)*blend*(1-raised)*Math.min(1,bulge*2)
+ if(raised){
+ const front=Math.max(0,Math.cos(theta))
+ coords.y+=raised*bulge*front*.054
+ coords.z+=raised*bulge*front*.023
+ }
+ coords.applyMatrix4(waistFrame)
+ }
+ part.pos.setXYZ(j*32+n,coords.x,coords.y,coords.z)
+ }
+ }
+ }
+ for(let j=0;j<3;j++)for(let n=0;n<32;n++){
+ end.fromBufferAttribute(source,(2-j)*33+(side*n+32)%32);end.y*=1.07843;end.applyMatrix4(relative)
+ cloth.pos.setXYZ((11+j)*32+n,end.x,end.y,end.z)
+ }
+ cloth.pos.needsUpdate=true;cloth.geo.computeVertexNormals()
+ }
+ })
+ const updatePose=person.updateMatrixWorld
+ person.updateMatrixWorld=function(force){
+ if(!base.visible)return
+ {
+ body.updateMatrix();jacketFit.updateMatrix()
+ for(const {leg} of limbs)leg.updateMatrix()
+ }
+ for(const stitch of hipPanels)stitch()
+ {
+ const [l,r]=fronts.map(f=>f.geo.attributes.normal)
+ for(let n=0;n<32;n++){
+ if(n>0&&n<16)continue
+ const x=l.getX(n)+r.getX(n),y=l.getY(n)+r.getY(n),z=l.getZ(n)+r.getZ(n)
+ const len=Math.hypot(x,y,z)||1
+ for(const normal of [l,r])normal.setXYZ(n,x/len,y/len,z/len)
+ }
+ l.needsUpdate=r.needsUpdate=true
+ }
+ updatePose.call(this,force)
+ }
+
+ retroFit(false,{look:0})
+ function tintRetro(hue){
+ jersey.material.color.set(hue)
+ for(const m of retro.children)if(m.geometry.type==='TubeGeometry')m.material.color.set(hue)
+ if(!cutPalette.has(hue)){
+ cutPalette.set(hue,hue==='#f22b78'?legCut:painted(256,2,(a,w,h)=>{
+ a.fillStyle='#744095';a.fillRect(0,0,w,h);a.fillStyle=hue;a.fillRect(128,0,128,h)
+ }))
+ }
+ for(const cloth of fronts)cloth.rehearsal.map=cutPalette.get(hue)
+ }
+ return {base,body,limbs,retroFit,tintRetro,head,hats,jewels,scalp,jacketFit,face,neck,brows,lips,detail,waist,twoStep(u){
+ const k=Math.floor(u),f=u-k,j=((k%4)+4)%4,w=f*f*(3-2*f)
+ const path=[[-.16,-.38],[.38,-.38],[.38,.16],[.38,-.38]]
+ const targets=path[j].map((p,n)=>p+(path[(j+1)%4][n]-p)*w)
+ const hip=(targets[0]+targets[1])/2+.065*Math.sin(pi*u/2),bounce=.043*(1+Math.cos(2*pi*u))
+ person.position.x=hip;body.position.x=0;body.position.y=1.18-bounce
+ body.rotation.set(.085,.21*Math.sin(pi*u/2),-.082*Math.cos(pi*u/2))
+ head.rotation.y=-body.rotation.y*.6
+ for(const {arm,leg,low,shin,i,foot} of limbs){
+ const n=i===1?0:1,dx=targets[n]-hip-leg.position.x
+ const lift=path[j][n]===path[(j+1)%4][n]?0:.115*Math.sin(pi*f)
+ const h=1.046-bounce-lift,bend=Math.acos(Math.min(1,Math.hypot(h,dx)/1.10))
+ leg.position.y=body.position.y
+ leg.rotation.set(-bend,0,Math.atan2(dx,h),'ZXY');shin.rotation.x=2*bend
+ foot.quaternion.copy(shin.quaternion).invert().multiply(leg.quaternion.clone().invert())
+ arm.rotation.set(.32*i*Math.sin(pi*u/2),0,i*(.28+.11*Math.sin(pi*u+i)))
+ low.rotation.x=-1.13+.31*Math.cos(pi*u)
+ }
+ },animate(t,walk,groove,mix=walk?1:0){
+ const a=Math.sin(t),b=Math.cos(t)
+ const height=.08+(walk?1.123+mix*(-.122+.094*Math.pow(Math.cos(t-.28),2)):groove?1.05+.048*Math.sin(2*t):1.123+.005*a)
+ body.position.y=height
+ if(detail.visible&&!walk&&!groove){
+ body.position.x=.032;body.rotation.set(.025,-.116+.045*a,-.062+.019*b)
+ }else{body.position.x=walk?-.027*b*mix:0;body.rotation.set(.043+.092*mix,a*(walk?-.17*mix:groove?.29:.037),b*(walk?.064*mix:groove?.124:.046))}
+ head.rotation.set(-body.rotation.x*.65+.031*b,-body.rotation.y*.6,-body.rotation.z*.48)
+ for(const {arm,leg,low,shin,i,foot} of limbs){
+ const swing=i*a,phase=(((t/(2*pi))+(i>0?.75:.25))%1+1)%1
+ const air=Math.min(1,phase/.59),lift=walk?Math.sin(pi*air)*mix:0
+ const travel=phase<.59?-.484+.968*air*air*(3-2*air):.484-2.36*(phase-.59)
+ const reach=walk?travel*mix:groove?.091*i*a:0
+ const down=height-.13-.314*lift*lift
+ const flex=Math.acos(Math.min(1,Math.hypot(reach,down)/1.10))
+ leg.position.y=height
+ leg.rotation.set(-Math.atan2(reach,down)-flex,0,i*(groove?.193:.054))
+ shin.rotation.x=2*flex;foot.rotation.set(-leg.rotation.x-shin.rotation.x+.46*lift*(1-air)-.13*lift*air,.095*i,0)
+ arm.rotation.set(walk?-.53*mix*Math.cos(2*pi*(phase-.052))-.063:groove?.34*swing:-.055,0,i*(groove?.59+.29*swing:.158+.026*b))
+ low.rotation.x=walk?-.29+mix*(-.57-.24*Math.cos(2*pi*(phase-.09))):groove?-1.24+.49*b:-.29
  }
  }}
 }
 const you=dancer(0,6,gold,'#af6349','#2a1724')
 const npcs=[dancer(-3.5,1,mint,'#774035',navy),dancer(3.55,.6,pink,'#d68a5a','#492148'),dancer(90,-1,mint,'#945941',navy)]
 npcs.push(dancer(-43.1,2,pink,'#834436',navy),dancer(-36.9,2,mint,'#cb8450',navy),dancer(-40,-3.9,gold,'#924729',navy))
-const phones=group(you.body,0,1.23,0)
+;[2,1,0,1,2,0].forEach((k,i)=>setLook(npcs[i],k))
+const phones=group(you.head,0,.05,0);phones.scale.setScalar(.37)
 for(let k of [-1,1])S(phones,navy,k*.5,-.17,0,.33,.55,.52),S(phones,mint,k*.62,-.17,0,.16,.37,.34,true)
 const band=new T.Mesh(new T.TorusGeometry(.55,.076,10,32,pi),new T.MeshStandardMaterial({color:navy}));phones.add(band);phones.visible=false
 let club=false
@@ -448,7 +961,7 @@ function guide(){
  dest=null;keys={};stick=[0,0]
  const atlas=document.createElement('dialog')
  atlas.className='atlas'
- atlas.innerHTML='<div class="atop"><strong>Groove District</strong><button aria-label="Close map">×</button></div><div class="blocks"></div><div class="streets"><svg viewBox="0 0 700 210" preserveAspectRatio="none"><path d="M0 65H700 M300 65V210" stroke="#615984" stroke-width="62" fill="none"/><path d="M0 65H700" stroke="#ccc4ef" stroke-width="2" stroke-dasharray="9 11"/><path id="routeLine" fill="none" stroke="#70ffde" stroke-width="5" stroke-linejoin="round" stroke-dasharray="9 4"/></svg><img alt="Plaza" src="/logo-mark.png"><span id="pin">●</span></div><div class="atop"><small>● You are here</small><button id="closetRoute">Changing room</button></div><div id="summary"></div><button class="gold" id="travelTo">Take Me There</button>'
+ atlas.innerHTML='<div class="atop"><strong>Groove District</strong><button aria-label="Close map">×</button></div><div class="blocks"></div><div class="streets"><svg viewBox="0 0 700 210" preserveAspectRatio="none"><path d="M0 65H700 M300 65V210" stroke="#364964" stroke-width="62" fill="none"/><path d="M0 65H700" stroke="#ccc4ef" stroke-width="2" stroke-dasharray="9 11"/><path d="M0 31H700M0 99H265V210M335 210V99H700" stroke="#e9b975" fill="none" stroke-width="3"/><path d="M70 38V92M530 38V92" stroke="#ffffffaa" stroke-dasharray="5 4" stroke-width="25"/><path id="routeLine"  fill="none" stroke="#70ffde" stroke-width="5" stroke-linejoin="round" stroke-dasharray="9 4"/></svg><img alt="Plaza" src="/logo-mark.png"><span id="pin">●</span></div><div class="atop"><small>● You are here</small><button id="closetRoute">Changing room</button></div><div id="summary"></div><button class="gold" id="travelTo">Take Me There</button>'
  document.body.append(atlas)
  atlas.onclose=()=>atlas.remove()
  atlas.querySelector('button').onclick=()=>atlas.close()
@@ -497,12 +1010,59 @@ function lessons(){
 
 let battle=0,lastKey=-1
 const cast=[dancer(-1.43,2,gold,'#af6349','#2a1724'),dancer(1.43,2,mint,'#774035',navy),dancer(1.43,2,pink,'#d68a5a','#492148'),dancer(1.43,2,gold,'#af6349','#2a1724')]
+setLook(cast[1],2);setLook(cast[2],1)
 cast.forEach((a,j)=>{a.base.visible=false;a.base.rotation.y=j?-.21:.21})
+const starters=[
+ ['Dante','Bassline',1,1,2,2,1,1,0,1,'#d32249','#ffcf76','#212532'],
+ ['Kai','Velocity',1,3,1,0,1,1,3,0,'#3153e0','#12265b','#162237'],
+ ['Miles','Crate digger',1,0,1,1,3,2,1,1,'#bad745','#293d41','#473e31'],
+ ['Zara','80s Aerobics',2,5,2,3,7,1,0,0,'#ff347d','#21e4d6','#432272'],
+ ['Imani','Sunburst',2,0,1,2,5,1,0,1,'#ff7840','#962655','#391d45'],
+ ['Jade','Night run',2,4,0,0,6,1,2,0,'#34224d','#027e84','#171729']
+].map(([name,kit,look,skin,height,build,hair,hat,shoes,chain,color,sleeve,pant],j)=>({name,kit,color,sleeve,pant,style:{hairTone:[1,4,2,0,2,6][j],kitTone:0,look,skin,height,build,hair,hat,shoes,chain,outfit:11+j}}))
+const portraits=[]
+function starterPicker(refresh){
+ const area=document.createElement('section')
+ area.id='starters'
+ area.innerHTML='<div class="starterHeading">Starting looks<button type="button">Reset edits</button></div><div class="lineup"></div><div class="editHeading">Customize your dancer</div>'
+ const cards=area.querySelector('.lineup'),selectors=[...$('garments').querySelectorAll('select')]
+ function apply(style){
+ draft={...style}
+ selectors.forEach(el=>el.value=draft[el.dataset.field])
+ refresh()
+ }
+ area.querySelector('button').onclick=()=>apply(saved)
+ if(!portraits.length){
+ const camera=new T.PerspectiveCamera(28,1.25,.1,10)
+ view.setSize(240,192,false)
+ starters.forEach(({style},j)=>{
+ dress(style);resetMove(model);model.animate(0,false,false)
+ model.base.rotation.y=j%2?.29:-.29
+ const y=(style.hair===7?1.91:1.82)*model.base.scale.y
+ camera.position.set(0,y+.04,2.61*model.base.scale.y);camera.lookAt(0,y,0)
+ const backdrop=mirror.background
+ mirror.background=new T.Color(starters[j].color).multiplyScalar(.28)
+ view.render(mirror,camera);mirror.background=backdrop
+ portraits.push(view.domElement.toDataURL())
+ })
+ view.domElement.style.width=''
+ }
+ starters.forEach(({name,kit,style,color},j)=>{
+ const card=document.createElement('button')
+ card.type='button';card.style.setProperty('--accent',color)
+ card.setAttribute('aria-label',name+', '+(style.look===1?'male':'female')+', '+kit)
+ card.innerHTML='<img alt="" src="'+portraits[j]+'"><b>'+name+'</b><small>'+kit+'</small>'
+ card.onclick=()=>apply(style)
+ cards.append(card)
+ })
+ $('garments').prepend(area)
+}
+
 const freeFits=['Street gold','70s funk','90s hip-hop','Modern mint']
-const suits=[...freeFits,...moves.map(m=>m+' edition'),'Midnight zoot suit']
-const shades=[gold,'#f4562a','#5758bc',mint,'#ec487b','#33b4ff','#8cfb6e','#ff9855','#b687ff','#e8f7ff','#292350']
+const suits=[...freeFits,...moves.map(m=>m+' edition'),'Midnight zoot suit',...starters.map(p=>p.kit)]
+const shades=[gold,'#f4562a','#5758bc',mint,'#ec487b','#33b4ff','#8cfb6e','#ff9855','#b687ff','#e8f7ff','#292350',...starters.map(p=>p.color)]
 const fields={
- look:['Neutral','Masculine','Feminine'],skin:['Cocoa','Umber','Caramel','Honey','Tan','Peach'],height:['Short','Medium','Tall'],build:['Slim','Regular','Broad'],hair:['Crop','Curls','Long','Buzz'],hat:['Cap','Bare','Bucket','Star cap'],outfit:suits,shoes:['Cream','Black','Pink','Aqua'],chain:['None','Gold','Star pendant','Diamond rope']}
+ look:['Neutral','Masculine','Feminine'],skin:['Cocoa','Umber','Caramel','Honey','Tan','Peach'],height:['Short','Medium','Tall'],build:['Slim','Regular','Broad','Curvy'],hair:['Crop','Curls','Long','Buzz','Waves','High puff','Ponytail','Blonde rocker'],hairTone:['Original','Midnight','Chestnut','Honey','Silver','Cherry','Lagoon','Orchid','Rose'],hat:['Cap','Bare','Bucket','Star cap'],outfit:suits,kitTone:['Original','Ink','Crimson','Gold','Mint','Violet','Hot pink','Cloud','Blue'],shoes:['Cream','Black','Pink','Aqua'],chain:['None','Gold','Star pendant','Diamond rope']}
 let battlePoints=Number(vault.getItem('districtBattle1'))||0
 const balance=()=>battlePoints+cleared.size*25
 function reward(n){
@@ -510,8 +1070,8 @@ function reward(n){
  try{vault.setItem('districtBattle1',battlePoints)}catch{}
  return ' +'+n+' points · '+balance()+' total'+(before<50&&balance()>=50?' · Star cap unlocked!':before<100&&balance()>=100?' · Star pendant unlocked!':'')
 }
-const defaults={look:0,skin:2,height:1,build:1,hair:0,hat:0,outfit:0,shoes:0,chain:1}
-let saved={...defaults,...JSON.parse(vault.getItem('districtStyle1')||'{}')},draft,pose=0
+const defaults={hairTone:0,kitTone:0,look:0,skin:2,height:1,build:1,hair:0,hat:0,outfit:0,shoes:0,chain:1}
+let saved={...defaults,...JSON.parse(vault.getItem('districtStyle1')||'{}')},draft,pose=0,moveStart=0
 const mirror=new T.Scene(),glass=new T.PerspectiveCamera(39,1,.1,25)
 mirror.background=new T.Color('#30234b')
 mirror.add(new T.HemisphereLight(0xfff7ff,0xffbcbd,2))
@@ -519,13 +1079,101 @@ const keyLight=new T.DirectionalLight(0xffeccc,2.2);keyLight.position.set(3,5,4)
 const model=dancer(0,0,gold,'#af6349',navy);mirror.add(model.base)
 C(mirror,'#554274',0,-.055,0,6,.1,6)
 C(mirror,'#2c1f42',0,.009,0,2.75,.04,2.75)
-const stool=group(mirror,0,0,-.14)
-C(stool,navy,0,.3,0,.17,.65,.17);C(stool,pink,0,.72,0,.97,.22,.92)
 for(let i of [-1,1])for(let j=0;j<8;j++)S(mirror,cream,1.36*i,.1+j*.41,-.5,.113,.113,.113,true)
-const view=new T.WebGLRenderer({antialias:true});view.setPixelRatio(Math.min(1.6,devicePixelRatio))
+const view=new T.WebGLRenderer({antialias:true});view.setPixelRatio(Math.min(2.5,Math.max(1.5,devicePixelRatio)))
+// Bake the teased layers into one shared, vertex-coloured mesh.
+let rockerGeo
+function rockerHair(parent){
+ if(!rockerGeo){
+ const points=[],colors=[],tri=[]
+ function curl(path,width,tint,flat=.64){
+ const curve=new T.CatmullRomCurve3(path.map(p=>new V(...p))),N=20,M=10
+ const frames=curve.computeFrenetFrames(N,false),base=points.length/3
+ const shade=new T.Color(tint)
+ for(let j=0;j<=N;j++){
+ const t=j/N,center=curve.getPointAt(t)
+ const rad=width*(.62+.49*Math.sin(pi*t))*(1-.995*Math.pow(t,3))
+ for(let k=0;k<M;k++){
+ const u=k*2*pi/M
+ const v=center.clone().addScaledVector(frames.normals[j],rad*Math.cos(u)).addScaledVector(frames.binormals[j],rad*flat*Math.sin(u))
+ points.push(v.x,v.y,v.z)
+ const l=(.62+.48*Math.sin(t*2.2))*(.93+.1*Math.cos(3*u))
+ colors.push(shade.r*l,shade.g*l,shade.b*l)
+ const a=base+j*M+k,b=base+j*M+(k+1)%M
+ if(j<N)tri.push(a,b,a+M,b,b+M,a+M)
+ }
+ }
+ }
+ const tones=['#b17b43','#e3b77e','#ffdb99','#996337','#ffedbf']
+ for(const sign of [-1,1]){
+ for(let j=0;j<13;j++){
+ const u=j/12,side=Math.cos((u-.42)*1.96),z=.15-.42*u
+ const x=sign*(.23+.058*Math.cos(j*2.7))*side
+ curl([[.03*sign,.147,-.018],[x*.67,.224+.05*Math.sin(j*1.7),z*.62],[x,.11,z],[x*1.08,.005,z-.019],[x*.95,-.121,z],[x*1.15,-.21-.078*Math.cos(j*1.83),z+.022],[x*1.31,-.29-.107*Math.cos(j*1.83),z+.056]],.069,tones[(j+1)%5],.8)
+ }
+ for(let j=0;j<10;j++){
+ const x=sign*(.196+.017*j)
+ curl([[.052*sign,.173,.065],[x*.9,.259-.014*j,.119],[x,.134,.156-j*.015],[x+.036*sign,.032,.144-j*.016],[x,-.09,.143-j*.015],[x+.047*sign,-.172,.15-j*.012],[x+.063*sign,-.268+.021*j,.174-j*.012]],.024,tones[j%5])
+ }
+ }
+ for(let j=0;j<11;j++){
+ const x=(j-5)*.042
+ curl([[0,.14,-.07],[x*.65,.248,-.156],[x,.087,-.221],[x+.03,-.102,-.236],[x-.009,-.243,-.215],[x*1.36,-.397+.06*Math.sin(j*2),-.254]],.069,tones[j%5],.94)
+ }
+ for(let j=0;j<16;j++){
+ const h=.30+.068*Math.sin(j*.49)
+ curl([[.099,.088,.109],[.087,.215,.13-j*.014],[-.01,h,.107-j*.016],[-.144,h-.037,.097-j*.017],[-.233,h-.098,.105-j*.019],[-.305,.156+.012*j,.099-j*.02]],.034,tones[(j+2)%5])
+ }
+ for(let j=0;j<5;j++)curl([[.106,.133,.118],[.071,.194+j*.018,.18],[-.051,.181+j*.022,.181],[-.136,.124+.019*j,.152],[-.21,.084+.021*j,.162]],.029,tones[j])
+ for(let j=0;j<21;j++){
+ const i=j%2?1:-1,u=j/21
+ curl([[i*.064,.156,.084],[i*.153,.22+.055*Math.sin(j),.056],[i*(.243+.041*Math.cos(j)),.142,.04-u*.15],[i*.312,.039,.022-u*.16],[i*.269,-.089,.025-u*.16],[i*.33,-.18+.084*Math.sin(j),.052-u*.14],[i*.27,-.32-.091*Math.sin(j),.095-u*.127]],.018,tones[j%5])
+ }
+ rockerGeo=new T.BufferGeometry()
+ rockerGeo.setAttribute('position',new T.Float32BufferAttribute(points,3));rockerGeo.setAttribute('color',new T.Float32BufferAttribute(colors,3));rockerGeo.setIndex(tri);rockerGeo.computeVertexNormals()
+ }
+ const hairMesh=new T.Mesh(rockerGeo,new T.MeshStandardMaterial({vertexColors:true,roughness:.63,side:T.DoubleSide}))
+ parent.add(hairMesh);return hairMesh
+}
+
+const curveCache=new WeakMap()
+function curvedCut(geo,leg){
+ if(curveCache.has(geo))return curveCache.get(geo)
+ const changed=geo.clone(),p=changed.attributes.position
+ for(let j=0;j<p.count;j++){
+ const y=p.getY(j),z=p.getZ(j)
+ const band=(center,width)=>Math.exp(-(((y-center)/width)**2))
+ const hip=band(-.035,.13),waist=band(.212,.101),chest=band(.46,.105)
+ const thigh=T.MathUtils.smoothstep(y,-.46,-.14)
+ const xScale=leg?1+.115*thigh:1+.14*hip-.105*waist+.085*chest
+ const zScale=leg?1+.135*thigh:1+.16*hip-.08*waist+(z>0?.22:.045)*chest
+ p.setX(j,p.getX(j)*xScale);p.setZ(j,z*zScale)
+ }
+ changed.computeVertexNormals();changed.computeBoundingSphere()
+ curveCache.set(geo,changed);return changed
+}
+function fitCurves(actor){
+ const original=[]
+ function fit(m,leg=false){
+ original.push([m,m.geometry]);m.geometry=curvedCut(m.geometry,leg)
+ }
+ actor.jacketFit.traverse(m=>{
+ if(m.isMesh&&m.position.lengthSq()===0&&m.geometry!==cube&&m.geometry!==ball&&m.geometry!==tube)fit(m)
+ })
+ for(const {leg,i,arm} of actor.limbs){
+ leg.position.x=i*.157;leg.userData.hip=leg.position.x
+ arm.position.x+=i*.022
+ fit(leg.getObjectByName('trouser'),true)
+ fit(leg.getObjectByName('danceTights'),true)
+ }
+ return ()=>{for(const [m,geo] of original)m.geometry=geo}
+}
+
 function customize(a){
+ let undoCut=null
+ const mane=rockerHair(a.head)
  const {base,body,limbs}=a
- const hats=body.children.slice(13,16),jewels=body.children.slice(16,19)
+ const {head,hats,jewels,scalp,jacketFit}=a
  const clothes=[],skin=[],shoes=[]
  base.traverse(m=>{if(!m.isMesh)return
  const hex=m.material.color.getHexString()
@@ -534,32 +1182,155 @@ function customize(a){
  if(hex==='fff6ef')shoes.push(m)
  m.material=m.material.clone()
  })
- const curls=group(body,0,1.47,-.05)
+ const curls=group(head,0,.123,-.015);curls.scale.setScalar(.345)
  for(let i=0;i<10;i++)S(curls,'#271625',Math.cos(i*.628)*.345,.015,Math.sin(i*.628)*.32,.38,.38,.35)
- const long=S(body,'#25182a',0,1.03,-.28,1.03,1.24,.6)
- const brim=C(body,navy,0,1.39,0,1.23,.09,1.23)
- const mark=S(body,cream,0,1.51,.47,.18,.18,.05,true)
- const jewel=S(body,mint,0,.44,.37,.195,.21,.11,true)
- const coat=group(body);C(coat,'#25234a',0,.02,0,.98,.74,.75)
+ const long=S(head,'#25182a',0,-.067,-.119,.328,.479,.169)
+ const waves=group(head),puff=group(head),pony=group(head)
+ const lock=(parent,tint,r,points)=>shape(parent,new T.TubeGeometry(new T.CatmullRomCurve3(points.map(p=>new V(...p))),17,r,8,false),tint,0,0,0,1,1,1)
+ const espresso='#261424',chestnut='#492137'
+ S(waves,espresso,0,-.059,-.1,.371,.622,.238)
+ for(const i of [-1,1]){
+ S(waves,espresso,.069*i,.125,-.006,.211,.205,.337).rotation.z=-.38*i
+ for(let j=0;j<4;j++){
+ const z=.09-j*.064
+ lock(waves,j===1?chestnut:espresso,.044,[[.025*i,.169,z],[.126*i,.113,z],[.156*i,-.004,z],[.181*i,-.131,z],[.153*i,-.241,z+.033],[.178*i,-.34,z+.065],[.164*i,-.414+j*.029,z+.08]])
+ }
+ lock(waves,'#633449',.009,[[.015*i,.177,.114],[.119*i,.122,.125],[.146*i,-.015,.128],[.171*i,-.141,.131],[.15*i,-.231,.163],[.171*i,-.32,.192]])
+ }
+ S(puff,'#201526',0,.179,-.062,.464,.344,.396)
+ for(let j=0;j<20;j++){
+ const theta=j*2.4,y=1-2*(j+.5)/20,rad=Math.sqrt(1-y*y)
+ S(puff,j%3?'#261625':'#392039',.184*rad*Math.sin(theta),.18+.13*y,-.055+.149*rad*Math.cos(theta),.153,.158,.143)
+ }
+ for(const i of [-1,1]){
+ lock(puff,espresso,.018,[[.123*i,.107,.071],[.144*i,.03,.08],[.124*i,-.024,.095],[.143*i,-.074,.076]])
+ lock(pony,'#1b1826',.019,[[.119*i,.089,.081],[.124*i,.002,.094],[.151*i,-.091,.083],[.135*i,-.165,.097]])
+ }
+ S(pony,'#191621',0,.116,-.029,.308,.212,.339)
+ S(pony,'#06c9bb',0,.187,-.145,.132,.093,.131)
+ lock(pony,'#191621',.075,[[0,.194,-.14],[0,.241,-.248],[.014,.177,-.324],[.07,.006,-.305],[.099,-.213,-.307],[.184,-.312,-.327]])
+ lock(pony,'#3c2c45',.016,[[.05,.22,-.135],[.067,.254,-.23],[.09,.17,-.298],[.139,-.062,-.291],[.154,-.242,-.296]])
+ const brim=C(head,navy,0,.056,0,.425,.033,.456)
+ const mark=S(head,cream,0,.107,.183,.059,.059,.017,true)
+ const jewel=S(jacketFit,mint,0,.418,.215,.066,.071,.019,true)
+ const coat=group(jacketFit);coat.scale.set(.59,.94,.51);C(coat,'#25234a',0,.02,0,.98,.74,.75)
  for(let i of [-1,1])B(coat,cream,.105*i,.55,.327,.067,.48,.04,true).rotation.z=-i*.41
- const stripe=group(body)
+ const stripe=group(jacketFit);stripe.scale.set(.68,1,.55)
  for(let i of [-1,1])B(stripe,cream,i*.233,.32,.266,.067,.44,.057,true)
+ const dyes=[null,'#101628','#fa485d','#ffc34c','#22dfc7','#9249f3','#f63c95','#f2f6ff','#2278e9']
+ const pigments=[null,'#16121d','#77391f','#efb94e','#deddeb','#db304c','#35d1d6','#9562ee','#fd76b8']
+ const fibers=[]
+ for(const h of [scalp,head.children[2],curls,long,waves,puff,pony]){
+ h.traverse(m=>{
+ if(!m.isMesh||m.material.color.getHexString()==='06c9bb')return
+ m.material=m.material.clone();fibers.push([m,m.material.color.clone()])
+ })
+ }
+ const kits=Array.from({length:6},()=>group(body)),[varsity,runner,utility,disco,solar,night]=kits
+ const inkBlue='#11172d',ivory='#ffeac0',aqua='#64ffef',sunset='#ff9e37'
+ const trims=(parent,hue,r,pts)=>lock(parent,hue,r,pts)
+ // Varsity bomber, a pair of headphones and a double chevron crest
+ const headset=group(head)
+ shape(headset,new T.TorusGeometry(.168,.018,8,24,pi),inkBlue,0,.002,0,1,1.38,1)
+ for(const d of [-1,1]){
+ S(headset,inkBlue,d*.149,-.019,0,.097,.166,.151)
+ S(headset,'#f4b636',d*.191,-.019,0,.026,.117,.107,true)
+ S(headset,inkBlue,d*.203,-.019,0,.021,.066,.065)
+ for(let j=0;j<2;j++)B(varsity,ivory,.145+d*.032,.478+j*.053,.18,.075,.024,.017,true).rotation.z=d*.59
+ }
+ // Track suit with a high collar, reflective piping and a cyan visor
+ const glasses=group(head)
+ for(const i of [-1,1]){
+ S(glasses,inkBlue,i*.058,.001,.148,.146,.084,.044)
+ S(glasses,'#22dff2',i*.058,.005,.165,.125,.058,.021,true)
+ B(glasses,ivory,i*.073,.013,.178,.039,.008,.004,true).rotation.z=.35
+ trims(runner,aqua,.012,[[i*.13,.67,.091],[i*.232,.557,.124],[i*.17,.37,.147],[i*.125,.108,.164]])
+ }
+ C(runner,inkBlue,0,.683,0,.315,.123,.286)
+ C(runner,aqua,0,.736,0,.321,.012,.292,true)
+ // Utility vest and a cross-body record pouch
+ trims(utility,inkBlue,.047,[[-.231,.641,.084],[-.134,.51,.18],[.042,.34,.183],[.21,.153,.135]])
+ B(utility,'#364248',.088,.269,.196,.309,.165,.112).rotation.z=-.22
+ B(utility,sunset,.088,.295,.257,.282,.043,.017,true).rotation.z=-.22
+ B(utility,inkBlue,.088,.28,.269,.045,.085,.019)
+ for(let j=0;j<3;j++)B(utility,ivory,-.117-j*.025,.494+j*.026,.224,.063,.011,.012,true).rotation.z=-.7
+ // Sunburst collar and two asymmetric jacket panels
+ C(solar,'#702346',0,.672,0,.392,.151,.329)
+ C(solar,'#ffbe40',0,.73,0,.407,.032,.343,true)
+ for(let d of [-1,1])for(let n=0;n<3;n++){
+ trims(solar,n===1?'#f03b5b':ivory,.017,[[0,.268+n*.059,.183],[d*.115,.351+n*.059,.171],[d*.213,.425+n*.059,.12]])
+ }
+ const bandana=group(head)
+ C(bandana,'#ffac21',0,.066,0,.337,.065,.393)
+ for(let i of [-1,1])S(bandana,'#ed3750',.164,.089+i*.039,-.017,.133,.063,.071).rotation.z=i*.52
+ // Night runner hood, luminous edge and ear monitors
+ S(night,inkBlue,0,.625,-.127,.573,.338,.302)
+ const monitors=group(head)
+ for(const d of [-1,1]){
+ S(monitors,inkBlue,d*.158,-.025,0,.083,.145,.129)
+ S(monitors,aqua,d*.197,-.025,0,.017,.082,.079,true)
+ trims(night,aqua,.011,[[d*.218,.571,.088],[d*.106,.41,.184],[d*.18,.153,.127]])
+ }
+ const tintMaps=new Map()
+ function styleDetails(o,hue){
+ const id=o.outfit-11
+ kits.forEach((m,j)=>m.visible=j===id)
+ headset.visible=id===0;glasses.visible=id===1;bandana.visible=id===4&&o.hat===1;monitors.visible=id===5
+ const tone=pigments[o.hairTone]
+ for(const [m,original] of fibers){
+ m.material.color.copy(original)
+ if(tone)m.material.color.set(tone).multiplyScalar(.76+Math.min(.45,original.r*2))
+ }
+ if(!tone&&mane.visible)scalp.material.color.set('#d09243')
+ if(tone&&mane.visible){
+ if(!tintMaps.has(tone)){
+ const geo=rockerGeo.clone(),colors=geo.attributes.color,col=new T.Color(tone)
+ for(let i=0;i<colors.count;i++){
+ const light=.28+colors.getX(i)*1.06
+ colors.setXYZ(i,col.r*light,col.g*light,col.b*light)
+ }
+ tintMaps.set(tone,geo)
+ }
+ mane.geometry=tintMaps.get(tone)
+ }else mane.geometry=rockerGeo
+ a.tintRetro(dyes[o.kitTone]||'#f22b78')
+ }
+
  return o=>{
- const suit=o.outfit===10,col=shades[o.outfit]
- base.scale.set([.89,1,1.12][o.build], [.89,1,1.085][o.height],1)
- body.children[0].scale.x=[.88,.96,.8][o.look]
- body.children[1].scale.x=[.8,.88,.71][o.look]
+ undoCut?.();undoCut=null
+ const suit=o.outfit===10,col=dyes[o.kitTone]||shades[o.outfit],kit=starters[o.outfit-11]
+ base.scale.set([.89,1,1.12,1.025][o.build], [.89,1,1.085][o.height],1)
+ setLook(a,o.look||0);a.retroFit(o.outfit===14,o)
+ if(o.build===3)undoCut=fitCurves(a)
  clothes.forEach(m=>m.material.color.set(col))
+ for(const {arm,leg,shin} of limbs){
+ arm.traverse(m=>{if(clothes.includes(m))m.material.color.set(kit?.sleeve||col)})
+ shin.children[0].material.color.set(kit?.pant||'#242939')
+ leg.getObjectByName('trouser').material.color.set(kit?.pant||(o.outfit===1?'#654034':navy))
+ }
  skin.forEach(m=>m.material.color.set(['#52322a','#774035','#af6349','#d58b58','#e9ab77','#ffceae'][o.skin]))
  shoes.forEach(m=>m.material.color.set(['#fff6ef','#242234',pink,mint][o.shoes]))
  hats.forEach((m,i)=>{m.visible=o.hat!==1&&(i!==2||o.hat!==2&&!suit);m.material.color.set(o.hat===3?navy:col)})
  brim.visible=o.hat===2||suit;mark.visible=o.hat===3
+ waves.visible=o.hair===4;puff.visible=o.hair===5;pony.visible=o.hair===6
+ const covered=o.hat!==1||suit
+ mane.visible=o.hair===7
+ mane.scale.set(covered?.85:1,covered?.55:1,covered?.76:1)
+ mane.position.set(0,covered?-.066:0,covered?-.076:0)
+ scalp.material.color.set(mane.visible?'#d09243':'#211937')
+ waves.scale.set(covered?.92:o.outfit===14?1.17:1,covered?.94:o.outfit===14?1.12:1,1)
+ waves.position.y=covered?-.03:0
+ puff.scale.setScalar(covered?.8:1)
+ puff.position.set(0,covered?-.162:0,covered?-.156:0)
+ pony.position.y=covered?-.082:0
+ pony.position.z=covered?-.038:0
+ styleDetails(o,col)
  curls.visible=o.hair===1;long.visible=o.hair===2
- body.children[4].scale.y=o.hair===3?.54:.72
+ scalp.scale.y=o.hair===3?.78:1
  jewels.forEach(m=>{m.visible=o.chain!==0;m.material.color.set(o.chain===3?cream:gold)})
  jewel.visible=o.chain>=2;jewel.material.color.set(o.chain===3?'#f7ffff':mint)
- coat.visible=suit;stripe.visible=o.outfit>0&&!suit
- limbs.forEach(({leg,shin})=>{leg.children[0].material.color.set(o.outfit===1?'#654034':navy);shin.children[0].scale.x=o.outfit===1?.49:.32})
+ stripe.scale.x=[.68,.76,.58][o.look||0];coat.visible=suit;stripe.visible=kit?[12,16].includes(o.outfit):o.outfit>0&&!suit
+ limbs.forEach(({leg,shin})=>{shin.children[0].scale.x=o.outfit===1?1.12:1})
  }}
 const dress=customize(model),walkDress=customize(you),battleDress=customize(cast[0])
 const starShape=new T.Shape()
@@ -570,7 +1341,7 @@ for(let i=0;i<10;i++){
 starShape.closePath()
 const starGeo=new T.ShapeGeometry(starShape)
 function jacket(actor){
- const patch=group(actor.body,0,.246,-.408)
+ const patch=group(actor.jacketFit,0,.257,-.187);patch.scale.setScalar(.59)
  patch.rotation.y=pi
  return patch
 }
@@ -601,52 +1372,64 @@ function restriction(o){
  if(o.chain===3||o.outfit===10)return '$1 sample · Try on only. No checkout.'
  if(o.hat===3&&balance()<50)return 'Star cap · Earn 50 points'
  if(o.chain===2&&balance()<100)return 'Star pendant · Earn 100 points'
- if(o.outfit>=4&&count(o.outfit-4)<4)return 'Clear '+moves[o.outfit-4]+' Studio to earn this look.'
+ if(o.outfit>=4&&o.outfit<10&&count(o.outfit-4)<4)return 'Clear '+moves[o.outfit-4]+' Studio to earn this look.'
  return ''
 }
 function wardrobe(){
- dest=null;keys={};stick=[0,0];draft={...saved};pose=0
+ dest=null;keys={};stick=[0,0];draft={...saved};pose=0;moveStart=time;resetMove(model)
  box.className='closet'
- box.innerHTML='<section id=glass><button id=pose>Try a move</button></section><section id=rack><div class=top><small>Changing room · '+balance()+' pts</small><button id=cancel aria-label="Close changing room">×</button></div><div id=garments></div><div id=info></div><button class=gold id=save>Save look</button></section>'
+ box.innerHTML='<section id=glass><select id=pose aria-label="Preview dance"></select></section><section id=rack><div class=top><small>Changing room · '+balance()+' pts</small><button id=cancel aria-label="Close changing room">×</button></div><div id=garments></div><div id=info></div><button class=gold id=save>Save look</button></section>'
  $('glass').prepend(view.domElement)
  const turn=document.createElement('button')
  turn.textContent='View stars'
  turn.style.cssText='position:absolute;top:6px;left:50%;transform:translateX(-50%);white-space:nowrap;z-index:2;font-size:12px;padding:8px'
- turn.onclick=()=>{pose=pose===3?0:3;turn.textContent=pose===3?'Front view':'View stars';$('pose').textContent='Try a move'}
+ const picker=$('pose')
+ moves.forEach((name,i)=>picker.add(new Option(name,i)))
+ picker.add(new Option('Stand still',-1))
+ function previewMove(){
+  resetMove(model)
+  pose=Number(picker.value)
+  moveStart=time
+  turn.textContent='View stars'
+ }
+ picker.onchange=previewMove
+ turn.onclick=()=>{
+  if(pose===-2)return previewMove()
+  pose=-2
+  turn.textContent='Front view'
+ }
  $('glass').append(turn)
  const stars=document.createElement('div')
  stars.style.cssText='font-size:12px;color:#ffd869;padding:8px'
  stars.textContent=moves.map((m,j)=>starsFor(j)?m+starSummary(j):'').filter(Boolean).join('  /  ')||'Earn a silver star for each 100. Perfect all four lessons in one studio for gold.'
- $('garments').append(stars)
+
  function update(){
+ document.querySelectorAll('#starters .lineup button').forEach((b,i)=>b.setAttribute('aria-pressed',String(Object.entries(starters[i].style).every(([k,v])=>draft[k]===v))))
  dress(draft);let msg=restriction(draft)
  $('info').textContent=msg||'Battle +10 · Win +15 extra · New level +25. Earn a cap at 50, a pendant at 100 and a look per studio.'
  $('save').disabled=!!msg
  }
  for(let [k,labels] of Object.entries(fields)){
- let row=document.createElement('label');row.textContent=k
- let el=document.createElement('select');el.setAttribute('aria-label',k)
- labels.forEach((v,i)=>{let opt=new Option(v+(k==='outfit'&&i===10||k==='chain'&&i===3?' · $1 sample':k==='hat'&&i===3?' · 50 pts':k==='chain'&&i===2?' · 100 pts':k==='outfit'&&i>=4?' · Pass':''),i);el.add(opt)})
+ let row=document.createElement('label');row.textContent=({hairTone:'Hair color',kitTone:'Outfit color'})[k]||k
+ let el=document.createElement('select');el.dataset.field=k;el.setAttribute('aria-label',row.textContent)
+ labels.forEach((v,i)=>{let opt=new Option(v+(k==='outfit'&&i===10||k==='chain'&&i===3?' · $1 sample':k==='hat'&&i===3?' · 50 pts':k==='chain'&&i===2?' · 100 pts':k==='outfit'&&i>=4&&i<10?' · Pass':''),i);el.add(opt)})
  el.value=draft[k];el.onchange=()=>{draft[k]=+el.value;update()}
  row.append(el);$('garments').append(row)
  }
- $('pose').onclick=()=>{turn.textContent='View stars';pose=(pose+1)%3;$('pose').textContent=['Try a move','Sit down','Stand up'][pose]}
  $('cancel').onclick=()=>box.close()
  $('save').onclick=()=>{if(restriction(draft))return;saved={...draft};applyStyle()
  try{vault.setItem('districtStyle1',JSON.stringify(saved))}catch{}
  box.close()}
- editName();update();box.showModal()
+ $('garments').append(stars);editName();starterPicker(update);update();box.showModal()
 }
 function showMirror(){
  const el=$('glass'),w=el.clientWidth,h=el.clientHeight
  if(!w||!h)return
  if(view.domElement.style.width!==w+'px'||view.domElement.style.height!==h+'px')view.setSize(w,h)
- glass.aspect=w/h;glass.position.set(0,1.83,Math.max(5.5,4.5*h/w));glass.lookAt(0,1.18,0);glass.updateProjectionMatrix()
- model.twoStep(pose===1?time*1.65:1)
- stool.visible=pose===2
- if(pose===3){glass.position.set(0,1.1,Math.max(2.25,1.85*h/w));glass.lookAt(0,1.1,0)}
- model.base.rotation.y=pose===3?pi:pose===2?.38:Math.sin(time)*.14
- if(pose===2)for(const {leg,shin} of model.limbs){leg.rotation.set(-1.48,0,0);shin.rotation.x=1.48;shin.children[1].rotation.set(0,0,0)}
+ glass.aspect=w/h;glass.position.set(0,1.83,Math.max(4.3,3.36*h/w));glass.lookAt(0,1.18,0);glass.updateProjectionMatrix()
+ if(pose>=0)performMove(model,pose,(time-moveStart)*1.65);else{resetMove(model);model.animate(time*1.7,false,false)}
+ if(pose===-2){glass.position.set(0,1.42,Math.max(2.25,1.85*h/w));glass.lookAt(0,1.42,0)}
+ model.base.rotation.y=pose===-2?pi:Math.sin(time)*.14
  view.render(mirror,glass)
 }
 
@@ -661,10 +1444,10 @@ function chooseMoves(previous,total){
 }
 function resetMove(actor){
  actor.body.parent.position.x=0
- actor.body.position.set(0,.81,0)
+ actor.body.position.set(0,1.23,0);actor.head.rotation.set(0,0,0)
  actor.body.quaternion.identity()
  for(const {arm,leg,shin,low,i} of actor.limbs){
- leg.position.set(.205*i,.87,0)
+ leg.position.set(leg.userData.hip??.123*i,1.23,0)
  for(const part of [arm,low,leg,shin,...shin.children.slice(1)])part.quaternion.identity()
  }
 }
@@ -751,12 +1534,17 @@ const films=[[[[540,143,-63],[600,269,87],[439,256,22],[618,389,59],[401,378,-65
 const coach=dancer(90,-1,mint,'#945941',navy)
 coach.base.visible=false
 function demonstrate(u,actor=coach,move=studio){
- const clip=films[move],at=Math.max(0,u)*8%128,index=Math.floor(at)
- const joints=clip[index].map(([x,y,z],j)=>new V(x,-y,-z).lerp(new V(clip[(index+1)%128][j][0],-clip[(index+1)%128][j][1],-clip[(index+1)%128][j][2]),at-index).multiplyScalar(.00235))
+ actor.head.rotation.set(0,0,0);const clip=films[move],at=Math.max(0,u)*8%128,index=Math.floor(at)
+ const joints=clip[index].map((_,j)=>{
+ const pt=k=>clip[(index+k+128)%128][j]
+ const a=pt(-1),b=pt(0),c=pt(1),d=pt(2)
+ const f=at-index,smooth=k=>b[k]+.5*f*(c[k]-a[k]+f*(2*a[k]-5*b[k]+4*c[k]-d[k]+f*(3*(b[k]-c[k])+d[k]-a[k])))
+ return new V(smooth(0),-smooth(1),-smooth(2)).multiplyScalar(.003)
+ })
  const mid=(a,b)=>joints[a].clone().lerp(joints[b],.5),hip=mid(7,8),chest=mid(1,2)
- const origin=new V(1.175,Math.min(joints[11].y,joints[12].y)-.15,hip.z)
+ const origin=new V(1.5,Math.min(joints[11].y,joints[12].y)-.15,hip.z)
  const body=actor.body
- body.position.copy(hip).sub(origin)
+ body.position.copy(hip).sub(origin);body.position.y+=.08
  body.quaternion.setFromUnitVectors(new V(0,1,0),chest.clone().sub(hip).normalize())
  const right=joints[1].clone().sub(joints[2])
  body.rotateY(Math.atan2(-right.z,right.x))
@@ -766,7 +1554,7 @@ function demonstrate(u,actor=coach,move=studio){
  const unit=j=>joints[j+2].clone().sub(joints[j]).normalize()
  arm.quaternion.copy(body.quaternion).invert().multiply(new T.Quaternion().setFromUnitVectors(down,unit(1+side)))
  low.quaternion.copy(arm.quaternion).invert().multiply(body.quaternion.clone().invert()).multiply(new T.Quaternion().setFromUnitVectors(down,unit(3+side)))
- leg.position.copy(joints[7+side]).sub(origin)
+ leg.position.copy(joints[7+side]).sub(origin);leg.position.y+=.08;leg.position.x=body.position.x+(leg.userData.hip??.123*i)*Math.cos(body.rotation.y)
  leg.quaternion.setFromUnitVectors(down,unit(7+side))
  shin.quaternion.copy(leg.quaternion).invert().multiply(new T.Quaternion().setFromUnitVectors(down,unit(9+side)))
  for(let piece of shin.children.slice(1))piece.quaternion.copy(shin.quaternion).invert().multiply(leg.quaternion.clone().invert())
@@ -843,7 +1631,7 @@ function danceResult(){
  if(view.domElement.style.width!==w+'px'||view.domElement.style.height!==h+'px')view.setSize(w,h)
  const t=Math.min(2.3,Math.max(0,time-celebrationStart)),motion=!matchMedia('(prefers-reduced-motion: reduce)').matches
  glass.aspect=w/h;glass.position.set(0,1.42,Math.max(5.35,4.6*h/w)*Math.max(1,model.base.scale.y));glass.lookAt(0,1.33,0);glass.updateProjectionMatrix()
- stool.visible=false;model.base.rotation.y=0;model.twoStep(1)
+ model.base.rotation.y=0;model.twoStep(1)
  if(motion&&celebrate){
  const hop=Math.abs(Math.sin(t*pi*2))*Math.max(0,1-t/2)
  model.base.position.y=hop*.29;model.body.rotation.z=.13*Math.sin(t*9)
@@ -1047,6 +1835,10 @@ async function lesson(i,opponent=0,tempo,duel=null){
  const countBadge=document.createElement('div')
  countBadge.id='countIn';countBadge.hidden=true
  box.append(countBadge)
+ const guide=document.createElement('div')
+ guide.className='timingGuide'
+ guide.innerHTML='<strong>Aim for the green center</strong><span class="beat" aria-hidden="true"></span><b>Perfect</b><b>Slightly off</b><b>Early / late</b><b>Very early / late</b>'
+ $('lane').append(guide)
  if(sound)for(let t of [...times.filter(t=>t<4).map(t=>t-lead),...times]){
  const o=audio.createOscillator(),g=audio.createGain(),when=base+t*beat
  o.frequency.value=t%1?1250:850;g.gain.setValueAtTime(t<0?.24:.13,when);g.gain.exponentialRampToValueAtTime(.001,when+.08)
@@ -1073,6 +1865,7 @@ async function lesson(i,opponent=0,tempo,duel=null){
  function step(){
  if(run!==id||!box.open)return
  let u=(audio.currentTime-base)/beat,k=Math.floor(u*2)
+ if(u>=-4&&guide.isConnected)guide.remove()
  shown.push({at:performance.now(),u})
  if(shown.length>32)shown.shift()
  while(expired<times.length&&u-times[expired]>.4000000005){
@@ -1176,17 +1969,18 @@ surface.onpointerup=e=>{
  if(dest){dest.x=clamp(dest.x,club?-44.5:room?84:-28,club?-35.5:room?96:38);dest.z=clamp(dest.z,club?-.85:room?-3.5:-4,room?5:10)}
 }
 const clock=new T.Clock(),clamp=T.MathUtils.clamp
-function loop(){
+let strideTime=0,walkMix=0;function loop(){
+ if(paused)return
  let dt=Math.min(.05,clock.getDelta());time+=dt
  if(box.open&&box.classList.contains("results")){danceResult();requestAnimationFrame(loop);return}
  let x=stick[0]+Number(!!(keys.KeyD||keys.ArrowRight))-Number(!!(keys.KeyA||keys.ArrowLeft)),z=stick[1]+Number(!!(keys.KeyS||keys.ArrowDown))-Number(!!(keys.KeyW||keys.ArrowUp))
  const sn=Math.sin(yaw),cs=Math.cos(yaw)
  ;[x,z]=[cs*x+sn*z,cs*z-sn*x]
  if(dest){x=dest.x-pos.x;z=dest.z-pos.z}
- let dist=Math.hypot(x,z);walk=!box.open&&dist>.12
+ const oldX=pos.x,oldZ=pos.z;let dist=Math.hypot(x,z);walk=!box.open&&dist>.12
  if(walk){
  let step=Math.min(dist,dt*5.6)/dist;pos.x=clamp(pos.x+x*step,club?-44.5:room?84:-28,club?-35.5:room?96:38);pos.z=clamp(pos.z+z*step,club?-.85:room?-3.5:-4,room?5:10)
- you.base.rotation.y=Math.atan2(x,z)
+ const delta=Math.atan2(x,z)-you.base.rotation.y;you.base.rotation.y+=Math.atan2(Math.sin(delta),Math.cos(delta))*(1-Math.exp(-18*dt))
  }else if(dest&&!box.open){let {action,teach,arrive}=dest;dest=null;if(arrive)arrive();else interact(action,teach)}
  $('reset').hidden=Math.abs(Math.sin(yaw/2))<.005
  directions(sn,cs)
@@ -1194,12 +1988,15 @@ function loop(){
  let nearest=2.45
  points.forEach(([px,pz],i)=>{if((club?i!==5:room?i!==3:i===3||i===5))return;let d=Math.hypot(pos.x-px,pos.z-pz);if(d<nearest){near=i;nearest=d}})
  act.hidden=near===null;act.textContent=near===null?'':(goalStudio!=null&&near===entries[goalStudio]?'Enter '+moves[goalStudio]+' Studio':points[near][2])+'  →'
- you.animate(time*(walk?11:4),walk,box.open||phones.visible)
+ const traveled=walk?Math.hypot(pos.x-oldX,pos.z-oldZ):0
+ strideTime+=traveled*pi/1.18
+ walkMix+=((traveled>.0001?1:0)-walkMix)*(1-Math.exp(-dt*17))
+ you.animate(walkMix>.01?strideTime:time*(phones.visible?4:2),walkMix>.01,box.open||phones.visible,walkMix)
  npcs.forEach((n,i)=>n.animate(time*4+i*2,false,true))
- const mobile=cam.aspect<1,d=mobile?11.5:9.1
+ const mobile=cam.aspect<1,d=mobile?10.4:8.3
  cam.position.set(pos.x+sn*d,mobile?6:5.05,pos.z+cs*d)
  cam.lookAt(pos.x-sn*3.8,1.54,pos.z-cs*3.8)
- cam.near=d-1.05;cam.updateProjectionMatrix();cam.updateMatrixWorld()
+ cam.near=room?d-1.05:Math.max(.4,d*.54);cam.updateProjectionMatrix();cam.updateMatrixWorld()
  tags.forEach((b,i)=>{
  let [px,pz]=points[i],v=new V(px,i?2.68:2.35,pz).project(cam)
  b.hidden=(i===11&&pos.z<7)||(club?i!==5:room?i!==3:i===3||i===5)||v.z< -1||v.z>1||Math.abs(v.x)>1.18||Math.abs(v.y)>.86||near===i
@@ -1249,6 +2046,10 @@ $('account').onclick=()=>{
  try{
  const {csrfToken}=await (await fetch('/api/auth/csrf',{cache:'no-store'})).json()
  if(!csrfToken)throw Error()
+ signingOut=true
+ clearTimeout(nextPoll)
+ sequence++
+ try{await claim('release')}catch{ /* Sign-out still takes priority if offline. */ }
  const r=await fetch('/api/auth/signout',{method:'POST',headers:{'X-Auth-Return-Redirect':'1'},body:new URLSearchParams({csrfToken,callbackUrl:location.origin+'/groove'})})
  if(!r.ok||!(await r.json()).url)throw Error()
  location.replace(switching?'/groove?switch=1':'/groove')
@@ -1415,7 +2216,7 @@ box.addEventListener('close',()=>{
  panel=''
 })
 
-const tabId=crypto.randomUUID()
+
 const peers=new Map(),reserve=[]
 const haloShape=new T.RingGeometry(.71,.77,48),haloPaint=new T.MeshBasicMaterial({color:mint,side:T.DoubleSide})
 const live=document.createElement('span')
@@ -1501,16 +2302,19 @@ function updatePeers(rows,area){
  roster.hidden=!count
  const label='Dancers · '+(1+count)
  if(roster.textContent!==label)roster.textContent=label
- online('● '+(count+1)+' here'+(count===1?' · Player online':''))
+ online('Players online: '+(count+1))
  lastSeen=time;syncList()
 }
 async function pulse(){
+ if(paused||signingOut)return
  clearTimeout(nextPoll)
  const seq=++sequence,area=areaNow()
  if(area==='leave'){updatePeers([],area);online('Solo')}
  try{
  const action=area==='leave'?null:queue
- const res=await fetch('/groove/meet',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({cmd:'poll',...action,ownerKey:initial.ownerKey,area,tab:tabId,x:pos.x,z:pos.z,yaw:you.base.rotation.y}),keepalive:true,signal:AbortSignal.timeout(5000)})
+ const res=await fetch('/groove/meet',{method:'POST',headers:gameHeaders,body:JSON.stringify({cmd:'poll',...action,ownerKey:initial.ownerKey,area,tab:tabId,x:pos.x,z:pos.z,yaw:you.base.rotation.y}),keepalive:true,signal:AbortSignal.timeout(5000)})
+ if(signingOut)return
+ if(res.status===423)return pauseGame()
  if(seq!==sequence)return
  if(action?.cmd==='score'&&action===queue&&[400,409].includes(res.status)){
  queue=null;panel='';box.close();toast('Round changed or could not be verified. Check the battle.');return

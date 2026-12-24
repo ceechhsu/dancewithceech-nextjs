@@ -26,7 +26,14 @@ const studioClient=()=>({
    return {data:{a:require('crypto').createHash('sha256').update(testKey+tab).digest('hex'),seed:0,round_bars:4,expires:new Date(Date.now()+120000).toISOString()}}
   }}
  },
- async rpc(_,args){rpcArgs=args;return {data:{}}}
+ async rpc(_,args){rpcArgs=args.args
+ if(args.op==='save'){
+ const old=files[args.who]
+ if((old?.revision??0)!==args.args.revision)return {data:{stale:true}}
+ files[args.who]={state:args.args.state,revision:args.args.revision+1}
+ return {data:{revision:args.args.revision+1}}
+ }
+ return {data:{}}}
 })
 const tab='11111111-1111-1111-1111-111111111111'
 let testKey
@@ -35,7 +42,7 @@ const app=load('app/groove/[[...file]]/route',{'node:crypto':{...crypto,createHa
  const hash=crypto.createHash(...args)
  return {update(value){return value==='approved@example.org'?{digest:()=>fs.readFileSync('src/app/groove/[[...file]]/route.ts','utf8').match(/invited=new Set\(\['([a-f0-9]+)'/)[1]}:hash.update(value)}}
 }},'@/lib/groove-score':scoring,'@/lib/groove-login':load('lib/groove-login'),'@/auth':{auth:async()=>({user})},'@/lib/owner-dashboard/access':access,'@/lib/district':{empty,valid},'@/lib/beatfirst-engagement-config':{productionDatabaseHost:'prod.example.org',beatFirstStudioEnabled:()=>true,isBeatFirstStaging:()=>true,beatFirstStagingDatabase:()=>({url:'https://rpqzxwqylxoewhckcknp.supabase.co'})},'@/lib/beatfirst-studio-store':{studioClient,resolveStudioDatabaseConfig:()=>({url:'https://prod.example.org'})}})
-const req=(body,file='save')=>app.GET(new Request('https://example.org/groove/'+file,{method:body?'POST':'GET',headers:{origin:'https://example.org',host:'example.org','content-type':'application/json'},body:JSON.stringify(body)}),{params:{file:[file]}})
+const req=(body,file='save')=>app.GET(new Request('https://example.org/groove/'+file,{method:body?'POST':'GET',headers:{'x-groove-tab':tab,origin:'https://example.org',host:'example.org','content-type':'application/json'},body:JSON.stringify(body)}),{params:{file:[file]}})
 ;(async()=>{
 process.env.VERCEL_ENV='production'
 delete process.env.GROOVE_BETA_ENABLED

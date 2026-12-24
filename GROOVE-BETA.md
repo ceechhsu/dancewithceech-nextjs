@@ -13,7 +13,7 @@ node --test tests/groove-scoring.cjs tests/groove-stars.cjs
 node_modules/.bin/tsc --noEmit --incremental false
 ```
 
-The route checks mock authentication and storage. The database test starts an isolated, in-memory Postgres instance and runs the nine Groove migrations in filename order. Run the SQL fixtures there only. The production project received the nine migrations as a single batch named groove_district_beta_storage. Do not replay them against an initialized database. Preview and production store independent progress. No private tester data is copied.
+The route checks mock authentication and storage. The database test starts an isolated, in-memory Postgres instance and runs the eleven Groove migrations in filename order. Run the SQL fixtures there only. The production project received the nine migrations as a single batch named groove_district_beta_storage. The device and sign-out updates were applied together in groove_active_device_and_signout. Do not replay them against an initialized database. Preview and production store independent progress. No private tester data is copied.
 
 ## Deployment
 

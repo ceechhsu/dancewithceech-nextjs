@@ -23,6 +23,8 @@ async function handle(req:Request,ctx:Context){
  if(file==='ready'){
  const check=await table().select('revision',{head:true}).limit(1)
  if(check.error)return error(check.status===401?401:502)
+ const active=await studioClient().from('groove_active').select('touched',{head:true}).limit(1)
+ if(active.error)return error(502)
  for(const name of ['three.js','city.js','index.html'])if(!(await readFile(path.join(process.cwd(),'district',name))).length)return error(500)
  return error(check.error?502:204)
  }
@@ -35,12 +37,27 @@ async function handle(req:Request,ctx:Context){
  const allowed=beta||invited.has(createHash('sha256').update(user?.email?.trim().toLowerCase()||'').digest('hex'))
  if(access!==200&&!(verified&&allowed))return error(access)
  const id=createHash('sha256').update('groove:'+user!.googleSub).digest('hex')
+ const tabHeader=req.headers.get('x-groove-tab')||''
+ const token=createHash('sha256').update(id+tabHeader).digest('hex')
+ async function device(op:string,args:Record<string,unknown>){
+  if(!/^[a-f0-9-]{36}$/.test(tabHeader))return error(423)
+  const {data,error:e}=await studioClient().rpc('groove_device',{who:id,device:token,op,args})
+  if(e)return error(e.message==='unavailable'?409:503)
+  if(data?.paused)return error(423)
+  if(data?.stale)return error(409)
+  return Response.json(data,{headers})
+ }
+ if(file==='device'){
+  if(req.method!=='POST'||req.headers.get('origin')!=='https://'+req.headers.get('host')||req.headers.get('content-type')!=='application/json')return error(403)
+  const {action,ownerKey}=await req.json()
+  if(ownerKey!==id||!['open','switch','release'].includes(action))return error(400)
+  return device(action,{})
+ }
  if(file==='name'){
  if(req.method!=='POST'||req.headers.get('origin')!=='https://'+req.headers.get('host')||req.headers.get('content-type')!=='application/json')return error(403)
  const {action,wanted,ownerKey}=await req.json()
  if(ownerKey!==id||!['check','save','init'].includes(action)||typeof wanted!=='string'||wanted.length>20)return error(400)
- const {data,error:e}=await studioClient().rpc('groove_name',{who:id,action,wanted})
- return e?error(503):Response.json(data,{headers})
+ return device('name',{action,wanted})
  }
  if(file==='meet'){
  if(req.method!=='POST'||req.headers.get('origin')!=='https://'+req.headers.get('host')||req.headers.get('content-type')!=='application/json')return error(403)
@@ -50,7 +67,7 @@ async function handle(req:Request,ctx:Context){
  let pts:number|null=null
  if(cmd&&(![4,8].includes(bars)||![1,3,5].includes(series)||!Number.isSafeInteger(attempt)||attempt<1||ownerKey!==id||!['poll','wave','reply','dismiss','invite','accept','cancel','score'].includes(cmd)||typeof target!=='string'||target.length>16||(cmd==='score'&&(!Array.isArray(taps)||typeof match_id!=='string'||!/^[a-f0-9-]{36}$/.test(match_id)))))return error(400)
  if(typeof tab!=='string'||!/^[a-f0-9-]{36}$/.test(tab)||!['city','club','leave'].includes(area)||![x,z,yaw].every(n=>Number.isFinite(n)&&Math.abs(n)<100))return error(400)
- const token=createHash('sha256').update(id+tab).digest('hex')
+ if(tab!==tabHeader||!cmd)return error(423)
  if(cmd==='score'){
    const {data:round,error:failure}=await studioClient().from('groove_duels')
      .select('a,b,seed,round_bars,expires').eq('id',match_id).eq('phase','play').eq('turn_no',attempt).maybeSingle()
@@ -59,12 +76,7 @@ async function handle(req:Request,ctx:Context){
    pts=battleScore(round,taps)
    if(pts===null)return error(400)
  }
- if(cmd){
- const {data,error:e}=await studioClient().rpc('groove_district',{token,player:id,zone:area,px:x,pz:z,angle:yaw,cmd,target,match_id,pts,series,attempt,bars})
- return e?error(e.message==='unavailable'?409:503):Response.json(data,{headers})
- }
- const {data,error:e}=await studioClient().rpc('groove_meet',{token,player:id,zone:area,px:x,pz:z,angle:yaw})
- return e?error(503):Response.json(data,{headers})
+ return device('meet',{zone:area,px:x,pz:z,angle:yaw,cmd,target,match_id,pts,series,attempt,bars})
  }
  if(file!=='save'){
  if(req.method!=='GET'||! /^(index\.html|city\.js|three\.js|three-license\.txt|music\/[\w-]+\.mp3)$/.test(file))return error(404)
@@ -84,10 +96,7 @@ async function handle(req:Request,ctx:Context){
  const {revision,state,ownerKey}=JSON.parse(raw)||{}
  if(ownerKey!==id)return error(409)
  if(!Number.isSafeInteger(revision)||revision<0||!valid(state))return error(400)
- const row={revision:revision+1,state,updated_at:new Date().toISOString()}
- const query=revision===0?table().insert({...row,player_id:id}):table().update(row).eq('player_id',id).eq('revision',revision)
- const {data,error:e}=await query.select('revision').maybeSingle()
- return e&&e.code!=='23505'?error(503):!data?error(409):Response.json(data,{headers})
+ return device('save',{revision,state})
 }
 export const GET=(req:Request,ctx:Context)=>handle(req,ctx).catch(()=>error(503))
 export const POST=GET
