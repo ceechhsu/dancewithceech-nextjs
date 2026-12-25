@@ -202,5 +202,14 @@ dialog.atlas{width:min(830px,97vw);padding:15px;touch-action:pan-y}
 .timingGuide b:nth-of-type(2){color:#ffe18a}
 .timingGuide b:nth-of-type(3){color:#ffaf65}
 .timingGuide b:nth-of-type(4){color:#ff8591}
+@keyframes lessonPulse{
+ 0%,100%{box-shadow:0 4px 14px #180d3166,0 0 0 0 #ffda5455}
+ 65%{box-shadow:0 4px 14px #180d3166,0 0 0 10px #ffda5400}
+}
+@media(prefers-reduced-motion:no-preference){#studioLessons{animation:lessonPulse 1.9s ease-out infinite}}
+#studioLessons{position:absolute;transform:translateX(-50%);z-index:8;min-height:44px;padding:10px 16px;font-size:14px;white-space:nowrap}
+#studioLessons[hidden]{display:none}
+.pick:disabled{cursor:default;background:#282139;color:#c0b7d4;box-shadow:none}
+.pick:disabled span{color:#d2c7e3}
 </style><body><div id=ui><header><a id="siteHome" href="https://dancewithceech.com/" title="Dance With Ceech home" aria-label="Home – Dance With Ceech"><img src="/logo-mark.png" width="46" height="46" alt=""></a><small hidden id=place></small><button id=map>Map</button><button id=account>Account</button><button id=reset hidden>Reset View</button><button id=help aria-label="Controls">?</button></header><div id=labels></div><div id=pad><i></i></div><span id=swipe>↔ Swipe to rotate</span><footer><div id=hint>W A S D &nbsp; / &nbsp; ↑ ↓ ← → &nbsp; Move　 ·　 Click to walk · Drag to rotate　 ·　 E to interact</div><button id=act class=gold hidden></button></footer></div>
 <dialog id=box></dialog><script type=module src="/groove/city.js"></script></body></html>

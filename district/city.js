@@ -2,11 +2,34 @@ import * as T from './three.js'
 const status=document.createElement('button')
 status.style.cssText='position:fixed;bottom:4px;left:50%;transform:translateX(-50%);z-index:10;padding:5px 10px;font-size:11px;background:#211937;color:#65ffde'
 document.body.append(status)
-status.textContent='Opening private save…'
+const guest=location.pathname.startsWith('/groove/guest')
+const guestKey='groove.guest.v1'
+const guestNameKey='groove.guest.name.v1'
+function guestName(){
+ const saved=sessionStorage.getItem(guestNameKey)
+ if(/^Guest[0-9]{4}$/.test(saved))return saved
+ const name='Guest'+String(Math.floor(Math.random()*10000)).padStart(4,'0')
+ sessionStorage.setItem(guestNameKey,name)
+ return name
+}
+function clearGuest(){
+ sessionStorage.removeItem(guestKey)
+ sessionStorage.removeItem(guestNameKey)
+}
+const intentKey='groove.transfer.v1'
+function mergeGuest(account,local,outfit){
+ const combine=k=>[...new Set([...account[k],...local[k]])]
+ return {passes:combine('passes'),stars:combine('stars'),points:Math.max(account.points,local.points),style:outfit?local.style:account.style}
+}
+function signInGuest(){
+ sessionStorage.setItem(intentKey,'requested')
+ location.assign('/groove?switch=1')
+}
+status.textContent=guest?'Opening guest session…':'Opening cloud save…'
 const endpoint='/groove/save'
 async function readSave(){
  const res=await fetch(endpoint,{cache:'no-store'})
- if(!res.ok)throw Error('Private save unavailable')
+ if(!res.ok)throw Error('Game unavailable')
  return res.json()
 }
 // Reuse a tab only on refresh. A new window can inherit a copy of sessionStorage.
@@ -34,8 +57,14 @@ async function gameTab(owner){
  return id
 }
 async function start(){
- let initial=await readSave()
- const tabId=await gameTab(initial.ownerKey)
+ const fresh={passes:[],stars:[],points:0,style:{look:0,skin:2,height:1,build:1,hair:0,hat:0,outfit:0,shoes:0,chain:1}}
+ let initial=guest?{revision:0,state:JSON.parse(sessionStorage.getItem(guestKey)||'null')||fresh}:await readSave()
+ if(guest){
+  sessionStorage.removeItem(intentKey)
+  sessionStorage.setItem(guestKey,JSON.stringify(initial.state))
+  window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
+ }
+ const tabId=await gameTab(guest?'guest':initial.ownerKey)
  const gameHeaders={'Content-Type':'application/json','x-groove-tab':tabId}
  let paused=false,signingOut=false
  function gate(title,detail,button){
@@ -55,12 +84,44 @@ async function start(){
   if(!res.ok)throw Error()
   return res.json()
  }
- const entry=await claim('open')
+ const entry=guest?{active:true}:await claim('open')
  if(entry.conflict){
   await gate('Already playing elsewhere','Switch to this device? Your other game will pause. Only saved progress carries over.','Switch to this device')
   if(!(await claim('switch')).active)throw Error()
   initial=await readSave()
  }else if(!entry.active)throw Error()
+ if(!guest&&sessionStorage.getItem(intentKey)&&sessionStorage.getItem(guestKey)){
+  const local=JSON.parse(sessionStorage.getItem(guestKey))
+  const modal=document.createElement('dialog')
+  modal.innerHTML='<h2>Keep your guest progress?</h2><p style="overflow-wrap:anywhere"></p><p>Combine cleared lessons and stars, and keep the higher battle point total. Your dancer name stays the same.</p><label><input type="checkbox"> Use my guest outfit and appearance</label><br><button class="gold">Save to account</button><button>Skip import</button><p role="status"></p>'
+  modal.querySelector('p').textContent=local.passes.length+' lessons · '+local.stars.length+' perfect · '+local.points+' battle points → '+initial.email
+  const outfit=modal.querySelector('input')
+  outfit.checked=!initial.revision
+  const [accept,skip]=modal.querySelectorAll('button')
+  document.body.append(modal)
+  modal.showModal()
+  await new Promise(resolve=>{
+   modal.oncancel=e=>e.preventDefault()
+   skip.onclick=()=>{sessionStorage.removeItem(intentKey);resolve()}
+   accept.onclick=async()=>{
+    accept.disabled=skip.disabled=true
+    try{
+     const state=mergeGuest(initial.state,local,outfit.checked)
+     const res=await fetch(endpoint,{method:'POST',headers:gameHeaders,body:JSON.stringify({state,revision:initial.revision,ownerKey:initial.ownerKey}),signal:AbortSignal.timeout(12000)})
+     if(!res.ok)throw Error()
+     initial.revision=(await res.json()).revision
+     initial.state=state
+     clearGuest()
+     sessionStorage.removeItem(intentKey)
+     resolve()
+    }catch{
+     modal.querySelector('[role=status]').textContent='Couldn’t confirm the save. Refresh to retry. Your guest progress is still in this tab.'
+     skip.disabled=false
+    }
+   }
+  })
+  modal.close();modal.remove()
+ }
  function pauseGame(){
   if(paused)return
   paused=true
@@ -74,6 +135,7 @@ async function start(){
   gate('Game paused','Your game is active on another device. Your website account is still signed in.','Check active device').then(()=>location.reload())
  }
 async function dancerName(action,wanted=''){
+ if(guest)return {name:guestName()}
  const res=await fetch('/groove/name',{method:'POST',headers:gameHeaders,body:JSON.stringify({action,wanted,ownerKey:initial.ownerKey})})
  if(!res.ok)throw Error()
  return res.json()
@@ -91,6 +153,12 @@ const nameReady=dancerName('init').then(data=>{
  }
 }).catch(()=>{})
 function editName(){
+ if(guest){
+  const label=document.createElement('div')
+  label.textContent=myName+' · Sign in to edit your dancer name.'
+  $('garments').prepend(label)
+  return
+ }
  document.getElementById('nameWelcome')?.remove()
  const group=document.createElement('div')
  group.id='nameEdit'
@@ -142,9 +210,10 @@ function editName(){
  let revision=initial.revision,pending=false,dirty=false,blocked=false
  const state=initial.state
  const saveKeys={districtStars1:'stars',districtPasses1:'passes',districtBattle1:'points',districtStyle1:'style'}
- status.textContent='Cloud save ready'
+ status.textContent=guest?'Guest · Sign in to save':'Cloud save ready'
  function message(text){
  status.textContent=text
+ if(typeof live!=='undefined'&&live.textContent)status.append(live)
  const line=document.getElementById('saveStatus')
  if(line)line.textContent=text
  }
@@ -164,12 +233,12 @@ function editName(){
  }catch{dirty=true;message('Unsaved · Tap to retry')}
  finally{pending=false}
  }
- status.onclick=()=>{if(blocked){if(confirm('Load the newer cloud save? Unsaved changes on this device will be lost.'))location.reload()}else if(dirty)sync();else if(!pending)location.reload()}
+ status.onclick=guest?signInGuest:()=>{if(blocked){if(confirm('Load the newer cloud save? Unsaved changes on this device will be lost.'))location.reload()}else if(dirty)sync();else if(!pending)location.reload()}
  window.addEventListener('online',sync)
  window.addEventListener('beforeunload',e=>{if(pending||dirty){e.preventDefault();e.returnValue=true}})
  const vault={
  getItem(key){return JSON.stringify(state[saveKeys[key]])},
- setItem(key,value){state[saveKeys[key]]=JSON.parse(value);dirty=true;if(!blocked)message('Saving…');queueMicrotask(sync)}
+ setItem(key,value){state[saveKeys[key]]=JSON.parse(value);if(guest){sessionStorage.setItem(guestKey,JSON.stringify(state));return}dirty=true;if(!blocked)message('Saving…');queueMicrotask(sync)}
  }
 const $=id=>document.getElementById(id),pi=Math.PI,V=T.Vector3
 const r=new T.WebGLRenderer({antialias:true}),s=new T.Scene(),cam=new T.PerspectiveCamera(51,1,.1,130)
@@ -860,9 +929,32 @@ let yaw=0,gesture=null
 let room=false,dest=null,near=null,stick=[0,0],keys={},walk=false,time=0
 let pos=you.base.position,box=$('box'),act=$('act')
 const tags=points.map((p,i)=>{let b=document.createElement('button');b.textContent=p[2];b.style.setProperty('--c',[mint,mint,pink,gold,pink,mint][i]);b.onclick=()=>dest={x:p[0],z:p[1]+(i===11?-.4:i===0||i===4?.34:1.3),action:i};$('labels').append(b);return b})
+// Keep the lesson control clear of the dancer and their name at every camera angle.
+const studioButton=tags[3]
+studioButton.id='studioLessons'
+studioButton.className='gold'
+studioButton.onclick=()=>{if(room&&!club&&!box.open)lessons()}
+$('ui').append(studioButton)
+const lessonAnchor=new V()
+let lessonX=0,lessonY=0
+function positionLessons(){
+ if(studioButton.hidden||box.open)return
+ const board=boards[studio]
+ lessonAnchor.copy(board.position)
+ lessonAnchor.y-=board.geometry.parameters.height/2
+ lessonAnchor.project(cam)
+ const visible=lessonAnchor.z>=-1&&lessonAnchor.z<=1&&Math.abs(lessonAnchor.x)<=1
+ const x=innerWidth/2*(visible?1+lessonAnchor.x:1)
+ const y=visible?(1-lessonAnchor.y)*innerHeight/2+10:0
+ lessonX=clamp(x,88,innerWidth-88)
+ lessonY=clamp(y,innerHeight<510?62:innerHeight*.04+58,Math.max(62,innerHeight*.42-44))
+ studioButton.style.left=lessonX+'px'
+ studioButton.style.top=lessonY+'px'
+}
 function change(on){
  queueMicrotask(pulse)
  yaw=0;gesture=null;if(club)stopMusic();let prev=club;club=on===2;room=!!on;pos.set(club?-40:on?90:prev?5:xs[studio],0,on?4:-2.6);dest=null
+ studioButton.hidden=!room||club
  $('place').textContent=club?'Vinyl Club':room?moves[studio]:'Groove District'
  $('help').setAttribute('aria-label',club?'Exit club':room?'Exit studio':'Controls')
  $('help').textContent=club?'Exit club':room?'Exit studio':'?'
@@ -1024,12 +1116,28 @@ function guide(){
  atlas.showModal()
 }
 $('map').onclick=guide
+function canPlayLesson(i){
+ if(!Number.isInteger(i)||i<0||i>=catalog.length)return false
+ for(let level=0;level<i;level++)if(!cleared.has(level))return false
+ return true
+}
 function lessons(){
- selection(moves[studio]+' Studio · '+count(studio)+'/4','Choose a level',catalog.slice(studio*4,studio*4+4).map(([name,bpm,mask,hint],n)=>[(perfectLessons.has(studio*4+n)?'★ ':cleared.has(studio*4+n)?'✓ ':'')+(studio*4+n+1)+' · '+name,hint+' · '+bpm+' BPM']),n=>{
- let i=studio*4+n,[name,bpm,mask,hint,pass]=catalog[i]
+ box.dataset.browsing='lessons'
+ const start=studio*4
+ const items=catalog.slice(start,start+4).map(([name,bpm,mask,hint,pass],n)=>{
+  const i=start+n,locked=!canPlayLesson(i)
+  const icon=locked?'🔒 ':perfectLessons.has(i)?'★ ':cleared.has(i)?'✓ ':''
+  const detail=locked?'Score '+catalog[i-1][4]+' on Level '+i+' to unlock':hint+' · '+bpm+' BPM · Pass at '+pass
+  return [icon+(i+1)+' · '+name,detail]
+ })
+ selection(moves[studio]+' Studio · '+count(studio)+'/4','Choose a level',items,n=>{
+ const i=start+n
+ if(!canPlayLesson(i))return
+ const [name,bpm,mask,hint,pass]=catalog[i]
  popup('Level '+(i+1)+' · '+bpm+' BPM',name,'Listen to the pattern. After 5, 6, 7, 8, repeat it '+(i<12?'four':'eight')+' times. Score '+pass+' to pass.','Start lesson',()=>lesson(i))
  $('go').insertAdjacentHTML('beforebegin','<p style="color:#55ffda;font-size:19px">'+[...mask].map((n,j)=>n==='0'?'·':j%2?'&':j/2+1).join('　')+'</p>')
  })
+ box.querySelectorAll('.pick').forEach((button,n)=>{button.disabled=!canPlayLesson(start+n)})
 }
 
 let battle=0,lastKey=-1
@@ -1686,6 +1794,12 @@ function showReview(times,hits,beat,opts){
  heading.remove();info.textContent=compact;if(opts.record){info.style.whiteSpace="pre-line";info.textContent+="\n"+opts.record}
  left.append(mark,top,info,tip,feedback)
  const syncMessage=document.createElement('div');syncMessage.id='saveStatus';syncMessage.style.cssText='font-size:11px;color:#65ffde';syncMessage.textContent=status.textContent;left.append(syncMessage)
+ if(guest&&!opts.sample){
+  const save=document.createElement('button')
+  save.textContent=opts.stars?'Sign in to keep your star':'Sign in to save progress'
+  save.onclick=signInGuest
+  syncMessage.replaceChildren(save)
+ }
  if(opts.stars){
  const mastered=opts.stars===4
  const badge=document.createElement('div')
@@ -1807,6 +1921,9 @@ function musicalIntro(ctx,src,words,base,beat,bars){
  })
 }
 async function lesson(i,opponent=0,tempo,duel=null){
+ if(!opponent&&!duel&&!canPlayLesson(i))return lessons()
+ delete box.dataset.browsing
+ streetAudio.pause()
  quiet();box.classList.remove('results')
  if(ac)ac.close()
  const audio=ac=new AudioContext(),id=++run
@@ -1921,7 +2038,7 @@ async function lesson(i,opponent=0,tempo,duel=null){
  popup('Street battle · '+bpm+' BPM',pts===cpu?'Tie!':pts>cpu?'You won!':name+' wins','You '+pts+'　·　'+name+' '+cpu+'<br>'+detail+'<br>'+bonus,'Rematch · New groove',()=>lesson(0,opponent))
  showReview(times,hits,beat,{pts,opponent:name,cpu,won:pts>cpu})
  return}
- const won=pts>=pass,first=won&&!cleared.has(i),newPass=won&&!cleared.has(i)&&count(studio)===3
+ const won=canPlayLesson(i)&&pts>=pass,first=won&&!cleared.has(i),newPass=won&&!cleared.has(i)&&count(studio)===3
  if(won){cleared.add(i);try{vault.setItem('districtPasses1',JSON.stringify([...cleared]))}catch{}refreshDoors()}
  const stars=earnStar(i,pts)
  if(stars)refreshStars()
@@ -1957,7 +2074,33 @@ async function lesson(i,opponent=0,tempo,duel=null){
 }
 
 let sound=true,ac,run=0,tap=null
-box.onclose=()=>{quiet();box.classList.remove("results");box.classList.remove("closet");endStage();run++;tap=null;if(ac)ac.close();ac=null}
+const streetAudio=new Audio()
+streetAudio.loop=true
+streetAudio.volume=.15
+let streetEnabled=sessionStorage.getItem('groove.music')!=='off',requested=false
+// Keep the soundtrack order aligned with moves and the studio doors.
+const studioLoops=['two-step','roger-rabbit','running-man','twirl-lock','leo-walk','skeeter-scooby']
+let playingArea='',playAttempt=0
+function streetMusic(event){
+ const browsing=room&&box.dataset.browsing==='lessons'
+ const active=streetEnabled&&sound&&!document.hidden&&!club&&(!box.open||browsing)&&!paused&&!signingOut&&!danceClock
+ if(!active){if(!streetAudio.paused)streetAudio.pause();return}
+ if(!event&&!requested)return
+ const area=room?studioLoops[studio]:'district'
+ if(playingArea===area&&!streetAudio.paused)return
+ if(playingArea!==area){
+  playingArea=area
+  streetAudio.src=room?'/groove/music/studio-'+area+'.mp3':'/groove/music/1970.mp3'
+ }
+ requested=true
+ const attempt=++playAttempt
+ streetAudio.play().catch(()=>{if(attempt===playAttempt&&streetAudio.paused)requested=false})
+}
+for(const kind of ['pointerup','keydown','click'])document.addEventListener(kind,streetMusic)
+document.addEventListener('visibilitychange',streetMusic)
+window.addEventListener('pagehide',()=>streetAudio.pause())
+
+box.onclose=()=>{delete box.dataset.browsing;quiet();box.classList.remove("results");box.classList.remove("closet");endStage();run++;tap=null;if(ac)ac.close();ac=null}
 onkeydown=e=>{if(document.querySelector('dialog.atlas[open]'))return;if(box.open){if(tap&&e.code==='Space'){e.preventDefault();if(!e.repeat)tap(e)}return}
  if(e.code==='KeyE'&&!e.repeat)interact(near)
  keys[e.code]=true;dest=null}
@@ -1993,7 +2136,36 @@ surface.onpointerup=e=>{
  if(dest){dest.x=clamp(dest.x,club?-44.5:room?84:-28,club?-35.5:room?96:38);dest.z=clamp(dest.z,club?-.85:room?-3.5:-4,room?5:10)}
 }
 const clock=new T.Clock(),clamp=T.MathUtils.clamp
+// Each shoe plants at phase .59, with the two legs half a cycle apart.
+const footPlant=t=>Math.floor(t/pi-2*(.59-.25))
+let stepContext
+const stepSounds=[]
+function prepareSteps(){
+ if(!sound||paused||signingOut||!window.AudioContext)return
+ if(!stepContext){
+  stepContext=new AudioContext()
+  ;['pavement','wood'].forEach(async(surface,i)=>{
+   try{
+    const res=await fetch('/groove/music/step-'+surface+'.mp3')
+    if(res.ok)stepSounds[i]=await stepContext.decodeAudioData(await res.arrayBuffer())
+   }catch{ /* Walking stays available when audio is unavailable. */ }
+  })
+ }
+ if(stepContext.state==='suspended')stepContext.resume().catch(()=>{})
+}
+for(const event of ['pointerdown','pointerup','keydown'])document.addEventListener(event,prepareSteps)
+function playStep(plant){
+ const buffer=stepSounds[room?1:0]
+ if(!buffer||stepContext.state!=='running'||!sound||box.open||document.hidden||danceClock||signingOut||phones.visible)return
+ const source=stepContext.createBufferSource(),gain=stepContext.createGain()
+ source.buffer=buffer
+ source.playbackRate.value=plant%2?.97:1.03
+ gain.gain.value=.14
+ source.connect(gain).connect(stepContext.destination)
+ source.start()
+}
 let strideTime=0,walkMix=0;function loop(){
+ streetMusic()
  if(paused)return
  let dt=Math.min(.05,clock.getDelta());time+=dt
  if(box.open&&box.classList.contains("results")){danceResult();requestAnimationFrame(loop);return}
@@ -2011,9 +2183,11 @@ let strideTime=0,walkMix=0;function loop(){
  near=null
  let nearest=2.45
  points.forEach(([px,pz],i)=>{if((club?i!==5:room?i!==3:i===3||i===5))return;let d=Math.hypot(pos.x-px,pos.z-pz);if(d<nearest){near=i;nearest=d}})
- act.hidden=near===null;act.textContent=near===null?'':(goalStudio!=null&&near===entries[goalStudio]?'Enter '+moves[goalStudio]+' Studio':points[near][2])+'  →'
+ act.hidden=near===null||near===3;act.textContent=near===null?'':(goalStudio!=null&&near===entries[goalStudio]?'Enter '+moves[goalStudio]+' Studio':points[near][2])+'  →'
  const traveled=walk?Math.hypot(pos.x-oldX,pos.z-oldZ):0
+ const oldPlant=footPlant(strideTime)
  strideTime+=traveled*pi/1.18
+ if(traveled>0&&traveled<.4&&footPlant(strideTime)!==oldPlant)playStep(footPlant(strideTime))
  walkMix+=((traveled>.0001?1:0)-walkMix)*(1-Math.exp(-dt*17))
  you.animate(walkMix>.01?strideTime:time*(phones.visible?4:2),walkMix>.01,box.open||phones.visible,walkMix)
  npcs.forEach((n,i)=>n.animate(time*4+i*2,false,true))
@@ -2021,7 +2195,9 @@ let strideTime=0,walkMix=0;function loop(){
  cam.position.set(pos.x+sn*d,mobile?6:5.05,pos.z+cs*d)
  cam.lookAt(pos.x-sn*3.8,1.54,pos.z-cs*3.8)
  cam.near=room?d-1.05:Math.max(.4,d*.54);cam.updateProjectionMatrix();cam.updateMatrixWorld()
+ positionLessons()
  tags.forEach((b,i)=>{
+ if(b===studioButton)return
  let [px,pz]=points[i],v=new V(px,i?2.68:2.35,pz).project(cam)
  b.hidden=(i===11&&pos.z<7)||(club?i!==5:room?i!==3:i===3||i===5)||v.z< -1||v.z>1||Math.abs(v.x)>1.18||Math.abs(v.y)>.86||near===i
  b.style.left=clamp((1+v.x)*innerWidth/2,70,innerWidth-70)+'px';b.style.top=clamp((1-v.y)*innerHeight/2,innerHeight<510?99:112,innerHeight-90)+'px'
@@ -2046,8 +2222,20 @@ $('account').onclick=()=>{
  if(box.open)return
  dest=null;keys={};stick=[0,0]
  box.innerHTML='<small>PRIVATE PREVIEW</small><h2>Account</h2><p id="who" style="overflow-wrap:anywhere"></p><p role="status" id="cloud" style="color:#72ffdf"></p><button id="editLook">Edit Avatar</button><button id="audioToggle"></button><br><button id="swap" class="gold">Switch Account</button><button id="out">Sign Out</button><button id="dismiss">Back to city</button>'
- $('who').textContent=(myName?myName+' · ':'')+initial.email
+ $('who').textContent=guest?myName+' · Guest player':(myName?myName+' · ':'')+initial.email
  const audioToggle=$('audioToggle')
+ const musicToggle=document.createElement('button')
+ audioToggle.after(musicToggle)
+ function labelMusic(){
+  musicToggle.textContent='Background music '+(streetEnabled?'on':'off')
+  musicToggle.setAttribute('aria-pressed',String(streetEnabled))
+ }
+ labelMusic()
+ musicToggle.onclick=()=>{
+  streetEnabled=!streetEnabled
+  sessionStorage.setItem('groove.music',streetEnabled?'on':'off')
+  labelMusic()
+ }
  function updateAudio(){audioToggle.textContent=sound?'♫ Sound on':'♫ Sound off';audioToggle.setAttribute('aria-pressed',String(sound))}
  updateAudio()
  audioToggle.onclick=()=>{sound=!sound;player.muted=!sound;updateAudio()}
@@ -2056,7 +2244,7 @@ $('account').onclick=()=>{
  let leaving=false
  function reflect(){
  if(leaving||!box.open)return
- cloud.textContent=blocked?'Newer cloud save available. Close and reload.':pending?'Saving…':dirty?'Unsaved changes. Close and tap the save indicator to retry.':'✓ Progress saved to cloud'
+ cloud.textContent=guest?'Progress lasts in this tab. Sign in to keep progress. Guest battles are unranked.':blocked?'Newer cloud save available. Close and reload.':pending?'Saving…':dirty?'Unsaved changes. Close and tap the save indicator to retry.':'✓ Progress saved to cloud'
  swap.disabled=out.disabled=blocked||pending||dirty
  }
  box.showModal();reflect()
@@ -2078,6 +2266,17 @@ $('account').onclick=()=>{
  if(!r.ok||!(await r.json()).url)throw Error()
  location.replace(switching?'/groove?switch=1':'/groove')
  }catch{clearInterval(timer);cloud.textContent='Could not confirm sign-out. Reload to check.';dismiss.disabled=false;dismiss.textContent='Reload';dismiss.onclick=()=>location.reload()}
+ }
+ if(guest){
+  swap.textContent='Sign in to save progress'
+  swap.onclick=signInGuest
+  out.textContent='End guest session'
+  out.onclick=()=>{
+   if(!confirm('Discard this tab’s guest progress?'))return
+   clearGuest()
+   location.replace('/groove')
+  }
+  return
  }
  swap.onclick=()=>leave(true);out.onclick=()=>leave(false)
 }
@@ -2217,7 +2416,7 @@ function socialUpdate(data){
  panel=final?'':key
  if(final){ignoreId=d.id;match=null}
  const standing='You '+d.wins+' – '+d.losses+' '+opponentName
- const record='Lifetime vs. '+opponentName+' · '+d.lifetimeWins+' W – '+d.lifetimeLosses+' L'
+ const record=guest||d.casual?'Guest battle · No lifetime record':'Lifetime vs. '+opponentName+' · '+d.lifetimeWins+' W – '+d.lifetimeLosses+' L'
  const headline=final?(won?'You won the battle!':opponentName+' wins!'):tie?'Round tied':won?'You won the round!':opponentName+' wins the round'
  const label=final?'Back to city':tie?'Replay Round '+number:'Play Round '+number
  popup(formatName(d.format)+' · '+d.bars+' bars · Round '+(tie?number:number-1),headline,standing,label,final?()=>box.close():startRound)
@@ -2336,7 +2535,7 @@ async function pulse(){
  if(area==='leave'){updatePeers([],area);online('Solo')}
  try{
  const action=area==='leave'?null:queue
- const res=await fetch('/groove/meet',{method:'POST',headers:gameHeaders,body:JSON.stringify({cmd:'poll',...action,ownerKey:initial.ownerKey,area,tab:tabId,x:pos.x,z:pos.z,yaw:you.base.rotation.y}),keepalive:true,signal:AbortSignal.timeout(5000)})
+ const res=await fetch(guest?'/groove/guest/meet':'/groove/meet',{method:'POST',headers:gameHeaders,body:JSON.stringify({cmd:'poll',...action,appearance:guest?state:undefined,ownerKey:initial.ownerKey,area,tab:tabId,x:pos.x,z:pos.z,yaw:you.base.rotation.y}),keepalive:true,signal:AbortSignal.timeout(5000)})
  if(signingOut)return
  if(res.status===423)return pauseGame()
  if(seq!==sequence)return
@@ -2348,11 +2547,22 @@ async function pulse(){
  const data=await res.json()
  if(seq!==sequence||areaNow()!==area||area==='leave')return
  if(action&&action===queue){queue=null;if(action.cmd==='wave'||action.cmd==='reply'){ownWave=time+2.3;toast('👋 Wave sent')}}
+ if(guest&&data.guestName&&data.guestName!==myName){
+  myName=data.guestName
+  sessionStorage.setItem(guestNameKey,myName)
+ }
  updatePeers(data.peers,area)
  socialUpdate(data)
  }catch{if(seq===sequence){if(time-lastSeen>6)updatePeers([],area);online('Reconnecting…')}}
  finally{if(seq===sequence&&!document.hidden)nextPoll=setTimeout(pulse,area==='leave'?1300:peers.size?320:1400)}
 }
+if(guest)window.addEventListener('pagehide',()=>{
+ signingOut=true
+ clearTimeout(nextPoll)
+ fetch('/groove/guest/meet',{method:'POST',headers:gameHeaders,keepalive:true,body:JSON.stringify({
+  cmd:'poll',area:'leave',tab:tabId,appearance:state,x:0,z:0,yaw:0
+ })}).catch(()=>{})
+})
 document.addEventListener('visibilitychange',pulse)
 window.addEventListener('pageshow',pulse)
 const selfTag=document.createElement('span'),selfAnchor=new V()
@@ -2360,13 +2570,15 @@ selfTag.id='selfName';selfTag.className='peerName';selfTag.hidden=true
 document.body.append(selfTag)
 function renderPeer(dt){
  waveHand(you,ownWave)
- const occupied=[[pos.x,pos.z]],placed=tags.filter(t=>!t.hidden).map(t=>[parseFloat(t.style.left),parseFloat(t.style.top),128])
+ const occupied=[[pos.x,pos.z]],placed=tags.filter(t=>t!==studioButton&&!t.hidden).map(t=>[parseFloat(t.style.left),parseFloat(t.style.top),128])
  selfTag.hidden=!myName||!you.base.visible||!!danceClock||box.open
  if(!selfTag.hidden){
   if(selfTag.textContent!==myName)selfTag.textContent=myName
   selfAnchor.set(pos.x,pos.y+2.85*you.base.scale.y,pos.z).project(cam)
   const sx=(1+selfAnchor.x)*innerWidth/2,sy=(1-selfAnchor.y)*innerHeight/2
-  selfTag.style.left=sx+'px';selfTag.style.top=sy+'px'
+  const crowded=!studioButton.hidden&&Math.abs(sx-lessonX)<180&&sy>lessonY-4&&sy<lessonY+84
+  const labelX=crowded&&innerWidth>=520?lessonX+(lessonX>innerWidth/2?-185:185):sx
+  selfTag.style.left=labelX+'px';selfTag.style.top=(crowded&&innerWidth<520?lessonY+84:sy)+'px'
   placed.push([sx,sy,Math.max(138,98+myName.length*5)])
  }
  const k=1-Math.exp(-8*dt)
@@ -2414,4 +2626,4 @@ change(false);pos.set(0,0,6);loop()
 if(location.hash==='#results')resultExample(0)
 
 }
-start().catch(()=>{status.textContent='Private save unavailable · Tap to reload';status.onclick=()=>location.reload()})
+start().catch(()=>{status.textContent='Game unavailable · Tap to reload';status.onclick=()=>location.reload()})

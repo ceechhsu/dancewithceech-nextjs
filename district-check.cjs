@@ -1,6 +1,6 @@
 const ts=require('typescript'),fs=require('fs'),assert=require('node:assert/strict')
 const load=(path,mocks={})=>{
-const src=ts.transpileModule(fs.readFileSync('src/'+path+'.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
+const src=ts.transpileModule(fs.readFileSync('src/'+path+'.ts','utf8'),{compilerOptions:{esModuleInterop:true,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
 let out={}
 new Function('require','exports',src)(key=>mocks[key]||require(key),out)
 return out
@@ -35,7 +35,7 @@ const studioClient=()=>({
  }
  return {data:{}}}
 })
-const tab='11111111-1111-1111-1111-111111111111'
+const tab='11111111-1111-4111-8111-111111111111'
 let testKey
 const crypto=require('node:crypto')
 const app=load('app/groove/[[...file]]/route',{'node:crypto':{...crypto,createHash(...args){
@@ -47,7 +47,31 @@ const req=(body,file='save')=>app.GET(new Request('https://example.org/groove/'+
 process.env.VERCEL_ENV='production'
 delete process.env.GROOVE_BETA_ENABLED
 assert.equal((await req()).status,404)
+process.env.GROOVE_BETA_ENABLED='1'
+const publicLogin=await (await req(undefined,'index.html')).text()
+assert.match(publicLogin,/Play as guest/)
+assert.doesNotMatch(publicLogin,/private preview|approved Google/i)
+assert.equal((await req(undefined,'guest')).status,200)
+assert.doesNotMatch(await (await req(undefined,'guest/city.js')).text(),/private preview/i)
+assert.equal((await req()).status,401)
+assert.equal((await req({},'name')).status,401)
+assert.equal((await req({},'guest/save')).status,404)
+assert.equal((await req({},'guest/device')).status,404)
+assert.equal((await req({},'guest/name')).status,404)
+assert.equal((await req({cmd:'poll',area:'city',x:0,z:0,yaw:0,tab,appearance:empty},'guest/meet')).status,200)
+delete process.env.GROOVE_BETA_ENABLED
 process.env.VERCEL_ENV='preview'
+assert.match(await (await req(undefined,'index.html')).text(),/Play as guest/)
+assert.match(await (await req(undefined,'guest')).text(),/guest\/city.js/)
+assert.match(await (await req(undefined,'guest/city.js')).text(),/guest\/music\/1970.mp3/)
+for(const file of ['three.js','music/1970.mp3'])assert.equal((await req(undefined,'guest/'+file)).status,200)
+for(const file of ['save','device','meet','name','../save'])assert.equal((await req(undefined,'guest/'+file)).status,404)
+assert.equal((await req({},'guest/city.js')).status,404)
+const guestPoll={cmd:'poll',area:'city',x:0,z:0,yaw:0,tab,appearance:empty}
+assert.equal((await req(guestPoll,'guest/meet')).status,200)
+assert.equal((await req({...guestPoll,ownerKey:'fake'},'guest/meet')).status,400)
+assert.equal((await req({...guestPoll,cmd:'save'},'guest/meet')).status,400)
+assert.equal((await req(guestPoll,'guest/name')).status,404)
 assert.equal((await req()).status,401)
 user={email:'other@example.org',googleSub:'test',googleEmailVerified:true}
 assert.equal((await req()).status,403)
@@ -61,6 +85,8 @@ user.googleSub='primary'
 user.email=access.DASHBOARD_OWNER_EMAIL
 assert.deepEqual((await (await req()).json()).state,empty)
 const {ownerKey}=await (await req()).json()
+assert.equal((await req({ownerKey,revision:0,state:{...empty,passes:[1]}})).status,400)
+assert.equal((await req({ownerKey,revision:0,state:{...empty,passes:[0,2]}})).status,400)
 const state={...empty,stars:[0],passes:[0],style:{...empty.style,outfit:2}}
 assert.equal((await req({ownerKey,revision:0,state})).status,200)
 assert.equal((await req({ownerKey,revision:0,state:empty})).status,409)
