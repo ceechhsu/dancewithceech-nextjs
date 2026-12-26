@@ -21,7 +21,7 @@ async function asset(file:string,req:Request,beta:boolean,guest=false){
   const photo=await readFile(path.join(process.cwd(),'district',file)).catch(()=>null)
   return photo?new Response(new Uint8Array(photo),{headers:{...headers,'Content-Type':file.endsWith('.webp')?'image/webp':'image/jpeg'}}):error(404)
  }
- if(req.method!=='GET'||! /^(index\.html|city\.js|deal\.bin|ensemble\.bin|town\.bin|(?:streets|facades)\.webp|three\.js|three-license\.txt|music\/[\w-]+\.mp3)$/.test(file))return error(404)
+ if(req.method!=='GET'||! /^(index\.html|city\.js|activity\.js|deal\.bin|ensemble\.bin|town\.bin|(?:streets|facades)\.webp|three\.js|three-license\.txt|music\/[\w-]+\.mp3)$/.test(file))return error(404)
  const data=await readFile(path.join(process.cwd(),'district',file)).catch(()=>null)
  if(!data)return error(404)
  if(file.endsWith('.webp'))return new Response(new Uint8Array(data),{headers:{...headers,'Content-Type':'image/webp'}})
@@ -43,7 +43,8 @@ async function handle(req:Request,ctx:Context){
  const gift=(file==='guest/gifts'||file==='gifts')&&req.method==='POST'
  const crewVisitsEnabled=false
  const legends=crewVisitsEnabled&&preview&&(file==='guest/legends'||file==='legends')&&req.method==='POST'
- const guestMeet=(legends&&file==='guest/legends')||(file==='guest/meet'&&req.method==='POST')||(gift&&file==='guest/gifts')
+ const tracking=(file==='activity'||file==='guest/activity')&&req.method==='POST'
+ const guestMeet=(tracking&&file==='guest/activity')||(legends&&file==='guest/legends')||(file==='guest/meet'&&req.method==='POST')||(gift&&file==='guest/gifts')
  if(!guestMeet&&(file==='guest'||file.startsWith('guest/')))return asset(file.slice(6)||'index.html',req,beta,true)
  const config=beta?resolveStudioDatabaseConfig(process.env):beatFirstStagingDatabase()
  if(!config||new URL(config.url).origin!=='https://'+(beta?productionDatabaseHost:'rpqzxwqylxoewhckcknp.supabase.co'))return error(503)
@@ -72,6 +73,27 @@ async function handle(req:Request,ctx:Context){
  if(guestMeet&&!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(tabHeader))return error(403)
  const id=guestMeet?'guest:'+createHash('sha256').update('guest:'+tabHeader).digest('hex'):createHash('sha256').update('groove:'+user!.googleSub).digest('hex')
  const token=createHash('sha256').update(id+tabHeader).digest('hex')
+ if(tracking){
+  if(req.headers.get('origin')!=='https://'+req.headers.get('host')||req.headers.get('content-type')!=='application/json')return error(403)
+  const uuid=(v:unknown)=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(v)
+  if(!uuid(tabHeader))return error(403)
+  const raw=await req.text()
+  if(raw.length>2600)return error(413)
+  let payload
+  try{payload=JSON.parse(raw)}catch{return error(400)}
+  const {ownerKey,visit,visitor,previous,bucket,seq,ms,counters}=payload||{}
+  if(guestMeet?ownerKey!==undefined||!uuid(visitor)||previous!==null:ownerKey!==id||visitor!==null||(previous!==null&&!uuid(previous)))return error(403)
+  if(!uuid(visit)||!uuid(bucket)||!Number.isInteger(seq)||seq<1||seq>10000||
+     !Number.isInteger(ms)||ms<0||ms>3600000||!counters||typeof counters!=='object'||Array.isArray(counters))return error(400)
+  for(const [key,n] of Object.entries(counters)){
+   if(!/^(?:(?:start|fail|pass)(?:[0-9]|1[0-9]|2[0-3])|studio[0-5]|shop[0-2]|buy[0-6]|(?:battle|round)[1-5])$/.test(key)||
+    typeof n!=='number'||!Number.isInteger(n)||n<1||n>10000||(key.startsWith('buy')&&(guestMeet||n!==1)))return error(400)
+  }
+  const {error:failure}=await studioClient().rpc('groove_track',{who:id,device:token,
+   visitor:guestMeet?createHash('sha256').update('district-visitor:'+visitor).digest('hex'):null,
+   session_key:visit,bucket,sequence_no:seq,elapsed:ms,stats:counters,previous_guest:previous})
+  return error(failure?503:204)
+ }
  if(legends){
   if(req.headers.get('origin')!=='https://'+req.headers.get('host')||req.headers.get('content-type')!=='application/json'||!/^[a-f0-9-]{36}$/.test(tabHeader))return error(403)
   const {ownerKey,visitor,crew=null,day=null,revision=0}=await req.json()

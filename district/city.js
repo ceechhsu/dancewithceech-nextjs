@@ -3,6 +3,7 @@ const status=document.createElement('button')
 status.style.cssText='position:fixed;bottom:4px;left:50%;transform:translateX(-50%);z-index:10;padding:5px 10px;font-size:11px;background:#211937;color:#65ffde'
 document.body.append(status)
 const guest=location.pathname.startsWith('/groove/guest')
+let activity
 const guestKey='groove.guest.v1'
 const guestNameKey='groove.guest.name.v1'
 function guestName(){
@@ -47,6 +48,7 @@ function mergeGuest(account,local,outfit){
  return merged
 }
 function signInGuest(){
+ activity?.convert()
  sessionStorage.setItem(intentKey,'requested')
  location.assign('/groove?switch=1')
 }
@@ -150,6 +152,7 @@ async function start(){
  }
  function pauseGame(){
   if(paused)return
+  activity?.stop()
   paused=true
   clearTimeout(nextPoll)
   window.onkeydown=null
@@ -243,17 +246,20 @@ function editName(){
  const line=document.getElementById('saveStatus')
  if(line)line.textContent=text
  }
+ const confirmedGoods=new Set(state.owned||[])
  async function sync(){
  if(paused||blocked||pending||!dirty)return
  pending=true
  try{
  while(dirty){
  dirty=false
+ const purchased=(state.owned||[]).filter(id=>!confirmedGoods.has(id))
  const res=await fetch(endpoint,{method:'POST',headers:gameHeaders,body:JSON.stringify({state,revision,ownerKey:initial.ownerKey}),keepalive:true})
  if(res.status===423){dirty=true;pauseGame();return}
  if(res.status===409){blocked=true;dirty=true;message('Newer save elsewhere · Tap to reload');return}
  if(!res.ok)throw Error()
  revision=(await res.json()).revision
+ for(const id of purchased){confirmedGoods.add(id);activity?.count('buy'+id)}
  }
  message('Saved to cloud ✓')
  }catch{dirty=true;message('Unsaved · Tap to retry')}
@@ -1352,6 +1358,7 @@ function change(on){
  let prev=club;club=on===2;room=!!on;pos.set(club?-40:on?90:prev?5:xs[studio],0,on?4:-2.6);dest=null
  if(inHall)pos.set(wallX(0),0,2.1)
  else if(fromHall&&!room){pos.set(8.5,0,30.3);yaw=pi}
+ if(on===true)activity?.count('studio'+studio)
  studioButton.hidden=!room||club||inHall
  $('place').textContent=inHall?hallName:club?'Vinyl Club':room?moves[studio]:'Groove District'
  $('help').setAttribute('aria-label',inHall?'Exit hall':club?'Exit club':room?'Exit studio':'Controls')
@@ -2079,6 +2086,7 @@ function mountMirror(controls,rack,product){
  return stage.orbit
 }
 function shop(which){
+ activity?.count('shop'+which)
  dest=null;keys={};stick=[0,0];pose=-1;resetMove(model)
  const category=['outfit','shoes','hat'][which]
  const orbit=mountMirror(
@@ -2876,6 +2884,7 @@ async function lesson(i,opponent=0,tempo,duel=null,legend=null){
  }
  if(id!==run||!box.open)return
  if(legend&&(!await startVisit(legend)||id!==run||!box.open))return
+ if(!legend)activity?.count(opponent?'battle'+opponent:'start'+i)
  box.classList.add('stage')
  box.innerHTML='<div class=readout><small>'+moves[studio]+' · Level '+(i+1)+'</small><h2 id=cue>Listen</h2><div id=meter>'+'<i></i>'.repeat(times.length)+'</div></div><button id=quit aria-label="Leave lesson">×</button><div id=lane><div id=line></div></div><div id=feet>Step right</div><p id=feedback>Tap when notes reach the line</p><button class=gold id=tap>Tap · Space</button>'
  $('quit').onclick=()=>box.close()
@@ -2965,6 +2974,7 @@ async function lesson(i,opponent=0,tempo,duel=null,legend=null){
  if(u>=bars*4){
  endStage()
  if(!legend)changeEnergy(opponent?-15:-10)
+ if(opponent&&!legend)activity?.count('round'+opponent)
  tap=null;const {score:pts,detail}=roundScore(points)
  if(opponent){
  if(duel){
@@ -2985,6 +2995,7 @@ async function lesson(i,opponent=0,tempo,duel=null,legend=null){
  showReview(times,hits,beat,{pts,opponent:name,cpu,won:pts>cpu,rivalId:legend?null:opponent})
  return}
  const won=canPlayLesson(i)&&pts>=pass,first=won&&!cleared.has(i),newPass=won&&!cleared.has(i)&&count(studio)===3
+ activity?.count((won?'pass':'fail')+i)
  if(won){cleared.add(i);try{vault.setItem('districtPasses1',JSON.stringify([...cleared]))}catch{}refreshDoors()}
  const stars=earnStar(i,pts)
  if(stars)refreshStars()
@@ -3325,6 +3336,7 @@ $('account').onclick=()=>{
  try{
  const {csrfToken}=await (await fetch('/api/auth/csrf',{cache:'no-store'})).json()
  if(!csrfToken)throw Error()
+ activity?.stop()
  signingOut=true
  clearTimeout(nextPoll)
  sequence++
@@ -4168,6 +4180,9 @@ ensembleReady.then(library=>{
  for(const actor of active)bindEnsemble(actor)
 })
 change(false);pos.set(0,0,6);loop()
+try{
+ activity=window.startDistrictActivity?.({guest,ownerKey:initial.ownerKey,headers:gameHeaders,stopped:()=>paused||signingOut})
+}catch{ /* The game remains usable when measurement is unavailable. */ }
 
 if(!guest&&sessionStorage.getItem('groove.returnShop')!==null){
  const which=Number(sessionStorage.getItem('groove.returnShop'))

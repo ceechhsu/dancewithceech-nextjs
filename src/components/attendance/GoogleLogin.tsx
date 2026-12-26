@@ -28,7 +28,7 @@ export default function GoogleLogin({
     <section className={styles.card}>
       <h2>Sign in with Google</h2>
       <p className={styles.muted}>
-        {returnTo.split('?')[0] === '/beat-first' ? 'Save your scores across devices. Join the Top 10 with a nickname if you choose.' : returnTo === '/profile' ? 'Use your Google account for your starting name and photo. You can customize them here after signing in.' : returnTo === '/admin' ? 'Choose the verified Google owner account to open the private dashboard.' : returnTo.startsWith('/practice')
+        {returnTo.split('?')[0] === '/beat-first' ? 'Save your scores across devices. Join the Top 10 with a nickname if you choose.' : returnTo === '/profile' ? 'Use your Google account for your starting name and photo. You can customize them here after signing in.' : (returnTo === '/admin' || returnTo === '/admin/groove' || returnTo === '/admin/website') ? 'Choose the verified Google owner account to open the private dashboard.' : returnTo.startsWith('/practice')
           ? 'Sign in to save your scores, edit your profile, and challenge a friend.'
           : 'Use the Google email you gave your instructor. Everyone can use the website; enrolled classes appear automatically.'}
       </p>
@@ -39,7 +39,7 @@ export default function GoogleLogin({
       >
         {busy ? "Opening Google…" : "Continue with Google"}
       </button>
-      <p className={styles.muted}><a href="/privacy">Sign-in records and deletion</a></p>
+      <p className={styles.muted}><a href={returnTo==='/admin/groove'||returnTo==='/admin/website'?'https://dancewithceech.com/privacy':'/privacy'}>Sign-in records and deletion</a></p>
       {error && <p role="alert">{error}</p>}
     </section>
   );

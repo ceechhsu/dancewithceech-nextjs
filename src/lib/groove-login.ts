@@ -24,4 +24,4 @@ if(new URLSearchParams(location.search).get('switch')==='1'){history.replaceStat
 
 export const guestLogin=login.replace('<h1>Groove District</h1>',`<h1>Groove District</h1>
 <a href="/groove/guest" style="display:inline-block;background:#77ffdc;color:#170e32;padding:15px 30px;font-weight:800;border-radius:28px;text-decoration:none">Play as guest</a>
-<p style="max-width:310px;margin:16px auto 32px">Meet dancers, wave and challenge them to unranked battles. Guest progress lasts in this tab. Sign in before closing it to keep your progress.</p>`)
+<p style="max-width:310px;margin:16px auto 32px">Meet dancers, wave and challenge them to unranked battles. Guest progress lasts in this tab. Sign in before closing it to keep your progress.</p><p style="max-width:330px;font-size:12px">The owner can see dancer names and play activity. A random browser ID measures guest visits and returns.</p>`)

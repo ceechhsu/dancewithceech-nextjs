@@ -91,6 +91,9 @@ export function proxy(request: NextRequest) {
     if (pathname === '/beatfirst-v2/index.html') return NextResponse.next({ headers: studioHeaders(isBeatFirstStaging()) });
     return NextResponse.next({ headers });
   }
+  if (pathname === '/admin/groove' || pathname === '/admin/website') {
+    return NextResponse.next({headers:{'Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow'}})
+  }
   if (isBeatFirstStaging()) {
     if (pathname === '/groove' || pathname.startsWith('/groove/')) return NextResponse.next({ headers: studioHeaders(true) });
     if (pathname === '/') return NextResponse.redirect(new URL('/beat-first', request.url));

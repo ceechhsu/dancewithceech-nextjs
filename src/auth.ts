@@ -5,6 +5,10 @@ import { syncRosterProfile } from './lib/attendance/profile-sync'
 import { getSupabaseServerKey } from './lib/supabase-server-key'
 import { isBeatFirstStaging } from './lib/beatfirst-engagement-config'
 
+import {businessProvider, reviewsClient} from './lib/owner-dashboard/website-client'
+
+const reviews = reviewsClient()
+
 export const { handlers, signIn, signOut, auth } = NextAuth({
   trustHost: true,
   pages: { error: '/auth/retry' },
@@ -24,8 +28,17 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
       clientId: process.env.GOOGLE_CLIENT_ID!,
       clientSecret: process.env.GOOGLE_CLIENT_SECRET!,
     }),
+    ...(reviews ? [Google({...reviews, id: businessProvider, name: 'Business Profile reports'})] : []),
   ],
   callbacks: {
+    async signIn({account, profile}) {
+      if (account?.provider !== businessProvider) return true
+      if (!reviews || !profile || !account.refresh_token) return false
+      // A reporting callback may update a grant, but never establish a login session.
+      const {captureGrant} = await import('./lib/owner-dashboard/website-grants')
+      const saved = await captureGrant(profile, account)
+      return saved ? '/admin/website?check=business#business-profile' : false
+    },
     jwt({ token, profile }) {
       if (profile?.email) token.email = profile.email
       if (profile) {
@@ -46,7 +59,13 @@ export const { handlers, signIn, signOut, auth } = NextAuth({
     },
   },
   events: {
-    async signIn({ profile }) {
+    async signIn({ profile, account }) {
+      if (profile && account?.provider === 'google' && account.refresh_token && process.env.OWNER_DASHBOARD_ENABLED === 'true') {
+        try {
+          const { captureGrant } = await import('./lib/owner-dashboard/website-grants')
+          await captureGrant(profile, account)
+        } catch { console.error('Owner report connection unavailable') }
+      }
       if (isBeatFirstStaging()) return
       const { recordOwnerDirectorySignIn } = await import('./lib/owner-dashboard/recording')
       await recordOwnerDirectorySignIn(profile)
