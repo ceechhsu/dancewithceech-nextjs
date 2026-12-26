@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {clickSnapshot,listingUrl,profileCampaigns,period,internalPath,searchPageLabels,source,group,results,profileQuery} from '../src/lib/owner-dashboard/website'
+import {changeLabel,clickSnapshot,listingUrl,profileCampaigns,period,internalPath,searchPageLabels,source,group,results,profileQuery} from '../src/lib/owner-dashboard/website'
 import {gaBody,analyticsReports,searchReports,profileReport} from '../src/lib/owner-dashboard/website-api'
 const now='2026-01-01T07:10:00Z'
 const r=period({days:'7'},now)
@@ -205,4 +205,14 @@ test('Reloading the same dashboard range replaces stale snapshot data with fresh
       assert.equal(reads,3)
     })().catch(e=>{console.error(e);process.exitCode=1})
   `])
+})
+
+test('Small changes retain direction without a misleading signed zero',()=>{
+  assert.equal(changeLabel(2948,2949),'Down <0.1%')
+  assert.equal(changeLabel(2949,2948),'Up <0.1%')
+  assert.equal(changeLabel(0,0),'No change')
+  assert.equal(changeLabel(10,10),'No change')
+  assert.equal(changeLabel(1,0),'New')
+  assert.equal(changeLabel(0,1),'-100%')
+  assert.equal(changeLabel(1001,1000),'+0.1%')
 })

@@ -1,4 +1,11 @@
 import {localDay, shift} from './groove'
+export function changeLabel(current:number,prior:number){
+  if(current===prior)return 'No change'
+  if(!prior)return 'New'
+  const difference=(current-prior)*100/prior
+  if(Math.abs(difference)<0.1)return difference<0?'Down <0.1%':'Up <0.1%'
+  return (difference>0?'+':'')+difference.toLocaleString('en-US',{maximumFractionDigits:1})+'%'
+}
 export type Params={start?:string;end?:string;days?:string;check?:string}
 export function period(p:Params,now:string){
   const today=localDay(now)

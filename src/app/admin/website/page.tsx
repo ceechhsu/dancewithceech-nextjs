@@ -3,7 +3,7 @@ import GoogleLogin from '@/components/attendance/GoogleLogin'
 import OwnerSidebar from '@/components/owner-dashboard/OwnerSidebar'
 import {OwnerDashboardError} from '@/lib/owner-dashboard/server'
 import {loadWebsite,type Website} from '@/lib/owner-dashboard/website-server'
-import {actions,assistants,listingUrl,group,internalPath,results,searchPageLabels,source,type Params,type Row} from '@/lib/owner-dashboard/website'
+import {actions,assistants,changeLabel,listingUrl,group,internalPath,results,searchPageLabels,source,type Params,type Row} from '@/lib/owner-dashboard/website'
 import {shift} from '@/lib/owner-dashboard/groove'
 import {manageConnection} from './actions'
 import Table from './Table'
@@ -20,8 +20,7 @@ const hour=(i:number)=>(i%12||12)+(i<12?' AM':' PM')
 const avg=(n:number,d:number)=>d?n/d:'—'
 function Delta({n,old}:{n?:number;old?:number}){
   if(n===undefined||old===undefined)return null
-  const diff=old?(n-old)*100/old:0
-  return <span className={s.delta} data-direction={Math.sign(n-old)}>{!old?n?'New':'No change':(diff>0?'+':'')+num(diff)+'%'}</span>
+  return <span className={s.delta} data-direction={Math.sign(n-old)}>{changeLabel(n,old)}</span>
 }
 function Connect({provider,data}:{provider:'reports'|'business';data:Website}){
   const state=data[provider], main=provider==='reports'
