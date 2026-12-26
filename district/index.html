@@ -1,4 +1,4 @@
-<!doctype html><html lang=en><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>BeatFirst • Groove District</title>
+<!doctype html><html lang=en><meta charset=utf-8><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no"><title>Groove District 2.0 • BeatFirst</title>
 <style>
 *{box-sizing:border-box;touch-action:none;user-select:none;-webkit-tap-highlight-color:transparent}body{margin:0;background:#251c46;color:white;font:600 15px system-ui;overflow:hidden}canvas,#ui{position:absolute;inset:0}#ui{pointer-events:none}button{pointer-events:auto;cursor:pointer;font:inherit;color:inherit;border:none;background:#201930ed;border-radius:22px;padding:12px 18px;box-shadow:0 4px 14px #180d312f}button:hover{filter:brightness(1.17)}header,footer{position:absolute;left:3%;right:3%;display:flex;align-items:center;gap:12px}header{top:4%}footer{bottom:4%;justify-content:center}strong{font:italic 1000 26px Arial;letter-spacing:-1.6px;text-shadow:0 2px 5px #302039}em{color:#ffdc57}small{font-size:11px;letter-spacing:2px;text-transform:uppercase}#place{background:#201930cb;padding:9px 14px;border-radius:18px;margin-right:auto}#labels button{position:absolute;transform:translate(-50%,-100%);border:2px solid var(--c);padding:7px 14px;font-size:14px;white-space:nowrap}#labels button:after{content:'';position:absolute;top:100%;left:45%;border:7px solid transparent;border-top-color:var(--c)}.gold{background:#ffda54;color:#271a36;font-weight:850}#hint{background:#19132ae0;padding:11px 18px;border-radius:26px;font-size:13px}#act{font-size:17px}#pad{position:absolute;bottom:5%;left:5%;width:104px;height:104px;border-radius:50%;background:#25193977;border:2px solid #fff5;display:none;pointer-events:auto;place-items:center}#pad i{height:44px;width:44px;background:#fffd;border-radius:50%}
 dialog{background:#191329f7;border:1px solid #ffffff36;color:white;border-radius:24px;text-align:center;padding:26px;width:min(440px,94vw);max-height:94dvh;overflow:auto;touch-action:pan-y}dialog::backdrop{background:#120e265c;backdrop-filter:blur(3px)}h2{font:italic 1000 30px Arial;margin:12px 0}p{color:#e4dbf9;font-size:15px;line-height:1.5}dialog button{margin:5px;background:#392e52}#tap{width:96%;height:105px;font:bold 25px Arial}#meter{display:flex;gap:5px;margin:20px 0}#meter i{flex:1;background:#534667;height:13px;border-radius:8px}#cue{color:#74fce9;font-size:25px}#sound{font-size:14px}
@@ -45,7 +45,26 @@ dialog.stage{background:linear-gradient(#180c31aa,transparent 27%,transparent 67
 .closet[open]{display:grid;grid-template-columns:45% 55%;width:min(780px,96vw);height:min(595px,94dvh);padding:0;overflow:hidden}
 .closet section{min-height:0;min-width:0}
 #glass{position:relative;background:#30234b;border:4px solid #d4a854;border-radius:20px;overflow:hidden}
-#pose{max-width:94%;width:auto;touch-action:manipulation;color:white;background:#30234b;border:1px solid #dfb960;border-radius:24px;font-weight:700;position:absolute;bottom:2%;left:50%;transform:translateX(-50%);white-space:nowrap;z-index:2;font-size:13px;padding:9px 12px}
+#glass.avatarMirror{display:grid;grid-template-rows:minmax(0,1fr) auto;grid-template-columns:minmax(0,1fr)}
+#orbitStage{position:relative;overflow:hidden;cursor:grab;touch-action:none}
+#orbitStage:active{cursor:grabbing}
+#orbitStage:focus-visible{outline:2px solid #72ffdd;outline-offset:-3px}
+#orbitTools{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:5px;background:#211831;padding:6px 8px 8px}
+#orbitHint{grid-column:1/-1;color:#d8cfea;font-size:11px;line-height:1.2;font-weight:500}
+#orbitTools button,#orbitTools #pose{margin:0;min-width:0;padding:6px 10px;font-size:12px;min-height:40px;white-space:nowrap;touch-action:manipulation}
+#orbitTools #pose{width:100%;max-width:none;font-weight:700;color:white;background:#30234b;border:1px solid #dfb960;border-radius:24px;text-overflow:ellipsis}
+#itemView,#viewStars{color:#ffde78}
+#orbitTools #orbitReset{width:40px;padding:0;font-size:21px}
+@media(pointer:fine){#orbitHint .touchGuide{display:none}}
+@media not all and (pointer:fine){#orbitHint .mouseGuide{display:none}}
+@media(max-width:665px) and (orientation:landscape),(max-width:360px){
+ #orbitTools{padding:4px;gap:3px}
+ #orbitTools button,#orbitTools #pose{font-size:11px;padding:5px}
+ #orbitHint{font-size:10px}
+}
+@media(max-width:600px) and (orientation:portrait){
+ .closet[open]:has(#orbitStage){grid-template-columns:100%;grid-template-rows:45% 55%}
+}
 #rack{display:flex;flex-direction:column;padding:10px 16px}
 .top,#garments label{display:flex;align-items:center;justify-content:space-between}
 .top small{color:#ffde6b;letter-spacing:1px}
@@ -57,7 +76,7 @@ dialog.stage{background:linear-gradient(#180c31aa,transparent 27%,transparent 67
 #info{font-size:12px;color:#82fbe4;padding:6px;line-height:1.4}
 #save{padding:10px}
 @media(max-width:700px),(max-height:510px){#styleBtn{font-size:12px;padding:9px}#rack{padding:5px 9px}.top small{font-size:10px}#info{padding:4px;font-size:11px}#save{margin:2px}}
-@media(max-width:470px){header strong{display:none}#styleBtn{margin-right:auto}.closet[open]{height:95dvh;grid-template-columns:100%;grid-template-rows:42% 58%}#pose{left:3%;transform:none;font-size:11px}}
+@media(max-width:470px){header strong{display:none}#styleBtn{margin-right:auto}.closet[open]{height:95dvh;grid-template-columns:100%;grid-template-rows:42% 58%}}
 
 .review{background:#110d21;border:1px solid #ffffff21;border-radius:16px;padding:12px 14px;margin:8px 0 14px;text-align:left}
 .review,.review *{touch-action:pan-y}
@@ -182,6 +201,35 @@ dialog.atlas{width:min(830px,97vw);padding:15px;touch-action:pan-y}
  #roster{top:calc(2% + 6px);left:calc(3% + 55px);font-size:11px;padding:8px}
  .peerName{max-width:106px;padding:5px 8px;font-size:11px}
 }
+
+dialog.daily{width:min(380px,90vw);max-height:83dvh;overflow:auto;border:2px solid var(--rarity,#65ffde);text-align:center;background:#201832;color:white;padding:22px}
+.daily small,.daily .unbox{color:var(--rarity,#65ffde)}
+.daily section{font-size:13px;margin:14px 0;text-align:left}
+.daily section div{border-top:1px solid #ffffff20;padding:9px 0}
+.daily .unbox{font-size:38px;margin-top:16px}
+@media(prefers-reduced-motion:no-preference){.unbox{animation:unbox .55s ease-out}}
+@keyframes unbox{from{transform:scale(.3) rotate(-15deg)}65%{transform:scale(1.18) rotate(5deg)}}
+
+.touring #hint{display:none}.touring footer{justify-content:flex-end}
+dialog.exhibition{background:#171427;color:#fff;width:min(558px,95vw);height:min(630px,92dvh);padding:0;text-align:left;border:1px solid var(--ink);overflow:hidden}
+dialog.exhibition[open]{display:flex;flex-direction:column}
+.exhibition .exTop,.exhibition .exNav{display:flex;align-items:center;justify-content:space-between;padding:9px 16px;background:#242039;gap:5px}
+.exhibition small,.exhibition article b,.exhibition h4,.exhibition aside strong{color:var(--ink);letter-spacing:.06em;font-size:12px}
+.exhibition article,.exhibition article *{touch-action:pan-y}
+.exhibition article{overflow:auto;padding:17px 22px 24px;overscroll-behavior:contain}
+.exhibition h2{font-size:clamp(25px,6vw,37px);line-height:1.05;margin:0 0 6px}
+.exhibition article{text-align:center}
+.exhibition article p{color:var(--ink);margin:12px auto 22px}
+.crewFrame{display:grid;place-items:center;min-height:min(255px,32dvh);background:#100f1b;color:#b7b2c6;border:1px solid #ffffff33;border-radius:8px;overflow:hidden}
+.crewFrame img{width:100%;max-height:44dvh;object-fit:contain}
+.crewSite{display:inline-flex;align-items:center;min-height:44px;color:var(--ink);font-size:15px;font-weight:700;text-underline-offset:3px}
+.crewSite+.crewCredit{margin-top:0}
+.crewCredit{font-size:12px;margin-top:10px}.crewCredit a{color:white}
+.crewChoice{display:block;width:100%;text-align:left;margin:7px 0}
+#galleryMenu[hidden]{display:none}
+@media(max-width:580px){.touring header button{font-size:11px;padding:7px 6px}.touring header{gap:3px}}
+.exhibition button{margin:0;padding:10px 13px;font-size:14px;min-height:40px}
+.exhibition .gold{background:var(--ink);color:#181424}
 </style>
 <style>
 #starters{padding:4px 5px;color:#fff;text-align:left}
@@ -211,5 +259,27 @@ dialog.atlas{width:min(830px,97vw);padding:15px;touch-action:pan-y}
 #studioLessons[hidden]{display:none}
 .pick:disabled{cursor:default;background:#282139;color:#c0b7d4;box-shadow:none}
 .pick:disabled span{color:#d2c7e3}
+.cityPlan{position:relative;height:clamp(225px,45dvh,446px);margin:7px 0 12px;overflow:hidden;border-radius:14px;background:#24213b}
+.cityPlan svg{width:100%;height:100%}
+.cityPlan button{position:absolute;top:47%;transform:translate(-50%,-50%);width:23%;overflow-wrap:anywhere;max-width:165px;font-size:clamp(11px,1.6vw,15px);border:2px solid;line-height:1.15;font-weight:800;padding:7px 2px;margin:0;border-radius:12px;background:#1e1938;min-height:42px}
+.cityPlan button[aria-pressed=true]{color:#18152a;background:#76ffda}
+.cityPlan #pin{pointer-events:none;z-index:1;width:15px;height:15px;color:transparent;background:#42ffc2;box-shadow:0 0 0 5px #47ffdb42}
+.atlas #travelTo{min-height:40px}
+.shopTools{display:flex;align-items:center;justify-content:space-between;gap:5px;margin:3px 0}
+#orbitTools #spinFit{border:1px solid #dfb960;white-space:nowrap}
+@media(max-width:360px),(max-height:400px){.shopTools #wallet{padding:2px;font-size:12px}}
+#wallet{font-size:14px;text-align:left;color:#ffda55;padding:8px}
+#garments .product{display:flex;align-items:center;text-align:left;gap:7px;width:97%;border:1px solid #ffffff32;padding:12px 8px;margin:4px auto;font-size:13px;border-radius:12px;background:#31264a}
+#garments .product:before{content:"";width:20px;height:20px;flex-shrink:0;border-radius:50%;background:var(--tint);box-shadow:inset 0 2px 3px #ffffff4d}
+#garments .product span{margin-left:auto;white-space:nowrap;color:#ffda55}
+#garments .product[aria-pressed=true]{border-color:#72ffdd;background:#334154}
+@media(max-height:510px){.cityPlan{height:170px}.atlas #summary{margin:4px;font-size:12px}.cityPlan button{min-height:34px;font-size:12px}.atlas .blocks button{padding:5px 0;writing-mode:horizontal-tb;transform:none;font-size:10px}}
+.fluxChat{display:grid;gap:5px;margin:8px 0 14px}
+.fluxChat button{width:100%;text-align:left;font-size:14px;min-height:42px;padding:8px 13px;margin:0;white-space:normal}
+.fluxChat a{color:#63ffe0;font-size:13px;margin-bottom:6px}
+dialog:has(.fluxChat),.fluxChat,.fluxChat button,.fluxChat a,dialog:has(.fluxChat) *{touch-action:pan-y}
+dialog:has(.fluxChat){overflow-y:auto;overscroll-behavior:contain}
+dialog:has(.fluxChat) h2{font-size:26px;margin:6px 0}
+dialog:has(.fluxChat) p{font-size:15px;margin:8px 0}
 </style><body><div id=ui><header><a id="siteHome" href="https://dancewithceech.com/" title="Dance With Ceech home" aria-label="Home – Dance With Ceech"><img src="/logo-mark.png" width="46" height="46" alt=""></a><small hidden id=place></small><button id=map>Map</button><button id=account>Account</button><button id=reset hidden>Reset View</button><button id=help aria-label="Controls">?</button></header><div id=labels></div><div id=pad><i></i></div><span id=swipe>↔ Swipe to rotate</span><footer><div id=hint>W A S D &nbsp; / &nbsp; ↑ ↓ ← → &nbsp; Move　 ·　 Click to walk · Drag to rotate　 ·　 E to interact</div><button id=act class=gold hidden></button></footer></div>
 <dialog id=box></dialog><script type=module src="/groove/city.js"></script></body></html>

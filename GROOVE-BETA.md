@@ -22,3 +22,10 @@ The existing preview uses the isolated staging project and approved accounts. Pr
 After releasing, check the signed-out login, sign in with two distinct test accounts, confirm the map and nickname labels on mobile, play a full battle, and check reload persistence. Refresh old clients before testing. The server recalculates competitive scores from reported tap positions and checks turn, membership and elapsed time. This cannot prove human input. Solo progress remains client reported. Avoid attaching financial rewards to these results.
 
 To disable the beta, remove GROOVE_BETA_ENABLED and redeploy or restore the previous production deployment. Keep player tables intact.
+
+## Groove District 2.0
+
+- Production uses the gift table from 20261226020000_groove_gifts and the final groove_daily definition in 20261226020200_daily_odds. The intermediate guest_full function is superseded. Only the server role can use this API. Production does not need the test checkout or disabled crew visit tables.
+- The public catalog offers seven earned-coin items. Test Stripe orders and four placeholder gallery photos are limited to preview deployments. Keep the Blender source in art/ and publish only the runtime assets under district/.
+- Confirm /groove/ready returns 204 and check guest gifts, the stores, account reload, and a wave and battle between two different players. The isolated SQL suite covers rapid reconnects, inventory, duplicate gifts and ten concurrent players.
+- For rollback, keep the gift records and player saves. Older clients may reject saves with inventory, energy, or gift clothing. If those saves exist, pause entry with GROOVE_BETA_ENABLED while preparing a compatible client.

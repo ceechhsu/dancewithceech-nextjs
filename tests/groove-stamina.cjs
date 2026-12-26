@@ -1,0 +1,20 @@
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs')
+const src=fs.readFileSync('district/city.js','utf8')
+test('rest, recovery, meal timestamp and completion costs',()=>{
+ const state={},vault={setItem(k,v){state.energy=JSON.parse(v)}}
+ const {energyNow,changeEnergy}=Function('vault','state','drawEnergy',src.slice(src.indexOf('function energyNow'),src.indexOf('const meter='))+src.slice(src.indexOf('function changeEnergy'),src.indexOf('function readyToDance'))+'return {energyNow,changeEnergy}')(vault,state,()=>{})
+ const at=1000000
+ assert.equal(energyNow(undefined,at),100)
+ changeEnergy(-10,at)
+ changeEnergy(-15,at)
+ assert.equal(energyNow(state.energy,at+5999),75)
+ assert.equal(energyNow(state.energy,at+6000),76)
+ changeEnergy(40,at+6000)
+ assert.equal(state.energy.value,100)
+ changeEnergy(-15,at+7000)
+ assert.equal(state.energy.meal,at+6000)
+ for(let i=0;i<10;i++)changeEnergy(-15,at+7000)
+ assert.equal(state.energy.value,0)
+ assert.equal(energyNow(state.energy,at+607000),100)
+ assert.ok(src.includes('if(!duel&&!readyToDance(legend?30:opponent?15:10))return'))
+})

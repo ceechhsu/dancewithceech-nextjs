@@ -17,9 +17,34 @@ function clearGuest(){
  sessionStorage.removeItem(guestNameKey)
 }
 const intentKey='groove.transfer.v1'
+// Item IDs are durable save keys. Prices are fixed for this preview.
+const goods=[
+ ['Sunset tour jacket','outfit',17,25,'#ff643c'],
+ ['Electric violet suit','outfit',18,55,'#ab77ff'],
+ ['Lime varsity jacket','outfit',19,85,'#b3fe4c'],
+ ['Cobalt runners','shoes',4,25,'#498bff'],
+ ['Solar high-tops','shoes',5,60,'#f8b737'],
+ ['Cherry snapback','hat',4,20,'#ff3563'],
+ ['Lagoon bucket hat','hat',5,45,'#00eac3'],
+ ['Midnight Zoot Suit','outfit',10,0,'#a799ff','zoot'],
+ ['Diamond Rope Chain','chain',3,0,'#e5ffff','rope']
+]
+function coinBalance(data){
+ return data.passes.length*25+data.points-(data.owned||[]).reduce((sum,i)=>sum+goods[i][3],0)
+}
+function buyItem(data,id,bonus=0){
+ if(guest)return false
+ const item=goods[id]
+ if(!item||item[5]||data.owned?.includes(id)||coinBalance(data)+bonus<item[3])return false
+ data.owned=[...(data.owned||[]),id]
+ return true
+}
 function mergeGuest(account,local,outfit){
  const combine=k=>[...new Set([...account[k],...local[k]])]
- return {passes:combine('passes'),stars:combine('stars'),points:Math.max(account.points,local.points),style:outfit?local.style:account.style}
+ const merged={passes:combine('passes'),stars:combine('stars'),points:Math.max(account.points,local.points),style:outfit?local.style:account.style}
+ if(account.energy||local.energy)merged.energy=account.energy||local.energy
+ if(account.owned)merged.owned=[...account.owned]
+ return merged
 }
 function signInGuest(){
  sessionStorage.setItem(intentKey,'requested')
@@ -60,6 +85,7 @@ async function start(){
  const fresh={passes:[],stars:[],points:0,style:{look:0,skin:2,height:1,build:1,hair:0,hat:0,outfit:0,shoes:0,chain:1}}
  let initial=guest?{revision:0,state:JSON.parse(sessionStorage.getItem(guestKey)||'null')||fresh}:await readSave()
  if(guest){
+  delete initial.state.owned
   sessionStorage.removeItem(intentKey)
   sessionStorage.setItem(guestKey,JSON.stringify(initial.state))
   window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
@@ -209,7 +235,7 @@ function editName(){
 
  let revision=initial.revision,pending=false,dirty=false,blocked=false
  const state=initial.state
- const saveKeys={districtStars1:'stars',districtPasses1:'passes',districtBattle1:'points',districtStyle1:'style'}
+ const saveKeys={districtEnergy:'energy',districtStars1:'stars',districtPasses1:'passes',districtBattle1:'points',districtStyle1:'style'}
  status.textContent=guest?'Guest · Sign in to save':'Cloud save ready'
  function message(text){
  status.textContent=text
@@ -241,16 +267,55 @@ function editName(){
  setItem(key,value){state[saveKeys[key]]=JSON.parse(value);if(guest){sessionStorage.setItem(guestKey,JSON.stringify(state));return}dirty=true;if(!blocked)message('Saving…');queueMicrotask(sync)}
  }
 const $=id=>document.getElementById(id),pi=Math.PI,V=T.Vector3
+// Stamina accrues between rounds, including time away. Only actions write saves.
+function energyNow(record,now){
+ if(!record)return 100
+ return Math.min(100,record.value+Math.floor(Math.max(0,now-record.at)/6000))
+}
+const meter=document.createElement('span')
+meter.style.cssText='display:block;font-size:11px;white-space:nowrap'
+function drawEnergy(){
+ const n=energyNow(state.energy,Date.now()),label='⚡ Stamina '+n+'/100'
+ if(!status.contains(meter))status.append(meter)
+ if(meter.textContent!==label){
+  meter.textContent=label
+  meter.style.color=n<15?'#ffcb66':'#83fddb'
+ }
+}
+function changeEnergy(delta,now=Date.now()){
+ const value=Math.max(0,Math.min(100,energyNow(state.energy,now)+delta))
+ vault.setItem('districtEnergy',JSON.stringify({value,at:now,meal:delta>0?now:state.energy?.meal||0}))
+ drawEnergy()
+}
+function readyToDance(cost){
+ if(energyNow(state.energy,Date.now())>=cost)return true
+ popup('Stamina · '+cost+' needed','Time for a break','Rest to regain 1 stamina every 6 seconds, even away from the game. A free café snack restores 40.','Go to Groove Café',()=>{
+  box.close();goalStudio=null
+  if(room)change(false)
+  const [x,z]=stops[8]
+  navigate({x,z,arrive:cafe},true)
+ })
+ $('back').textContent='Rest here'
+ const modal=box.querySelector('p'),base=modal.textContent
+ const timer=setInterval(()=>{
+  if(!box.open||!modal.isConnected)return clearInterval(timer)
+  const n=energyNow(state.energy,Date.now())
+  modal.textContent=base+' '+n+'/100 · '+(n>=cost?'Ready to play!':'Recovering…')
+ },1000)
+ return false
+}
+drawEnergy();setInterval(drawEnergy,1000)
 const r=new T.WebGLRenderer({antialias:true}),s=new T.Scene(),cam=new T.PerspectiveCamera(51,1,.1,130)
 document.body.prepend(r.domElement)
 r.setPixelRatio(1)
-function resize(){r.setPixelRatio(Math.min(2.5,Math.max(1.25,devicePixelRatio),Math.max(1,Math.sqrt(4400000/(innerWidth*innerHeight)))));cam.aspect=innerWidth/innerHeight;cam.fov=cam.aspect<1?64:51;cam.updateProjectionMatrix();r.setSize(innerWidth,innerHeight)}
+function resize(){r.setPixelRatio(Math.min(2.5,Math.max(1.25,devicePixelRatio),Math.max(1,Math.sqrt((matchMedia("(pointer:coarse)").matches?1650000:4400000)/(innerWidth*innerHeight)))));cam.aspect=innerWidth/innerHeight;cam.fov=cam.aspect<1?64:51;cam.updateProjectionMatrix();r.setSize(innerWidth,innerHeight)}
 resize();window.onresize=resize
-s.fog=new T.FogExp2(0x59668a,.014)
+s.fog=new T.FogExp2(0x76628d,.013)
 s.add(new T.HemisphereLight(0xddeaff,0x9286c4,1.74))
 const sun=new T.DirectionalLight(0xffdcaa,2.1);sun.position.set(-9,15,7);s.add(sun)
+
 const world=new T.Group();s.add(world)
-const cube=new T.BoxGeometry(),ball=new T.SphereGeometry(.5,32,24),tube=new T.CylinderGeometry(.5,.5,1,24),mat=new Map()
+const cube=new T.BoxGeometry(),ball=new T.SphereGeometry(.5,18,12),tube=new T.CylinderGeometry(.5,.5,1,16),mat=new Map()
 const mint='#46ffdf',gold='#ffcc38',navy='#211937',pink='#ff467d',cream='#fff1c0'
 function shape(parent,geo,c,x,y,z,w,h,d,lit=false){
  const key=c+lit
@@ -266,15 +331,8 @@ function sign(text,x,y,z,w,h,bg,fg,angle=0){
 }
 let grad=document.createElement('canvas');grad.width=2;grad.height=512
 let ctx=grad.getContext('2d'),g=ctx.createLinearGradient(0,0,0,512)
-g.addColorStop(0,'#091736');g.addColorStop(.23,'#253f72');g.addColorStop(.38,'#986694');g.addColorStop(1,'#ffb187');ctx.fillStyle=g;ctx.fillRect(0,0,2,512)
+g.addColorStop(0,'#222454');g.addColorStop(.12,'#744879');g.addColorStop(.235,'#fe9293');g.addColorStop(.34,'#ffb187');g.addColorStop(.48,'#815478');g.addColorStop(.69,'#2d2847');g.addColorStop(1,'#19172b');ctx.fillStyle=g;ctx.fillRect(0,0,2,512)
 s.background=new T.CanvasTexture(grad);s.background.colorSpace=T.SRGBColorSpace
-S(world,'#ffe19c',9,10,-46,11,11,2,true)
-let seed=4;function rnd(){seed=seed*16807%2147483647;return seed/2147483647}
-for(let i=0;i<42;i++){
- let x=(i%21-10)*3.4,z=-21-Math.floor(i/21)*14,h=6+rnd()*11
- B(world,['#172440','#293552','#182543'][i%3],x,h/2,z,3.25,h,4)
- for(let j=1;j<h-1;j+=1.2)for(let k=-1;k<=1;k++)if(rnd()>.5)B(world,'#ffc477',x+k,j,z+2.01,.48,.58,.04,true)
-}
 function painted(w,h,paint){
  const el=document.createElement('canvas');el.width=w;el.height=h;paint(el.getContext('2d'),w,h)
  const tex=new T.CanvasTexture(el);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=Math.min(8,r.capabilities.getMaxAnisotropy());return tex
@@ -283,129 +341,131 @@ function artPanel(tex,x,y,z,w,h,flat=false){
  const mesh=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:tex}))
  mesh.position.set(x,y,z);if(flat)mesh.rotation.x=-pi/2;world.add(mesh);return mesh
 }
-function grit(a,w,h,v){
- const data=a.getImageData(0,0,w,h),p=data.data
- for(let n=0;n<p.length;n+=4){const d=(rnd()-.5)*v;for(let i=0;i<3;i++)p[n+i]+=d}
- a.putImageData(data,0,0)
-}
-const pavingMap=painted(4096,1024,(a,w,h)=>{
- a.fillStyle='#182338';a.fillRect(0,0,w,h)
- for(let j=0;j<7;j++)for(let i=0;i<42;i++){
- const x=i*100-(j%2)*50,y=j*100
- a.fillStyle=['#374055','#354155','#394157','#364357'][Math.floor(rnd()*4)]
- a.fillRect(x,y,98,98);a.fillStyle='#647084';a.fillRect(x,y,98,1)
- for(let n=0;n<3;n++){a.fillStyle='#15193366';a.fillRect(x+5+n*43,y+5,2,2)}
- }
- for(let x=0;x<w;x+=64){a.fillStyle='#a4aec2';a.fillRect(x,700,62,13)}
- for(let x=0;x<w;x+=140){a.fillStyle='#fbb568';a.fillRect(x,913,89,4)}
- for(let x of [1048,2048,3048])for(let i=-5;i<=5;i++){a.fillStyle='#b8bec6';a.fillRect(x+i*46-15,740,30,136)}
- for(let j=0;j<7;j++){
- const x=798+j*500,col=['#ff4779','#ffc757','#46ffdf','#ff6dd7','#ffd4a7','#46ffdf','#ffc757'][j]
- for(let i=-1;i<=1;i++){
- a.save();a.translate(x+i*135,74);a.scale(1,2.9)
- const glow=a.createRadialGradient(0,0,0,0,0,140);glow.addColorStop(0,col+'92');glow.addColorStop(1,col+'00');a.fillStyle=glow;a.fillRect(-140,-140,280,280);a.restore()
- for(let k=0;k<340;k++){a.fillStyle=col+'21';a.fillRect(x+i*135+(rnd()-.5)*108,rnd()**2*470+70,rnd()*34,1)}
- }
- }
- grit(a,w,h,26)
-})
-B(world,'#182335',5,-.24,0,86,.4,36)
-artPanel(pavingMap,0,-.01,3.24,81.92,20.48,true)
-const brick=painted(512,512,(a,w,h)=>{
- a.fillStyle='#202436';a.fillRect(0,0,w,h)
- for(let j=0;j<32;j++)for(let i=0;i<12;i++){
- a.fillStyle=['#454155','#534657','#493d50','#463e50'][Math.floor(rnd()*4)];a.fillRect(i*48-j%2*24,j*16,46,14)
- }
- grit(a,w,h,22)
-})
-function building(x,z,w,h,c,accent,name){
- const club=x===5,steel='#111b30',light=club?'#ff71c7':accent
- B(world,c,x,h/2,z-3,w,h,6)
- artPanel(brick,x,h/2,z+.01,w,h)
- for(let y of [3.45,h-.25,h])B(world,steel,x,y,z-3,w+.24,.15,6.45)
- for(let k of [-1,1]){
- B(world,steel,x+k*(w/2-.13),h/2,z+.12,.28,h,.36)
- B(world,light,x+k*(w/2-.13),1.85,z+.31,.035,3.12,.04,true)
- }
- const glass=painted(768,768,(a,W,H)=>{
- const bg=a.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#101329');bg.addColorStop(.68,light);bg.addColorStop(1,'#151831');a.fillStyle=bg;a.fillRect(0,0,W,H)
- a.fillStyle='#13172a';a.fillRect(0,0,768,88)
- for(let i=0;i<6;i++){
- a.fillStyle='#161b32';a.fillRect(0,107+i*15,768,5)
- a.fillStyle='#fff3c7';a.fillRect(35+i*124,105,85,6)
- }
- if(club){
- for(let i=0;i<6;i++)for(let j=0;j<3;j++){
- a.fillStyle='#201733';a.beginPath();a.arc(65+i*128,248+j*130,57,0,pi*2);a.fill()
- a.fillStyle=['#ffd773','#fe5581','#69ffea'][(i+j)%3];a.beginPath();a.arc(65+i*128,248+j*130,16,0,pi*2);a.fill()
- }
- }else{
- a.fillStyle='#162637';a.textAlign='center';a.font='900 234px Arial';a.fillText('0'+([-5,-15,-25,15,25,35].indexOf(x)+1),384,470)
- a.font='bold 30px Arial';a.fillText('D A N C E    /    L A B',384,525)
- }
- a.fillStyle='#14172d';a.fillRect(0,590,W,28);a.fillRect(0,665,W,105)
- for(let i=0;i<5;i++){a.fillStyle='#ffffff13';a.beginPath();a.moveTo(i*200,0);a.lineTo(i*200+70,0);a.lineTo(i*200-235,768);a.lineTo(i*200-305,768);a.fill()}
- grit(a,W,H,12)
+// South of the plaza, two rows of buildings frame three east-west routes.
+const hallName='Dance Hall of Fame'
+const testShop=!!document.querySelector('meta[name=groove-test-shop]')
+const previewPhoto=file=>testShop?(guest?'/groove/guest/':'/groove/')+'hall-preview/'+file:null
+const exhibits=[
+ {name:'The Lockers',color:'#ffc350',photo:previewPhoto('lockers.webp'),credit:'<a target="_blank" rel="noopener noreferrer" href="https://www.thelockersdance.com/">Source · The Lockers ↗</a>'},
+ {name:'Electric Boogaloos',color:'#6affdb',photo:previewPhoto('electric-boogaloos.jpg')},
+ {name:'Rock Steady Crew',color:'#ff8865',photo:previewPhoto('rock-steady-crew.jpg'),credit:'<a target="_blank" rel="noopener noreferrer" href="https://www.bronxwalkoffame.com/inductees/rock-steady-crew">Source · Bronx Walk of Fame ↗</a>'},
+ {name:'Elite Force Crew',color:'#c3a5ff',photo:previewPhoto('elite-force-crew.jpg'),url:'https://www.eliteforcecrew.com/bio/',linkLabel:'Elite Force Crew bio'},
+ {name:'Mindtricks',color:'#fd90cb',photo:'/images/ceech/mindtricks-dance-group-photo.jpg'},
+ {name:'Jabbawockeez',color:'#a5dfff',photo:'/images/ceech/jabbawockeez-mark-sebastian.jpg',url:'https://www.jbwkz.com/',linkLabel:'Jabbawockeez official site',credit:'Photo · <a target="_blank" rel="noopener noreferrer" href="https://commons.wikimedia.org/wiki/File:JabbaWockeeZ.jpg">Mark J Sebastian</a> · <a target="_blank" rel="noopener noreferrer" href="https://creativecommons.org/licenses/by-sa/2.0/">CC BY-SA 2.0</a>'}
+]
+const galleryMenu=document.createElement('button')
+galleryMenu.id='galleryMenu'
+galleryMenu.textContent='Galleries'
+galleryMenu.hidden=true
+$('help').before(galleryMenu)
+galleryMenu.onclick=()=>{
+ if(box.open)return
+ dest=null;keys={};stick=[0,0]
+ box.innerHTML='<small>DANCE HALL OF FAME</small><h2>Choose a gallery</h2>'
+ exhibits.forEach(({name,color},i)=>{
+  const b=document.createElement('button')
+  b.textContent=name;b.className='crewChoice';b.style.borderLeft='4px solid '+color
+  b.onclick=()=>visitGallery(i);box.append(b)
  })
- for(let i=-1;i<=1;i++){
- const xx=x+i*2.91
- B(world,steel,xx,1.6,z+.09,2.89,3.2,.18)
- if(i)artPanel(glass,xx,1.72,z+.19,2.65,2.78)
- else{
- B(world,'#233448',xx,1.55,z+.2,2.45,3,.04)
- for(let k of [-1,1]){
- B(world,light,x+k*1.24,1.55,z+.25,.045,3,.1,true)
- B(world,cream,x+k*.14,1.31,z+.29,.04,.64,.08,true)
- }
- sign(club?'LISTENING ROOM':'OPEN   /   CLASSES',x,2.24,z+.24,1.85,.28,steel,light)
- }
- B(world,steel,xx,1.6,z+.23,.06,3.2,.08)
- for(let k=-1;k<=1;k++){
- const wx=xx+k*.76
- B(world,steel,wx,5.84,z+.06,.76,1.69,.14)
- B(world,rnd()>.55?'#ffbb83':'#344664',wx,5.84,z+.15,.65,1.51,.04,true)
- for(let dy of [-.25,.48])B(world,steel,wx,5.84+dy,z+.19,.68,.05,.05)
- }
- B(world,steel,xx,5,z+.13,2.56,.12,.48)
- }
- B(world,steel,x,4.12,z+.35,w,1.32,.76)
- sign(name,x,4.14,z+.74,w-.45,.94,steel,light)
- B(world,light,x,3.52,z+.76,w,.045,.04,true)
- for(let i=-4;i<=4;i++)B(world,cream,x+i,3.38,z+.52,.34,.034,.11,true)
- for(let i=0;i<2;i++){
- B(world,steel,x-3+i*1.56,h+.41,z-1.5,1.46,.83,1.22)
- for(let k=0;k<5;k++)B(world,'#657188',x-3+i*1.56,h+.2+k*.1,z-.87,1.21,.034,.06)
- }
+ const close=document.createElement('button')
+ close.textContent='Close';close.onclick=()=>box.close();box.append(close)
+ box.showModal()
 }
-for(let x=-30;x<=40;x+=10){
- C(world,'#11182c',x,2.4,-3.9,.115,4.8,.115)
- C(world,'#17233a',x,.44,-3.9,.29,.88,.29)
- B(world,'#17233a',x,4.8,-3.49,.21,.14,1.04)
- B(world,'#ffdaae',x,4.72,-3.26,.18,.06,.61,true)
- for(let i of [-1,1]){
- B(world,'#202739',x+i*.89,.29,-3.94,1.2,.58,.72)
- for(let j=0;j<13;j++)S(world,['#16534f','#20786a','#379879'][j%3],x+i*.89+(rnd()-.5),.63+rnd()*.22,-3.94+rnd()*.32,.41,.6,.37)
- }
+function visitGallery(i){
+ box.close();yaw=0
+ dest={x:wallX(i),z:.1,arrive:()=>readExhibit(i)}
 }
-// Close the reverse view beyond the pedestrian boundary.
-for(let x=-35;x<=45;x+=5){
- const roof=6+rnd()*9
- B(world,'#202a42',x,roof/2,18,4.98,roof,4)
- B(world,'#11172b',x,3.7,15.6,5,.35,1.35)
- B(world,x%2?mint:pink,x,3.67,14.91,4.8,.04,.03,true)
- for(let y=1.8;y<roof-.8;y+=2.8)for(let k=-1;k<=1;k++){
- B(world,'#131624',x+k*1.46,y,15.93,1.32,2.16,.14)
- B(world,rnd()>.59?'#f4b177':'#36425b',x+k*1.46,y,15.81,1.16,1.93,.04,true)
- B(world,'#141a2c',x+k*1.46,y+.38,15.73,1.2,.07,.06)
- }
+let inHall=false
+const exhibitPanels=[]
+const wallX=i=>-80+(i-2.5)*4.6
+function buildGallery(){
+ if(exhibitPanels.length)return
+ exhibits.forEach((e,i)=>{
+  const x=wallX(i)
+  B(s,e.color,x,2.84,-3.97,4.08,4.92,.09,true)
+  const texture=painted(600,720,a=>{
+   a.fillStyle='#19142a';a.fillRect(0,0,600,720)
+   a.fillStyle=e.color;a.font='bold 24px Arial';a.fillText('G A L L E R Y    /    0'+(i+1),36,58)
+   a.fillStyle='#100f1b';a.fillRect(34,96,532,390)
+   a.strokeStyle=e.color;a.lineWidth=3
+   for(const x of [34,566])for(const y of [96,486]){
+    a.beginPath();a.moveTo(x+(x===34?35:-35),y);a.lineTo(x,y);a.lineTo(x,y+(y===96?35:-35));a.stroke()
+   }
+   a.fillStyle='#b7b2c6';a.font='bold 22px Arial';a.textAlign='center';a.fillText('PHOTO PENDING',300,299)
+   a.fillStyle=cream;a.font='900 55px Arial';a.fillText(e.name,300,581,530)
+   a.font='bold 32px Arial';a.fillStyle=e.color;a.fillText('Under construction',300,647)
+  })
+  if(e.photo){
+   const image=new Image()
+   image.onload=()=>{
+    const ctx=texture.image.getContext('2d'),ratio=Math.min(526/image.width,384/image.height)
+    const w=image.width*ratio,h=image.height*ratio
+    ctx.fillStyle='#100f1b';ctx.fillRect(37,99,526,384)
+    ctx.drawImage(image,300-w/2,291-h/2,w,h);texture.needsUpdate=true
+   }
+   image.src=e.photo
+  }
+  const panel=new T.Mesh(new T.PlaneGeometry(4,4.8),new T.MeshBasicMaterial({map:texture}))
+  panel.position.set(x,2.84,-3.89);s.add(panel);exhibitPanels.push(panel)
+  B(s,e.color,x,.024,-1.15,3.65,.02,.08,true)
+ })
 }
-sign('CHANGING ROOM',0,4.45,15.57,7.8,1.15,'#11172b',cream,pi)
+function readExhibit(i){
+ const e=exhibits[i]
+ quiet();dest=null;stick=[0,0];keys={}
+ box.classList.add('exhibition')
+ box.style.setProperty('--ink',e.color)
+ box.innerHTML='<div class="exTop"><small>HALL OF FAME　 /　0'+(i+1)+' OF 06</small><button id="leaveStory">Close</button></div><article><h2>'+e.name+'</h2><p>Under construction</p><div class="crewFrame">Photo pending</div></article><div class="exNav"><button id="previousStory">← Previous</button><button class="gold" id="nextStory">'+(i===5?'Finish tour':'Next gallery →')+'</button></div>'
+ if(e.url){
+  const link=document.createElement('a')
+  link.className='crewSite'
+  link.href=e.url;link.textContent=e.linkLabel+' ↗'
+  link.target='_blank';link.rel='noopener noreferrer'
+  box.querySelector('article').append(link)
+ }
+ if(e.photo){
+  const frame=box.querySelector('.crewFrame'),image=new Image()
+  image.alt=e.name+' group photograph'
+  image.onload=()=>{
+   frame.replaceChildren(image)
+   if(e.credit)frame.parentElement?.insertAdjacentHTML('beforeend','<div class="crewCredit">'+e.credit+'</div>')
+  }
+  image.src=e.photo
+ }
+ const close=()=>box.close()
+ $('leaveStory').onclick=close
+ $('previousStory').disabled=i===0
+ const visit=visitGallery
+ $('previousStory').onclick=()=>visit(i-1)
+ $('nextStory').onclick=i===5?close:()=>visit(i+1)
+ box.addEventListener('close',()=>box.classList.remove('exhibition'),{once:true})
+ box.showModal();$('leaveStory').focus()
+}
+
+const rows=[[15,21],[32,38]], lots=[[-29,-20],[-13,-4],[4,13],[17,24],[31,39]]
+const blocks=[], venues=['Groove Café','Streetwear Store','Sneaker Shop','Hat Shop']
+const marketColors=['#ffc074','#58ffe1','#ff86bf','#b99bff']
+for(const [z0,z1] of rows)for(const [x0,x1] of lots){
+ blocks.push({x0:x0-.63,x1:x1+.63,z0:z0-.65,z1:z1+.65,meshes:[]})
+}
 for(const side of [-1,1]){
- const rim=new T.DirectionalLight(side===1?0xff7ebe:0x56f5fb,1.3)
+ const rim=new T.DirectionalLight(side===1?0xff76b7:0x54e9ff,1.65)
  rim.position.set(side*7,3,-6);s.add(rim)
 }
-C(world,'#272441',0,.004,2,9.4,.025,9.4)
-
+// Bake the storefront spill into the floor once instead of adding screen-space effects.
+const floorLight=painted(512,512,(a,w,h)=>{
+ for(const [x,y,col] of [[54,98,'#12ffdc'],[451,94,'#ff32b5'],[250,486,'#7568ff']]){
+  const pool=a.createRadialGradient(x,y,0,x,y,199)
+  pool.addColorStop(0,col+'49');pool.addColorStop(1,col+'00')
+  a.fillStyle=pool;a.fillRect(0,0,w,h)
+ }
+ a.globalCompositeOperation='destination-in'
+ const edge=a.createRadialGradient(256,256,210,256,256,256)
+ edge.addColorStop(0,'#fff');edge.addColorStop(1,'#fff0')
+ a.fillStyle=edge;a.fillRect(0,0,w,h)
+})
+const spill=artPanel(floorLight,0,.021,2,9.4,9.4,true)
+spill.material.transparent=true;spill.material.depthWrite=false
 const plazaTexture=new T.TextureLoader().load('/logo-mark.png')
 plazaTexture.colorSpace=T.SRGBColorSpace
 plazaTexture.anisotropy=4
@@ -416,79 +476,102 @@ plazaLogo.rotation.x=-pi/2
 world.add(plazaLogo)
 const moves=['Two-Step','Roger Rabbit','Running Man','Twirl & Lock','Leo Walk','Skeeter Rabbit → Scooby Doo']
 const xs=[-5,-15,-25,15,25,35]
-xs.forEach((x,j)=>building(x,-5,9,7+j%3,['#a55063','#683e76','#965c64','#5260a2','#47717b','#944773'][j],[mint,gold,pink,cream,mint,gold][j],moves[j].toUpperCase()+' STUDIO'))
-building(5,-5,9,7.4,'#804588','#ff9cdb','VINYL CLUB')
-for(let i of [-1,1]){
- for(let z of [0,6,12]){
- B(world,'#412c53',5+i*37,2.2,z,4,4.4,5.9)
- for(let k=-2;k<=2;k++)B(world,k%2?pink:mint,5+i*34.96,2,z+k,.1,2.7,.19,true)
- C(world,navy,5+i*34,1.92,z,.14,3.84,.14)
- S(world,'#fff4ac',5+i*34,4,z,.6,.73,.6,true)
- C(world,'#cc7267',5+i*34,.42,z+1.3,1.2,.84,1.2)
- C(world,'#734037',5+i*34,1.6,z+1.3,.22,2.45,.22)
- for(let j=0;j<7;j++)S(world,['#157276','#248770','#59b48b'][j%3],5+i*34+Math.sin(j)*.6,2.85+rnd(),z+1.3+Math.cos(j)*.62,1.6,1.9,1.65)
+// The district is exported from art/town/Midnight-Market.blend. A batch is a
+// visibility unit. Shops retain the same slot order as the navigation footprints.
+function decodeTown(data){
+ const d=new DataView(data)
+ let p=0
+ const read=n=>{const offset=p;p+=n;return offset}
+ const byte=()=>d.getUint8(read(1)),word=()=>d.getUint16(read(2),true),uint=()=>d.getUint32(read(4),true)
+ const valid=ok=>{if(!ok)throw Error('Invalid district mesh')}
+ // Baked tints are sRGB. Convert once so Three.js can multiply them in linear space.
+ const linear=Uint8Array.from({length:256},(_,v)=>Math.round(255*(v<11?v/3294.6:((v/255+.055)/1.055)**2.4)))
+ const limits=[0,7,10,4,1,1,3,3],seen=new Set(),result=[]
+ valid(uint()===0x32544447&&word()===28)
+ for(let b=0;b<28;b++){
+  const zone=byte(),slot=byte(),texture=byte(),count=word(),len=uint(),key=zone*16+slot
+  valid(slot<limits[zone]&&(zone!==6||slot!==1)&&!seen.has(key)&&texture===Number(zone===4))
+  seen.add(key)
+  valid(count&&len&&len%3===0&&p+13*count+2*len<=data.byteLength)
+  const position=new Float32Array(count*3),uv=new Uint16Array(count*2),color=new Uint8Array(count*3),indices=new Uint16Array(len)
+  for(let j=0;j<count;j++){
+   for(let k=0;k<3;k++)position[3*j+k]=d.getInt16(read(2),true)/320
+   uv[2*j]=word();uv[2*j+1]=word()
+   for(let k=0;k<3;k++)color[3*j+k]=linear[byte()]
+  }
+  for(let j=0;j<len;j++){indices[j]=word();valid(indices[j]<count)}
+  result.push({zone,slot,texture,position,uv,color,indices})
+ }
+ valid(p===data.byteLength)
+ return result
+}
+async function loadTown(){
+ const folder=guest?'/groove/guest/':'/groove/'
+ const loader=new T.TextureLoader()
+ const models=async()=>{
+  const response=await fetch(folder+'town.bin')
+  if(!response.ok)throw Error('District mesh unavailable')
+  const data=await response.arrayBuffer()
+  const raw=new Uint8Array(data)[0]===31?await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer():data
+  return decodeTown(raw)
+ }
+ const [parts,atlas,road]=await Promise.all([models(),loader.loadAsync(folder+'facades.webp'),loader.loadAsync(folder+'streets.webp')])
+ const materials=[atlas,road].map((map,i)=>{
+  map.colorSpace=T.SRGBColorSpace
+  map.anisotropy=Math.min(i?4:2,r.capabilities.getMaxAnisotropy())
+  return new T.MeshBasicMaterial({map,vertexColors:true,side:i?T.FrontSide:T.DoubleSide})
+ })
+ const rooms=[],fronts=[]
+ const sky=s.background,ceiling=new T.Color('#121020')
+ // Extend the floor through the indoor chase camera's near cut. All walls,
+ // signs and furniture retain their normal depth and still cut away.
+ const interior=materials[0].clone()
+ interior.onBeforeCompile=shader=>{
+  shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>',`
+   #include <project_vertex>
+   if(position.y<=.021 && gl_Position.w>0.)gl_Position.z=max(gl_Position.z,-.999*gl_Position.w);
+  `)
+ }
+ for(const {zone,slot,texture,position,uv,color,indices} of parts){
+  const geometry=new T.BufferGeometry()
+  geometry.setAttribute('position',new T.BufferAttribute(position,3))
+  geometry.setAttribute('uv',new T.BufferAttribute(uv,2,true))
+  geometry.setAttribute('color',new T.BufferAttribute(color,3,true))
+  geometry.setIndex(new T.BufferAttribute(indices,1))
+  geometry.computeBoundingSphere()
+  const mesh=new T.Mesh(geometry,zone===7?interior:materials[texture])
+  mesh.matrixAutoUpdate=false
+  if(zone===7){rooms[slot]=mesh;s.add(mesh)}
+  else world.add(mesh)
+  if(zone===1){
+   const x=slot===6?5:xs[slot]
+   fronts.push({mesh,x0:x-6.03,x1:x+6.03,z0:-11,z1:-4.18})
+  }
+  if(zone===2)blocks[slot].meshes.push(mesh)
+ }
+ return function showTown(){
+  const street=!room||!!battle
+  world.visible=street
+  s.background=street?sky:ceiling
+  rooms[0].visible=!street&&!inHall&&!club
+  rooms[1].visible=!street&&club
+  rooms[2].visible=!street&&inHall
+  if(!street)return
+  for(const f of fronts){
+   f.mesh.visible=!!battle||cam.position.z>f.z1||!crosses(pos,cam.position,f)
+  }
+  for(const b of blocks)b.meshes[0].visible=!!battle||!crosses(pos,cam.position,b)
  }
 }
-for(let i=0;i<4;i++)C(world,navy,5+Math.cos(i*pi/2)*1.1,8.4,-7+Math.sin(i*pi/2)*1.1,.14,2,.14)
-C(world,'#a06163',5,10,-7,2.8,2.35,2.8)
-for(let y of [9,10.8])C(world,navy,5,y,-7,2.87,.12,2.87)
-shape(world,new T.ConeGeometry(1.7,1,24),navy,5,11.65,-7,1,1,1)
-for(let j=-20;j<=20;j++){
- let x=j*.55,y=6.25+x*x*.013
- B(world,navy,x,y,-2,.58,.03,.03).rotation.z=x*.026
- if(j%2===0)S(world,[cream,pink,mint,gold][(j/2+12)%4],x,y-.12,-2,.16,.22,.16,true)
-}
-// The rehearsal room has its own walkable floor and back wall.
-for(let i=-10;i<=10;i++)B(world,i%2?'#bc7457':'#ce8965',90+i*.74,-.1,0,.73,.2,15)
-B(world,'#36244f',90,3,-5,19,6,.4)
-for(let i=-2;i<=2;i++){B(world,'#706791',90+i*2.6,2,-4.74,2.52,3.6,.1);B(world,mint,90+i*2.6,4,-4.72,2.4,.1,.1,true)}
+
+const loadingTown=document.createElement('div')
+loadingTown.setAttribute('role','status')
+loadingTown.textContent='Loading Groove District…'
+loadingTown.style.cssText='position:fixed;inset:0;display:grid;place-items:center;background:#14152c;color:#8effe3;font-weight:700;z-index:9'
+document.body.append(loadingTown)
+const showTown=await loadTown().finally(()=>loadingTown.remove())
 const boards=moves.map(m=>sign(m.toUpperCase()+' STUDIO',90,4.96,-4.6,9,1.16,navy,mint))
-for(let k of [-1,1]){
- B(world,navy,90+5*k,1.4,-3,1.25,2.8,1.3)
- for(let y of [.8,2])C(world,'#9377bd',90+5*k,y,-2.32,.85,.14,.85).rotation.x=pi/2
- B(world,'#382856',90+k*7.6,3,1,.35,6,12)
- for(let j=-4;j<7;j++)B(world,pink,90+k*7.39,3,j,.1,5,.05,true)
-}
-B(world,navy,90,3,7.4,16,6,.3)
-for(let i=-7;i<=7;i++) B(world,i%2?pink:mint,90+i,3,7.2,.12,3+Math.sin(i),.1,true)
-for(let i=-11;i<=14;i++){
- let h=8+4*Math.cos(i*2)
- B(world,i%2?'#633865':'#744678',i*3,h/2,17,2.94,h,4)
- for(let j=1;j<h;j+=1.5)B(world,j>4?cream:mint,i*3,j,14.97,1.7,.45,.06,true)
-}
-// Vinyl Club
-B(world,navy,-40,-.14,1,16,.26,14)
-for(let j=-4;j<7;j++)for(let i=-6;i<=6;i++) B(world,['#4e3577','#724680','#342854','#323f74'][(i+j+12)%4],i-40,0,j,.96,.035,.96,true)
-for(let k of [-1,1]){
- B(world,navy,-40,3,1+k*6.3,16,6.4,.3)
- B(world,navy,-40+k*7.7,3,1,.4,6.4,13)
- for(let j=-5;j<=5;j++){
- B(world,j%2?mint:pink,-40+k*7.45,4,j+1,.11,1.7+Math.cos(j*2),.12,true)
- B(world,j%2?pink:gold,-40+j,3,1+k*6,.33,2.5+2*Math.sin(j*4),.11,true)}
- let x=-40+5.8*k
- B(world,'#a02f67',x,.5,1,1.8,1,5)
- B(world,'#ed427c',x+k*.76,1,1,.42,1.5,5)
- for(let j of [-1,1])B(world,'#fa9ba4',x,.91,1+j*1.24,1.5,.24,2.38)
- C(world,navy,x-k*1.9,.5,1,.22,1,.22)
- C(world,gold,x-k*1.9,1,1,1.4,.08,1.4,true)
- B(world,navy,x,1.6,-3.8,2,3.2,1.6)
- for(let y of [.9,2.35])C(world,pink,x,y,-2.96,1.24,.09,1.24,true).rotation.x=pi/2
-}
-B(world,navy,-40,.76,-2.6,6,1.5,1.7)
-B(world,mint,-40,1.5,-2.6,6.1,.09,1.8,true)
-for(let k of [-1,1]){
- C(world,navy,-40+k*1.5,1.61,-2.6,1.52,.14,1.52)
- C(world,pink,-40+k*1.5,1.7,-2.6,.48,.04,.48,true)}
-sign('VINYL CLUB',-40,4.73,-4.7,6,1.3,navy,pink)
-sign('●   LISTENING STATION',-40,.82,-1.71,4,.53,navy,mint)
-sign("CHANGING ROOM",0,3.6,14.6,7,1.2,navy,gold,pi)
-B(world,navy,0,1.5,14.7,3,3,.22)
-for(let k of [-1,1])B(world,gold,k*1.5,1.5,14.5,.1,3,.12,true)
-world.updateMatrixWorld()
-let batches=new Map()
-for(const part of world.children){let k=part.geometry.id+'-'+part.material.id;if(!batches.has(k))batches.set(k,[]);batches.get(k).push(part)}
-for(const batch of batches.values()){let group=new T.InstancedMesh(batch[0].geometry,batch[0].material,batch.length);batch.forEach((p,i)=>group.setMatrixAt(i,p.matrixWorld));s.add(group)}
-s.remove(world)
+boards.forEach((board,i)=>board.visible=i===0)
 function group(parent,x=0,y=0,z=0){let a=new T.Group();a.position.set(x,y,z);parent.add(a);return a}
 
 const contactMap=painted(128,128,a=>{
@@ -590,6 +673,158 @@ function setLook(actor,k){
  shin.scale.x=masc?1.04:fem?.81:1
  }
 }
+
+// Stable part IDs for the Blender source and the wardrobe's interchangeable pieces.
+function partKey(g){
+ const p=g.attributes.position.array
+ let h=2166136261
+ for(let i=0;i<p.length;i++)h=Math.imul(h^Math.round(p[i]*10000),16777619)
+ return h>>>0
+}
+function jointsOf(a){
+ return [a.body.parent,a.body,a.head,...a.limbs.flatMap(l=>[l.arm,l.low,l.leg,l.shin,l.foot])]
+}
+// GDR1 Blender library. All wearers share bind-space geometry and beat-indexed clips.
+function decodeEnsemble(bytes){
+ const d=new DataView(bytes)
+ let at=0
+ const take=n=>{const i=at;at+=n;return i}
+ const u16=()=>d.getUint16(take(2),true),u32=()=>d.getUint32(take(4),true),i16=()=>d.getInt16(take(2),true)
+ const requireFit=ok=>{if(!ok)throw Error('Incompatible ensemble data')}
+ requireFit(u32()===0x31524447&&u16()===13)
+ const count=u16(),clips=u16(),parts=new Map(),actions=[]
+ requireFit(count>0&&count<=512&&clips===11)
+ for(let i=0;i<count;i++){
+  const key=u32(),n=u16(),length=u32(),hip=d.getUint8(take(1))
+  requireFit(!parts.has(key)&&n&&length%3===0&&at+12*n+length*2<=bytes.byteLength&&[0,5,10].includes(hip))
+  const p=new Float32Array(n*3),normal=new Float32Array(n*3),dye=new Uint16Array(n),w=new Uint8Array(n)
+  for(let j=0;j<n;j++){
+   for(let k=0;k<3;k++)p[j*3+k]=i16()/21000
+   for(let k=0;k<3;k++)normal[j*3+k]=d.getInt8(take(1))/127
+   dye[j]=u16();w[j]=d.getUint8(take(1))
+  }
+  const idx=new Uint16Array(length)
+  for(let j=0;j<length;j++){idx[j]=u16();requireFit(idx[j]<n)}
+  parts.set(key,{n,p,normal,dye,w,idx,hip})
+ }
+ for(let c=0;c<clips;c++){
+  const size=u16(),beats=u16()
+  requireFit(size>=2&&beats>0&&at+size*182<=bytes.byteLength)
+  const frames=new Float32Array(size*13*7)
+  for(let j=0;j<frames.length;j++)frames[j]=i16()/(j%7<3?18000:32767)
+  // Restore unit rotations after 16-bit packing, before interpolating across a loop.
+  for(let i=3;i<frames.length;i+=7){
+   const norm=Math.hypot(frames[i],frames[i+1],frames[i+2],frames[i+3])
+   requireFit(norm>0)
+   for(let k=i;k<i+4;k++)frames[k]/=norm
+  }
+  actions.push({size,beats,frames})
+ }
+ requireFit(at===bytes.byteLength)
+ return {parts,actions}
+}
+let ensemble=null
+const wardrobeMaterial=new T.MeshStandardMaterial({vertexColors:true,roughness:.76,side:T.DoubleSide})
+const pipingMaterial=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
+// The fit controls still own colour, visibility and attachments. Only the batched
+// Blender skin is drawn. Rebind at a wardrobe change, never in the frame loop.
+function bindEnsemble(a){
+ const nodes=jointsOf(a),root=nodes[0],base=a.base,wasVisible=base.visible
+ const old=a.rig,pose=nodes.map(n=>[n.position.clone(),n.quaternion.clone()])
+ const parts=[],source=[],indices=[[],[],[]]
+ let total=0,cloth=null
+ try{
+  base.visible=true;resetMove(a)
+  a.fitting=true
+  base.updateMatrixWorld(true)
+  const inverse=new T.Matrix4().copy(base.matrixWorld).invert()
+  const binds=nodes.map(n=>inverse.clone().multiply(n.matrixWorld).invert())
+  const rest=nodes.map(n=>n.position.clone())
+  root.traverse(m=>{
+   if(!m.isMesh)return
+   let p=m,visible=true
+   while(p!==root){
+    if(p===phones||p===cup||p.userData.accessory)return
+    visible=visible&&p.visible;p=p.parent
+   }
+   source.push(m)
+   if(!visible)return
+   p=m.parent
+   while(!nodes.includes(p))p=p.parent
+   const g=m.geometry,key=partKey(g),part=ensemble.parts.get(key)
+   if(!part)throw Error('Unmapped clothing part '+key)
+   const mat=m.material,slot=part.hip&&mat.map?2:mat.isMeshBasicMaterial?1:0
+   if(slot===2)cloth=mat
+   const list=indices[slot]
+   for(const k of part.idx)list.push(total+k)
+   parts.push({m,part,joint:nodes.indexOf(p),local:inverse.clone().multiply(m.matrixWorld)})
+   total+=part.n
+  })
+  const geo=new T.BufferGeometry()
+  function attribute(key,ArrayType,k,normalized=false){
+   const array=new ArrayType(total*k)
+   geo.setAttribute(key,new T.BufferAttribute(array,k,normalized));return array
+  }
+  const xyz=attribute('position',Float32Array,3),normal=attribute('normal',Int8Array,3,true)
+  const color=attribute('color',Float32Array,3),uv=cloth&&attribute('uv',Float32Array,2)
+  const bone=attribute('skinIndex',Uint8Array,4),weights=attribute('skinWeight',Uint8Array,4,true)
+  const vec=new V(),nm=new T.Matrix3()
+  let v=0
+  for(const {m,part,joint,local} of parts){
+   const attrs=m.geometry.attributes,baseColor=m.material.color
+   nm.getNormalMatrix(local)
+   for(let j=0;j<part.n;j++,v++){
+    const k=part.dye[j]
+    vec.fromArray(part.p,j*3).applyMatrix4(local).toArray(xyz,v*3)
+    vec.fromArray(part.normal,j*3).applyNormalMatrix(nm).multiplyScalar(127).toArray(normal,v*3)
+    baseColor.toArray(color,3*v)
+    if(attrs.color&&m.material.vertexColors)for(let n=0;n<3;n++)color[3*v+n]*=attrs.color.array[k*3+n]
+    if(uv&&part.hip){uv[v*2]=attrs.uv.getX(k);uv[v*2+1]=.5}
+    bone[v*4]=part.hip||joint;weights[v*4]=part.w[j]
+    if(part.hip){bone[v*4+1]=1;weights[v*4+1]=255-part.w[j]}
+   }
+  }
+  geo.setIndex(indices.flat())
+  let start=0
+  indices.forEach((list,i)=>{if(list.length)geo.addGroup(start,list.length,i);start+=list.length})
+  const mesh=new T.SkinnedMesh(geo,[wardrobeMaterial,pipingMaterial,cloth])
+  mesh.boundingSphere=new T.Sphere(new V(0,1.23,0),2.25)
+  mesh.bind(new T.Skeleton(nodes,binds),new T.Matrix4())
+  base.add(mesh)
+  for(const m of source)m.layers.disable(0)
+  a.rig={nodes,mesh,rest}
+ }catch(error){
+  console.warn('Using fallback wardrobe',error)
+  root.traverse(m=>{if(m.isMesh)m.layers.enable(0)})
+  a.rig=null
+ }finally{
+  if(old){base.remove(old.mesh);old.mesh.geometry.dispose();old.mesh.skeleton.dispose()}
+  for(let i=0;i<nodes.length;i++){nodes[i].position.copy(pose[i][0]);nodes[i].quaternion.copy(pose[i][1])}
+  base.visible=wasVisible;a.fitting=false
+ }
+}
+const clipRotation=new T.Quaternion(),nextRotation=new T.Quaternion(),offset=new V()
+function playAction(actor,id,t,mix=1){
+ const {nodes,rest}=actor.rig,{frames,size,beats}=ensemble.actions[id]
+ const at=((t%beats+beats)%beats)*size/beats,frame=Math.floor(at)%size,f=at-Math.floor(at)
+ let j=frame*91,k=((frame+1)%size)*91
+ for(let i=0;i<13;i++,j+=7,k+=7){
+  const bone=nodes[i]
+  offset.set(frames[j]+(frames[k]-frames[j])*f,frames[j+1]+(frames[k+1]-frames[j+1])*f,frames[j+2]+(frames[k+2]-frames[j+2])*f).add(rest[i])
+  clipRotation.fromArray(frames,j+3).slerp(nextRotation.fromArray(frames,k+3),f).normalize()
+  if(mix===1){bone.position.copy(offset);bone.quaternion.copy(clipRotation)}
+  else{bone.position.lerp(offset,mix);bone.quaternion.slerp(clipRotation,mix)}
+ }
+}
+async function loadEnsemble(){
+ const response=await fetch(guest?'/groove/guest/ensemble.bin':'/groove/ensemble.bin')
+ if(!response.ok)throw Error('Missing ensemble')
+ const bytes=await response.arrayBuffer()
+ // Also accept compressed bytes on simple static preview servers.
+ const data=new Uint8Array(bytes)[0]===31?await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer():bytes
+ return decodeEnsemble(data)
+}
+const ensembleReady=loadEnsemble().catch(error=>{console.warn('Using fallback dancers',error);return null})
 
 function dancer(x,z,c,skin,hair){
  const base=group(s,x,0,z),person=group(base),body=group(person,0,1.15),limbs=[]
@@ -841,9 +1076,11 @@ function dancer(x,z,c,skin,hair){
  cloth.pos.needsUpdate=true;cloth.geo.computeVertexNormals()
  }
  })
+ let actor
  const updatePose=person.updateMatrixWorld
  person.updateMatrixWorld=function(force){
  if(!base.visible)return
+ if(actor?.rig&&!actor.fitting)return updatePose.call(this,force)
  {
  body.updateMatrix();jacketFit.updateMatrix()
  for(const {leg} of limbs)leg.updateMatrix()
@@ -873,7 +1110,8 @@ function dancer(x,z,c,skin,hair){
  }
  for(const cloth of fronts)cloth.rehearsal.map=cutPalette.get(hue)
  }
- return {base,body,limbs,retroFit,tintRetro,head,hats,jewels,scalp,jacketFit,face,neck,brows,lips,detail,waist,twoStep(u){
+ return actor={base,body,limbs,retroFit,tintRetro,head,hats,jewels,scalp,jacketFit,face,neck,brows,lips,detail,waist,twoStep(u){
+ if(actor.rig)return playAction(actor,0,u)
  const k=Math.floor(u),f=u-k,j=((k%4)+4)%4,w=f*f*(3-2*f)
  const path=[[-.16,-.38],[.38,-.38],[.38,.16],[.38,-.38]]
  const targets=path[j].map((p,n)=>p+(path[(j+1)%4][n]-p)*w)
@@ -892,6 +1130,11 @@ function dancer(x,z,c,skin,hair){
  low.rotation.x=-1.13+.31*Math.cos(pi*u)
  }
  },animate(t,walk,groove,mix=walk?1:0){
+ if(actor.rig){
+  if(!walk||mix<1)playAction(actor,groove?9:detail.visible?10:8,2*t/pi)
+  if(walk)playAction(actor,7,t/pi,mix)
+  return
+ }
  const a=Math.sin(t),b=Math.cos(t)
  const height=.08+(walk?1.123+mix*(-.122+.094*Math.pow(Math.cos(t-.28),2)):groove?1.05+.048*Math.sin(2*t):1.123+.005*a)
  body.position.y=height
@@ -922,13 +1165,160 @@ const phones=group(you.head,0,.05,0);phones.scale.setScalar(.37)
 for(let k of [-1,1])S(phones,navy,k*.5,-.17,0,.33,.55,.52),S(phones,mint,k*.62,-.17,0,.16,.37,.34,true)
 const band=new T.Mesh(new T.TorusGeometry(.55,.076,10,32,pi),new T.MeshStandardMaterial({color:navy}));phones.add(band);phones.visible=false
 let club=false
+const cup=group(you.limbs[1].low,.075,-.47,.02)
+C(cup,cream,0,0,0,.17,.24,.17)
+C(cup,'#a15837',0,0,0,.18,.095,.18)
+C(cup,navy,0,.125,0,.19,.025,.19)
+cup.visible=false
 const points=[[-5,-3.45,'Enter studio'],[-3.5,1,'Nova · Battle'],[3.55,.6,'Rio · Battle'],[90,-1,'Studio lessons'],[5,-3.45,'Enter club'],[-40,-1.9,'Put on headphones']]
 xs.slice(1).forEach(x=>points.push([x,-3.45,"Studio"]))
-points.push([0,10,"Changing room"])
+points.push([-8.5,13.5,'Changing room'],[-8.5,22.8,venues[0]],[8.5,22.8,venues[1]],[20.5,22.8,venues[2]],[35,22.8,venues[3]])
+const spots=[[-11,6],[10,7],[15,18],[-16.5,28],[27.5,26],[0,35],[15,35],[7,41],[-10,29],[23,41]]
+const hallEntry=points.length
+points.push([8.5,30.3,hallName])
+const firstPanel=points.length
+exhibits.forEach((e,i)=>points.push([wallX(i),.1,'View · '+e.name]))
+const giftIndex=points.length
+const unavailable=i=>inHall?i<firstPanel||i>=giftIndex:club?i!==5:room?i!==3:i===3||i===5||i>=firstPanel&&i<giftIndex
+const giftNames={cap:'Aurora cap',jacket:'Plasma jacket',suit:'Solar flare suit'}
+const tiers={Common:'#f0ebff',Uncommon:'#76ffba',Rare:'#66caff',Epic:'#dca1ff',Legendary:'#ffcd58'}
+let gifts=null,claiming=false
+const parcels3D=[0,1].map(()=>{
+ points.push([0,0,'🎁 Open gift'])
+ const group=new T.Group(),present=new T.Group()
+ s.add(group);group.add(present);group.visible=false
+ B(present,'#df336d',0,.39,0,.86,.78,.86)
+ B(present,'#ff5486',0,.81,0,.96,.16,.96)
+ for(const d of [-1,1]){
+  B(present,gold,0,.46,0,d===1?.16:.98,.91,d===1?.98:.16,true)
+  S(present,gold,d*.16,1,0,.41,.19,.2,true).rotation.z=d*.42
+  B(group,cream,d*.58,1.21,0,.06,.23,.06,true)
+  B(group,cream,d*.58,1.21,0,.22,.06,.06,true)
+ }
+ return group
+})
+function updateBoxes(data){
+ gifts=data
+ parcels3D.forEach((g,i)=>{
+  const {place,done}=data.boxes[i],[x,z]=spots[place]
+  const point=points[giftIndex+i]
+  point[0]=x;point[1]=z
+  g.position.set(x,0,z);g.visible=!done
+ })
+}
+async function giftRequest(slot=null){
+ const response=await fetch(guest?'/groove/guest/gifts':'/groove/gifts',{method:'POST',headers:gameHeaders,body:JSON.stringify({ownerKey:initial.ownerKey,slot,day:gifts?.day,revision:guest?energyNow(state.energy,Date.now()):revision}),signal:AbortSignal.timeout(12000)})
+ if(response.status===423)pauseGame()
+ if(!response.ok)throw Error()
+ const data=await response.json()
+ if(data.boxes?.length!==3)throw Error()
+ updateBoxes(data)
+ return data.reward
+}
+let loadingGifts=false
+function refreshGifts(){
+ if(!loadingGifts&&!claiming&&!paused&&!document.hidden&&gifts?.day!==new Date().toISOString().slice(0,10)){loadingGifts=true;giftRequest().catch(()=>{}).finally(()=>loadingGifts=false)}
+}
+refreshGifts()
+setInterval(refreshGifts,60000)
+document.addEventListener('visibilitychange',refreshGifts)
+function giftLabel(item,qty){
+ return giftNames[item]||(item==='coins'?'+'+qty+' Groove Coins':'+'+qty+' stamina')
+}
+function giftDialog(){
+ const el=document.createElement('dialog')
+ el.className='daily'
+ el.addEventListener('close',()=>el.remove(),{once:true})
+ document.body.append(el);el.showModal()
+ return el
+}
+function giftHistory(){
+ const el=giftDialog()
+ el.innerHTML='<small>DAILY GIFTS</small><h2>Gift history</h2><p></p><section></section><button>Close</button>'
+ el.querySelector('button').onclick=()=>el.close()
+ const desc=el.querySelector('p')
+ if(!gifts){desc.textContent='Gifts unavailable. Reopen to retry.';refreshGifts();return}
+ desc.textContent=gifts.boxes.filter(b=>b.done).length+'/3 opened · Two on the streets, one in a shop. New gifts at 00:00 UTC.'+(guest?' Guest gifts last for this tab. Sign in for exclusive clothing.':'')
+ const list=el.querySelector('section')
+ list.textContent=gifts.history.length?'Latest gifts · UTC':'Find a ribboned box to get started.'
+ for(const h of gifts.history){
+  const row=document.createElement('div')
+  row.style.color=tiers[h.rarity]
+  row.textContent=h.opened.slice(0,10)+' · '+h.rarity+' · '+giftLabel(h.prize,h.amount)
+  list.append(row)
+ }
+}
+// Both street controls resolve the current daily position at the time of the tap.
+function approachGift(slot){
+ const parcel=parcels3D[slot]
+ if(!parcel?.visible||!gifts||room||box.open||paused||claiming)return
+ const {x,z}=parcel.position,day=gifts.day
+ let settleUntil
+ keys={};stick=[0,0];dest=null
+ navigate({x,z,stopAt:1.1,
+  ready(dt){
+   // Face the box before displaying the reward, even when we started beside it.
+   const dx=x-pos.x,dz=z-pos.z
+   if(dx||dz){
+    const turn=Math.atan2(dx,dz)-you.base.rotation.y
+    you.base.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-24*dt))
+   }
+   settleUntil??=time+.24
+   return time>=settleUntil
+  },
+  arrive(){
+   if(room||gifts?.day!==day||!parcel.visible||parcel.position.x!==x||parcel.position.z!==z)return
+   if(Math.hypot(pos.x-x,pos.z-z)<=1.23)openGift(slot)
+  }
+ })
+}
+async function openGift(slot,button){
+ if(loadingGifts||claiming||!gifts||gifts.boxes[slot].done||paused)return
+ if(pending||dirty||blocked){if(button)button.textContent='Wait for save · Retry';else toast('Wait for your save, then try again');return}
+ claiming=true
+ const el=giftDialog()
+ el.innerHTML='<h2>Opening gift…</h2>'
+ el.oncancel=e=>e.preventDefault()
+ try{
+  const rewardData=await giftRequest(slot)
+  if(button&&gifts.boxes[slot].done)button.remove()
+  if(!rewardData){el.innerHTML='<p>Already opened. Check Account → Gift history.</p>';return}
+  const {item,qty,tier,energy,revision:newRev}=rewardData
+  if(guest){
+   if(item==='coins')reward(qty)
+   else changeEnergy(qty)
+  }else if(item==='snack'){
+   state.energy=energy;revision=newRev;drawEnergy()
+  }
+  if($('wallet'))$('wallet').textContent='◉ '+coins()+' Groove Coins'
+  el.style.setProperty('--rarity',tiers[tier])
+  el.innerHTML='<small></small><div class="unbox">✦ 🎁 ✦</div><h2></h2><p></p>'
+  el.querySelector('small').textContent=tier.toUpperCase()+' · '+gifts.boxes.filter(b=>b.done).length+' / 3'
+  el.querySelector('h2').textContent=giftLabel(item,qty)
+  el.querySelector('p').textContent=giftNames[item]?'Gift exclusive · Wear it in Account → Edit Avatar':item==='coins'?coins()+' Groove Coins available':'Stamina '+energyNow(state.energy,Date.now())+'/100'
+  if(sound&&stepContext?.state==='running'){
+   const ctx=stepContext,o=ctx.createOscillator(),a=ctx.createGain(),t=ctx.currentTime
+   o.frequency.setValueAtTime(520,t);o.frequency.exponentialRampToValueAtTime(1470,t+.15)
+   a.gain.setValueAtTime(.055,t);a.gain.exponentialRampToValueAtTime(.0001,t+.32)
+   o.connect(a).connect(ctx.destination);o.start();o.stop(t+.33)
+  }
+ }catch{el.innerHTML='<p>Couldn’t confirm this gift. Refresh to check your history and try again.</p>'}
+ finally{
+  claiming=false;el.oncancel=null
+  const ok=document.createElement('button');ok.className='gold';ok.textContent='Close';ok.onclick=()=>el.close();el.append(ok)
+ }
+}
 let yaw=0,gesture=null
 let room=false,dest=null,near=null,stick=[0,0],keys={},walk=false,time=0
 let pos=you.base.position,box=$('box'),act=$('act')
-const tags=points.map((p,i)=>{let b=document.createElement('button');b.textContent=p[2];b.style.setProperty('--c',[mint,mint,pink,gold,pink,mint][i]);b.onclick=()=>dest={x:p[0],z:p[1]+(i===11?-.4:i===0||i===4?.34:1.3),action:i};$('labels').append(b);return b})
+const tags=points.map((p,i)=>{
+ const b=document.createElement('button')
+ b.textContent=p[2]
+ b.style.setProperty('--c',marketColors[i-12]||[mint,mint,pink,gold,pink,mint][i]||cream)
+ b.onclick=()=>i>=giftIndex?approachGift(i-giftIndex):navigate({x:p[0],z:p[1]+(i>=11?0:i===0||i===4?.34:1.3),action:i},i>=11)
+ $('labels').append(b)
+ return b
+})
 // Keep the lesson control clear of the dancer and their name at every camera angle.
 const studioButton=tags[3]
 studioButton.id='studioLessons'
@@ -952,12 +1342,20 @@ function positionLessons(){
  studioButton.style.top=lessonY+'px'
 }
 function change(on){
+ cup.visible=false
  queueMicrotask(pulse)
- yaw=0;gesture=null;if(club)stopMusic();let prev=club;club=on===2;room=!!on;pos.set(club?-40:on?90:prev?5:xs[studio],0,on?4:-2.6);dest=null
- studioButton.hidden=!room||club
- $('place').textContent=club?'Vinyl Club':room?moves[studio]:'Groove District'
- $('help').setAttribute('aria-label',club?'Exit club':room?'Exit studio':'Controls')
- $('help').textContent=club?'Exit club':room?'Exit studio':'?'
+ yaw=0;gesture=null;if(club)stopMusic();const fromHall=inHall
+ inHall=on===3
+ galleryMenu.hidden=!inHall
+ document.body.classList.toggle('touring',inHall)
+ if(inHall){buildGallery();goalStudio=null}
+ let prev=club;club=on===2;room=!!on;pos.set(club?-40:on?90:prev?5:xs[studio],0,on?4:-2.6);dest=null
+ if(inHall)pos.set(wallX(0),0,2.1)
+ else if(fromHall&&!room){pos.set(8.5,0,30.3);yaw=pi}
+ studioButton.hidden=!room||club||inHall
+ $('place').textContent=inHall?hallName:club?'Vinyl Club':room?moves[studio]:'Groove District'
+ $('help').setAttribute('aria-label',inHall?'Exit hall':club?'Exit club':room?'Exit studio':'Controls')
+ $('help').textContent=inHall?'Exit hall':club?'Exit club':room?'Exit studio':'?'
  you.base.rotation.y=pi
 }
 function popup(mark,title,desc,label,fn){
@@ -969,8 +1367,13 @@ function popup(mark,title,desc,label,fn){
 }
 $('help').onclick=()=>room?change(false):popup('Private preview','Groove District','Walk with the arrow keys, WASD or the thumbstick. Swipe sideways to rotate. Tap Reset View after rotating. Open Account to edit your avatar or mute sound. Tap a dancer, their name, or the Dancers list to wave or battle. Tap a destination label to walk there automatically. Enter the studio to practice or challenge Nova or Rio. Both are computer dancers.','Explore',()=>box.close())
 function interact(i,teach=false){
+ if(i===hallEntry){change(3);return}
+ if(i>=firstPanel&&i<giftIndex)return readExhibit(i-firstPanel)
+ if(i>=giftIndex)return approachGift(i-giftIndex)
  if(entries.includes(i))return door(entries.indexOf(i),teach)
  if(i===11)return wardrobe()
+ if(i===12)return cafe()
+ if(i===13||i===14||i===15)return shop(i-13)
  if(i===4)return change(2)
  if(i===5)return records()
  if(i===3)return lessons()
@@ -978,9 +1381,9 @@ function interact(i,teach=false){
  if(i==null)return
  const name=i===1?'Nova':'Rio'
  const tempo=nextTempo(i)
- popup('Street battle · '+tempo+' BPM','You vs. '+name,'Listen to the rhythm. After 5, 6, 7, 8, repeat that pattern for four bars. Each battle brings a new rhythm.','Start battle',()=>lesson(0,i,tempo))
+ popup('Street battle · 15 stamina · '+tempo+' BPM','You vs. '+name,'Listen to the rhythm. After 5, 6, 7, 8, repeat that pattern for four bars. Each battle brings a new rhythm.','Start battle',()=>lesson(0,i,tempo))
 }
-act.onclick=()=>interact(near)
+act.onclick=()=>near===-2?challengeDeal():near===-1?challengeFlux():inHall&&near===null?readExhibit(0):interact(near)
 const player=new Audio()
 player.loop=true
 const discs=[['1970','Velvet Strut','Disco funk',112],['1980','Chrome Sunset','Synth funk',118],['1990','Corner Cypher','Boom bap',92],['2000','Afterglow','Club house',126]]
@@ -1055,13 +1458,13 @@ function directions(sn,cs){
 function travel(j,teach=false){
  if(box.open)box.close()
  goalStudio=j;yaw=0
- if(room&&!club&&studio!==j){dest={x:90,z:5,arrive:()=>{change(false);street(j,teach)}};return}
- if(room&&!club&&studio===j){dest={x:90,z:-1,arrive:()=>{goalStudio=null;if(teach)lessons()}};return}
+ if(room&&!club&&!inHall&&studio!==j){dest={x:90,z:5,arrive:()=>{change(false);street(j,teach)}};return}
+ if(room&&!club&&!inHall&&studio===j){dest={x:90,z:-1,arrive:()=>{goalStudio=null;if(teach)lessons()}};return}
  if(room)change(false)
  street(j,teach)
 }
 function street(j,teach){
- dest={x:xs[j],z:-3.45,arrive:()=>door(j,teach)}
+ navigate({x:xs[j],z:-3.45,arrive:()=>door(j,teach)},true)
 }
 function door(j,teach){
  if(unlocked(j)){
@@ -1073,46 +1476,152 @@ function door(j,teach){
  const missing=[0,1,2,3].find(n=>!cleared.has(goal*4+n))
  popup('🔒 Studio '+(j+1),moves[j]+' Studio','Earn your '+moves[j-1]+' pass to enter. '+count(j-1)+' of 4 levels cleared.','Go to '+moves[goal]+' · Level '+(1+goal*4+missing),()=>travel(goal,true))
 }
+function insideBlock(x,z){
+ return blocks.some(b=>x>b.x0&&x<b.x1&&z>b.z0&&z<b.z1)
+}
+function crosses(a,b,r){
+ let lo=0,hi=1
+ for(const axis of ['x','z']){
+  const d=b[axis]-a[axis],low=r[axis+'0'],high=r[axis+'1']
+  if(Math.abs(d)<1e-8){if(a[axis]<=low||a[axis]>=high)return false;continue}
+  const u=(low-a[axis])/d,v=(high-a[axis])/d
+  lo=Math.max(lo,Math.min(u,v));hi=Math.min(hi,Math.max(u,v))
+ }
+ return lo<hi
+}
+const corners=blocks.flatMap(b=>[b.x0-.18,b.x1+.18].flatMap(x=>[b.z0-.18,b.z1+.18].map(z=>({x,z})))).filter(p=>p.x>-28&&p.x<38)
+function pathTo(a,b){
+ const nodes=[a,b,...corners],dist=nodes.map(()=>Infinity),prev=[],visited=new Set()
+ dist[0]=0
+ while(true){
+  let i=-1
+  for(let j=0;j<nodes.length;j++)if(!visited.has(j)&&Number.isFinite(dist[j])&&(i<0||dist[j]<dist[i]))i=j
+  if(i===-1)return []
+  if(i===1)break
+  visited.add(i)
+  nodes.forEach((p,j)=>{
+   if(visited.has(j))return
+   const cost=dist[i]+Math.hypot(nodes[i].x-p.x,nodes[i].z-p.z)
+   if(cost>=dist[j]||blocks.some(r=>crosses(nodes[i],p,r)))return
+   dist[j]=cost;prev[j]=i
+  })
+ }
+ const route=[]
+ for(let i=1;i;i=prev[i])route.unshift(nodes[i])
+ return route
+}
+function navigate(target,guided=false){
+ if(room){dest=target;return}
+ if(insideBlock(target.x,target.z))return
+ const path=pathTo(pos,target)
+ function next(){
+  const p=path.shift()
+  if(!p)return
+  dest=path.length?{...p,arrive:next}:target
+  if(guided)yaw=Math.atan2(pos.x-p.x,pos.z-p.z)
+ }
+ next()
+}
+const stops=[...xs.map(x=>[x,-3.45]),[5,-3.45],[-8.5,13.5],[-8.5,22.8],[8.5,22.8],[20.5,22.8],[35,22.8],[8.5,30.3]]
+const names=[...moves,'Vinyl Club','Changing room',...venues,hallName]
 function guide(){
  dest=null;keys={};stick=[0,0]
  const atlas=document.createElement('dialog')
  atlas.className='atlas'
- atlas.innerHTML='<div class="atop"><strong>Groove District</strong><button aria-label="Close map">×</button></div><div class="blocks"></div><div class="streets"><svg viewBox="0 0 700 210" preserveAspectRatio="none"><path d="M0 65H700 M300 65V210" stroke="#364964" stroke-width="62" fill="none"/><path d="M0 65H700" stroke="#ccc4ef" stroke-width="2" stroke-dasharray="9 11"/><path d="M0 31H700M0 99H265V210M335 210V99H700" stroke="#e9b975" fill="none" stroke-width="3"/><path d="M70 38V92M530 38V92" stroke="#ffffffaa" stroke-dasharray="5 4" stroke-width="25"/><path id="routeLine"  fill="none" stroke="#70ffde" stroke-width="5" stroke-linejoin="round" stroke-dasharray="9 4"/></svg><img alt="Plaza" src="/logo-mark.png"><span id="pin">●</span></div><div class="atop"><small>● You are here</small><button id="closetRoute">Changing room</button></div><div id="summary"></div><button class="gold" id="travelTo">Take Me There</button>'
+ const origin=inHall?{x:8.5,z:30.3}:room?{x:club?5:xs[studio],z:-3.45}:pos
+ const X=x=>(x+30)*10,Z=z=>(z+6)*10
+ const parcels=blocks.map(b=>'<rect x="'+X(b.x0)+'" y="'+Z(b.z0)+'" width="'+10*(b.x1-b.x0)+'" height="'+10*(b.z1-b.z0)+'" rx="7" fill="#503e66" stroke="#78608b" stroke-width="2"/>').join('')
+ atlas.innerHTML=`<div class="atop"><strong>Groove District</strong><small>${coins()} Groove Coins</small><button aria-label="Close map">×</button></div>
+ <div class="blocks"></div>
+ <div class="cityPlan"><svg viewBox="0 0 700 540" preserveAspectRatio="none">
+ <path d="M0 170H700 M0 325H700 M0 490H700 M135 170V490 M300 170V490 M575 170V490" stroke="#464e6c" stroke-width="52" fill="none"/>
+ <path d="M0 170H700 M0 325H700 M0 490H700 M135 170V490 M300 170V490 M575 170V490" stroke="#edc074" stroke-width="2" stroke-dasharray="10 10" fill="none"/>
+ ${parcels}<circle cx="300" cy="80" r="40" fill="#30243e" stroke="#ffca66" stroke-width="3"/>
+ <g fill="#efe6ff" font-size="19" font-family="system-ui" font-weight="700" text-anchor="middle"><text x="300" y="86">Plaza</text><text x="300" y="371">M A R K E T　 S T R E E T</text><text x="300" y="529">S O U T H　 A V E</text></g>
+ <path id="routeLine" fill="none" stroke="#70ffde" stroke-width="6" stroke-linejoin="round" stroke-dasharray="10 5"/></svg>
+ <span id="pin" style="left:${X(origin.x)/7}%;top:${Z(origin.z)/5.4}%">●</span></div>
+ <div class="atop"><small>● You are here</small><button id="closetRoute">Changing room</button></div>
+ <div id="summary"></div><button class="gold" id="travelTo">Take Me There</button>`
  document.body.append(atlas)
  atlas.onclose=()=>atlas.remove()
+ if(!room||club){
+  const btn=document.createElement('button')
+  const pin=document.createElement('span')
+  pin.textContent='B'
+  pin.style.cssText='position:absolute;pointer-events:none;transform:translate(-50%,-50%);background:#46ffdf;color:#211937;border-radius:50%;font:bold 12px/20px system-ui;width:20px;text-align:center;z-index:3'
+  function locate(){
+   const v=fluxVisit(Date.now())
+   pin.style.left=X(v.inside?5:v.x)/7+'%'
+   pin.style.top=Z(v.inside?-3.45:v.z)/5.4+'%'
+   btn.textContent=v.inside?'Backpack · Vinyl Club':v.x===-8.5&&v.z===22.8?'Backpack · Café':'Talk to Backpack'
+  }
+  locate()
+  const ticker=setInterval(locate,400)
+  atlas.addEventListener('close',()=>clearInterval(ticker),{once:true})
+  atlas.querySelector('.cityPlan').append(pin)
+  btn.style.color=mint
+  btn.onclick=()=>{atlas.close();challengeFlux()}
+  atlas.querySelector('#closetRoute').previousElementSibling.replaceWith(btn)
+ }
+ if(!room||club){
+  const marker=document.createElement('span'),button=document.createElement('button')
+  marker.textContent='D'
+  marker.style.cssText='position:absolute;pointer-events:none;transform:translate(-50%,-50%);background:#ff808d;color:#211937;border-radius:50%;font:bold 12px/20px system-ui;width:20px;text-align:center;z-index:3'
+  button.style.color='#ff949e'
+  button.onclick=()=>{atlas.close();challengeDeal()}
+  function locateDeal(){
+   const v=dealVisit(Date.now())
+   marker.style.left=X(v.inside?5:v.x)/7+'%'
+   marker.style.top=Z(v.inside?-3.45:v.z)/5.4+'%'
+   button.textContent=v.inside?'Dead Fool · Vinyl Club':'Dead Fool'
+  }
+  locateDeal()
+  const ticker=setInterval(locateDeal,400)
+  atlas.addEventListener('close',()=>clearInterval(ticker),{once:true})
+  atlas.querySelector('.cityPlan').append(marker)
+  atlas.querySelector('#closetRoute').before(button)
+ }
+ if(visits&&!room){
+  for(const w of walkers){
+   const marker=document.createElement('button'),k=w.crew,p=w.actor.base.position
+   // Keep touch targets in the street rows, clear of the storefront buttons.
+   const compact=innerHeight<600, row=compact?18:p.z>18?61:p.z>7?30:15
+   marker.textContent='★ '+tributeNames[k]
+   marker.style.cssText='position:absolute;width:auto;min-height:28px;padding:4px 7px;color:#ffce62;z-index:4;transform:translate(-50%,-50%);left:'+(compact?(w===walkers[0]?23:77):clamp(X(p.x)/7,15,85))+'%;top:'+row+'%'
+   marker.onclick=()=>{atlas.close();visitBattle(k)}
+   atlas.querySelector('.cityPlan').append(marker)
+  }
+ }
  atlas.querySelector('button').onclick=()=>atlas.close()
- const X=room?(club?5:xs[studio]):pos.x,Z=room?-3.45:pos.z
- const px=(X+30)*10,py=(Z+4)*15
- const pin=atlas.querySelector('#pin')
- pin.style.left=px/7+'%';pin.style.top=py/2.1+'%'
- const blocks=atlas.querySelector('.blocks'),buttons=[]
- const order=[2,1,0,6,3,4,5]
+ const buttons=[]
  function pick(j){
- const locked=j<6&&!unlocked(j)
- const x=j===7?0:j===6?5:xs[j]
- const name=j===7?'Changing room':j===6?'Vinyl Club':moves[j]+' Studio'
- const details=j===7?'Edit your avatar':j===6?'DJ listening station':locked?'Earn the '+moves[j-1]+' pass to enter':'Levels '+(4*j+1)+'–'+(4*j+4)+' · '+count(j)+'/4 cleared'+starSummary(j)
- buttons.forEach((b,k)=>b.setAttribute('aria-pressed',String(k===j)))
- atlas.querySelector('#routeLine').setAttribute('d','M'+px+' '+py+' V65 H'+(x+30)*10+' V'+(j===7?210:8))
- atlas.querySelector('#summary').textContent=name+' · '+details
- const go=atlas.querySelector('#travelTo')
- go.textContent=locked?'Find next lesson':'Take Me There'
- go.onclick=()=>{
- atlas.close()
- if(j<6)return travel(locked?moves.findIndex((_,n)=>count(n)<4):j,true)
- goalStudio=null
- if(club&&j===6)return
- if(room)change(false)
- dest={x,z:j===7?9.6:-3.45,action:j===7?11:4}
+  const locked=j<6&&!unlocked(j)
+  const k=locked?moves.findIndex((_,n)=>count(n)<4):j
+  const [x,z]=stops[k]
+  const details=j<6?(locked?'Earn the '+moves[j-1]+' pass to enter':'Levels '+(4*j+1)+'–'+(4*j+4)+' · '+count(j)+'/4 cleared'+starSummary(j)):['DJ listening station','Edit your avatar','Free fruit bowl · +40 stamina','Try on jackets and suits','Try on sneakers','Try on hats','Six crew galleries · Under construction'][j-6]
+  buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===j)))
+  atlas.querySelector('#routeLine').setAttribute('d',[origin,...pathTo(origin,{x,z})].map((p,i)=>(i?'L':'M')+X(p.x)+' '+Z(p.z)).join(' '))
+  atlas.querySelector('#summary').textContent=names[j]+(j<6?' Studio':'')+' · '+details
+  const go=atlas.querySelector('#travelTo')
+  go.textContent=locked?'Find next lesson':'Take Me There'
+  go.onclick=()=>{
+   atlas.close()
+   if(k<6)return travel(k,true)
+   goalStudio=null
+   if(club&&k===6)return
+   if(room)change(false)
+   navigate({x,z,arrive:()=>{yaw=k===7?pi:0;interact(k===6?4:k+4)}},true)
+  }
  }
+ for(const j of [2,1,0,6,3,4,5,7,8,9,10,11,12]){
+  const b=j===7?atlas.querySelector('#closetRoute'):document.createElement('button')
+  b.textContent=(j<6?(unlocked(j)?count(j)===4?'✓ ':'':'🔒 '):'')+names[j]
+  b.onclick=()=>pick(j);buttons[j]=b
+  if(j<7)atlas.querySelector('.blocks').append(b)
+  if(j===12){b.style.cssText='left:55%;top:79%;width:46%;border-color:#ffcd62';atlas.querySelector('.cityPlan').append(b)}
+  else if(j>=8){b.style.left=[13,38,63,87][j-8]+'%';b.style.borderColor=marketColors[j-8];atlas.querySelector('.cityPlan').append(b)}
  }
- for(const j of order){
- const b=document.createElement('button')
- b.textContent=j===6?'♫ Vinyl Club':(unlocked(j)?count(j)===4?'✓ ':'':'🔒 ')+moves[j]
- b.onclick=()=>pick(j);buttons[j]=b;blocks.append(b)
- }
- buttons[7]=atlas.querySelector('#closetRoute');buttons[7].onclick=()=>pick(7)
- pick(goalStudio??(room?club?6:studio:Math.max(0,moves.findIndex((_,n)=>count(n)<4))))
+ pick(inHall?12:room?club?6:studio:goalStudio??8)
  atlas.showModal()
 }
 $('map').onclick=guide
@@ -1134,7 +1643,7 @@ function lessons(){
  const i=start+n
  if(!canPlayLesson(i))return
  const [name,bpm,mask,hint,pass]=catalog[i]
- popup('Level '+(i+1)+' · '+bpm+' BPM',name,'Listen to the pattern. After 5, 6, 7, 8, repeat it '+(i<12?'four':'eight')+' times. Score '+pass+' to pass.','Start lesson',()=>lesson(i))
+ popup('Level '+(i+1)+' · 10 stamina · '+bpm+' BPM',name,'Listen to the pattern. After 5, 6, 7, 8, repeat it '+(i<12?'four':'eight')+' times. Score '+pass+' to pass.','Start lesson',()=>lesson(i))
  $('go').insertAdjacentHTML('beforebegin','<p style="color:#55ffda;font-size:19px">'+[...mask].map((n,j)=>n==='0'?'·':j%2?'&':j/2+1).join('　')+'</p>')
  })
  box.querySelectorAll('.pick').forEach((button,n)=>{button.disabled=!canPlayLesson(start+n)})
@@ -1193,14 +1702,20 @@ function starterPicker(refresh){
 const freeFits=['Street gold','70s funk','90s hip-hop','Modern mint']
 const suits=[...freeFits,...moves.map(m=>m+' edition'),'Midnight zoot suit',...starters.map(p=>p.kit)]
 const shades=[gold,'#f4562a','#5758bc',mint,'#ec487b','#33b4ff','#8cfb6e','#ff9855','#b687ff','#e8f7ff','#292350',...starters.map(p=>p.color)]
+suits.push(...goods.slice(0,3).map(g=>g[0]))
+shades.push(...goods.slice(0,3).map(g=>g[4]))
+suits.push(giftNames.jacket,giftNames.suit)
+shades.push('#ec47b3','#ffad26')
 const fields={
- look:['Neutral','Masculine','Feminine'],skin:['Cocoa','Umber','Caramel','Honey','Tan','Peach'],height:['Short','Medium','Tall'],build:['Slim','Regular','Broad','Curvy'],hair:['Crop','Curls','Long','Buzz','Waves','High puff','Ponytail','Blonde rocker'],hairTone:['Original','Midnight','Chestnut','Honey','Silver','Cherry','Lagoon','Orchid','Rose'],hat:['Cap','Bare','Bucket','Star cap'],outfit:suits,kitTone:['Original','Ink','Crimson','Gold','Mint','Violet','Hot pink','Cloud','Blue'],shoes:['Cream','Black','Pink','Aqua'],chain:['None','Gold','Star pendant','Diamond rope']}
+ look:['Neutral','Masculine','Feminine'],skin:['Cocoa','Umber','Caramel','Honey','Tan','Peach'],height:['Short','Medium','Tall'],build:['Slim','Regular','Broad','Curvy'],hair:['Crop','Curls','Long','Buzz','Waves','High puff','Ponytail','Blonde rocker'],hairTone:['Original','Midnight','Chestnut','Honey','Silver','Cherry','Lagoon','Orchid','Rose'],hat:['Cap','Bare','Bucket','Star cap',goods[5][0],goods[6][0],giftNames.cap],outfit:suits,kitTone:['Original','Ink','Crimson','Gold','Mint','Violet','Hot pink','Cloud','Blue'],shoes:['Cream','Black','Pink','Aqua',goods[3][0],goods[4][0]],chain:['None','Gold','Star pendant','Diamond rope']}
 let battlePoints=Number(vault.getItem('districtBattle1'))||0
+const giftCoins=()=>guest?0:gifts?.coins||0
+const coins=()=>coinBalance(state)+giftCoins()
 const balance=()=>battlePoints+cleared.size*25
 function reward(n){
  const before=balance();battlePoints+=n
  try{vault.setItem('districtBattle1',battlePoints)}catch{}
- return ' +'+n+' points · '+balance()+' total'+(before<50&&balance()>=50?' · Star cap unlocked!':before<100&&balance()>=100?' · Star pendant unlocked!':'')
+ return ' +'+n+' Groove Coins · '+coins()+' available'+(before<50&&balance()>=50?' · Star cap unlocked!':before<100&&balance()>=100?' · Star pendant unlocked!':'')
 }
 const defaults={hairTone:0,kitTone:0,look:0,skin:2,height:1,build:1,hair:0,hat:0,outfit:0,shoes:0,chain:1}
 let saved={...defaults,...JSON.parse(vault.getItem('districtStyle1')||'{}')},draft,pose=0,moveStart=0
@@ -1211,7 +1726,8 @@ const keyLight=new T.DirectionalLight(0xffeccc,2.2);keyLight.position.set(3,5,4)
 const model=dancer(0,0,gold,'#af6349',navy);mirror.add(model.base)
 C(mirror,'#554274',0,-.055,0,6,.1,6)
 C(mirror,'#2c1f42',0,.009,0,2.75,.04,2.75)
-for(let i of [-1,1])for(let j=0;j<8;j++)S(mirror,cream,1.36*i,.1+j*.41,-.5,.113,.113,.113,true)
+const vanity=group(mirror)
+for(let i of [-1,1])for(let j=0;j<8;j++)S(vanity,cream,1.36*i,.1+j*.41,-.5,.113,.113,.113,true)
 const view=new T.WebGLRenderer({antialias:true});view.setPixelRatio(Math.min(2.5,Math.max(1.5,devicePixelRatio)))
 // Bake the teased layers into one shared, vertex-coloured mesh.
 let rockerGeo
@@ -1405,7 +1921,7 @@ function customize(a){
  }
  const tintMaps=new Map()
  function styleDetails(o,hue){
- const id=o.outfit-11
+ const id=({17:2,18:5,19:0,20:3,21:1})[o.outfit]??o.outfit-11
  kits.forEach((m,j)=>m.visible=j===id)
  headset.visible=id===0;glasses.visible=id===1;bandana.visible=id===4&&o.hat===1;monitors.visible=id===5
  const tone=pigments[o.hairTone]
@@ -1430,7 +1946,7 @@ function customize(a){
 
  return o=>{
  undoCut?.();undoCut=null
- const suit=o.outfit===10,col=dyes[o.kitTone]||shades[o.outfit],kit=starters[o.outfit-11]
+ const suit=o.outfit===10||o.outfit===21,col=dyes[o.kitTone]||shades[o.outfit],kit=starters[o.outfit-11]
  base.scale.set([.89,1,1.12,1.025][o.build], [.89,1,1.085][o.height],1)
  setLook(a,o.look||0);a.retroFit(o.outfit===14,o)
  if(o.build===3)undoCut=fitCurves(a)
@@ -1441,9 +1957,9 @@ function customize(a){
  leg.getObjectByName('trouser').material.color.set(kit?.pant||(o.outfit===1?'#654034':navy))
  }
  skin.forEach(m=>m.material.color.set(['#52322a','#774035','#af6349','#d58b58','#e9ab77','#ffceae'][o.skin]))
- shoes.forEach(m=>m.material.color.set(['#fff6ef','#242234',pink,mint][o.shoes]))
- hats.forEach((m,i)=>{m.visible=o.hat!==1&&(i!==2||o.hat!==2&&!suit);m.material.color.set(o.hat===3?navy:col)})
- brim.visible=o.hat===2||suit;mark.visible=o.hat===3
+ shoes.forEach(m=>m.material.color.set(['#fff6ef','#242234',pink,mint,goods[3][4],goods[4][4]][o.shoes]))
+ hats.forEach((m,i)=>{m.visible=o.hat!==1&&(i!==2||o.hat!==2&&o.hat!==5&&!suit);m.material.color.set(o.hat===6?'#4efcee':o.hat>=4?goods[o.hat+1][4]:o.hat===3?navy:col)})
+ brim.visible=o.hat===2||o.hat===5||suit;mark.visible=o.hat===3
  waves.visible=o.hair===4;puff.visible=o.hair===5;pony.visible=o.hair===6
  const covered=o.hat!==1||suit
  mane.visible=o.hair===7
@@ -1463,6 +1979,7 @@ function customize(a){
  jewel.visible=o.chain>=2;jewel.material.color.set(o.chain===3?'#f7ffff':mint)
  stripe.scale.x=[.68,.76,.58][o.look||0];coat.visible=suit;stripe.visible=kit?[12,16].includes(o.outfit):o.outfit>0&&!suit
  limbs.forEach(({leg,shin})=>{shin.children[0].scale.x=o.outfit===1?1.12:1})
+ if(ensemble)bindEnsemble(a)
  }}
 const dress=customize(model),walkDress=customize(you),battleDress=customize(cast[0])
 const starShape=new T.Shape()
@@ -1474,6 +1991,7 @@ starShape.closePath()
 const starGeo=new T.ShapeGeometry(starShape)
 function jacket(actor){
  const patch=group(actor.jacketFit,0,.257,-.187);patch.scale.setScalar(.59)
+ patch.userData.accessory=true
  patch.rotation.y=pi
  return patch
 }
@@ -1501,24 +2019,256 @@ refreshStars()
 function applyStyle(){walkDress(saved);battleDress(saved)}
 applyStyle()
 function restriction(o){
- if(o.chain===3||o.outfit===10)return '$1 sample · Try on only. No checkout.'
+ const exclusive=(o.hat===6&&!gifts?.wear.includes("cap"))||(o.outfit===20&&!gifts?.wear.includes("jacket"))||(o.outfit===21&&!gifts?.wear.includes("suit"))
+ if(exclusive)return 'Gift exclusive · Find daily boxes to unlock'
+
+ const need=goods.findIndex((g,i)=>!g[5]&&o[g[1]]===g[2]&&!state.owned?.includes(i))
+ if(need>=0)return 'Visit '+venues[need<3?1:need<5?2:3]+' · '+goods[need][3]+' coins'
+ if(o.chain===3&&!initial.rare?.includes('rope')||o.outfit===10&&!initial.rare?.includes('zoot'))return 'Rare · Visit the Streetwear Store'
  if(o.hat===3&&balance()<50)return 'Star cap · Earn 50 points'
  if(o.chain===2&&balance()<100)return 'Star pendant · Earn 100 points'
  if(o.outfit>=4&&o.outfit<10&&count(o.outfit-4)<4)return 'Clear '+moves[o.outfit-4]+' Studio to earn this look.'
  return ''
 }
+function cafe(){
+ popup('Market Street  /  Open daily','Groove Café','Free fruit bowl · +40 stamina once a minute. Drinks are on the house.','☕  Iced latte',()=>sip('Iced latte'))
+ const tea=document.createElement('button')
+ tea.textContent='🍵  Matcha';tea.onclick=()=>sip('Matcha')
+ $('go').after(tea)
+ const food=document.createElement('button')
+ $('go').before(food)
+ function updateFood(){
+  const now=Date.now(),n=energyNow(state.energy,now),wait=Math.ceil(((state.energy?.meal||0)+60000-now)/1000)
+  food.disabled=n===100||wait>0
+  food.textContent=n===100?'Full stamina · 100/100':wait>0?'Next bowl in '+wait+'s':'🍓 Fruit bowl · +'+Math.min(40,100-n)+' stamina'
+ }
+ food.onclick=()=>{updateFood();if(food.disabled)return;changeEnergy(40);updateFood()}
+ updateFood()
+ const refresh=setInterval(()=>food.isConnected&&box.open?updateFood():clearInterval(refresh),1000)
+ const meet=document.createElement('button')
+ meet.textContent='Meet dancers · '+peers.size
+ meet.onclick=()=>{box.close();roster.onclick()}
+ $('back').before(meet)
+ const contact=document.createElement('button')
+ contact.id='fluxCafe';contact.textContent='Talk to Backpack'
+ contact.onclick=challengeFlux
+ $('back').before(contact)
+ function atCafe(){
+  const v=fluxVisit(Date.now())
+  contact.hidden=v.inside||Math.hypot(v.x+8.5,v.z-22.8)>2
+ }
+ atCafe()
+ const cafeTick=setInterval(()=>contact.isConnected&&box.open?atCafe():clearInterval(cafeTick),500)
+ $('back').textContent='Back to the patio'
+ function sip(drink){
+  box.close()
+  cup.visible=true
+  toast(drink+' · Enjoy! Move to put your drink down.')
+ }
+}
+// Canvas ownership follows the open dialog. Attach input to a fresh stage each time.
+function mountMirror(controls,rack,product){
+ box.className='closet'
+ box.innerHTML=`<section id=glass class=avatarMirror><div id=orbitStage tabindex=0 role=group aria-label="Avatar view. Use left and right arrows to rotate, plus and minus to zoom, and up and down to pan." aria-describedby=orbitHint></div>
+ <div id=orbitTools><div id=orbitHint><span class=touchGuide>Drag to turn · Pinch to zoom</span><span class=mouseGuide>Drag to turn · Scroll to zoom</span></div>
+  ${controls}
+  <button type=button id=orbitReset aria-label="Reset view" title="Reset view">↺</button></div></section>`+rack
+ const stage=$('orbitStage')
+ stage.append(view.domElement)
+ stage.orbit=avatarOrbit(stage,product)
+ return stage.orbit
+}
+function shop(which){
+ dest=null;keys={};stick=[0,0];pose=-1;resetMove(model)
+ const category=['outfit','shoes','hat'][which]
+ const orbit=mountMirror(
+  '<button type=button id=itemView></button><button type=button id=spinFit>Turn around</button>',
+  '<section id="rack"><div class="top"><small></small><button id="cancel" aria-label="Leave shop">×</button></div><div class="shopTools"><strong id="wallet"></strong></div><div id="garments"></div><div id="info" role="status"></div><button id="save" class="gold"></button></section>',category)
+ box.querySelector('small').textContent=venues[1+which]
+ $('spinFit').onclick=orbit.turn
+ $('itemView').onclick=orbit.toggleDetail
+ $('orbitReset').onclick=()=>orbit.reset()
+ $('cancel').onclick=()=>box.close()
+ const cards=new Map()
+ const owns=id=>goods[id][5]?initial.rare?.includes(goods[id][5]):state.owned?.includes(id)
+ let selected,checking=false
+ function select(id){
+  selected=id
+  if(checking)return
+  const [,field,value,cost,,rare]=goods[id]
+  draft={...saved,[field]:value}
+  if(field==='outfit')draft.kitTone=0
+  dress(draft)
+  $('wallet').textContent='◉ '+coins()+' Groove Coins'
+  for(const [i,b] of cards){
+   b.setAttribute('aria-pressed',String(id===i))
+   b.querySelector('span').textContent=owns(i)?'Owned':goods[i][5]?'Rare · $1':'◉ '+goods[i][3]
+  }
+  const owned=owns(id)
+  if(guest){
+   $('info').textContent='Try on any item. Sign in to buy and keep it.'
+   $('save').textContent='Sign in to shop'
+   $('save').disabled=false
+   return
+  }
+  if(rare&&!owned){
+   $('info').textContent=initial.checkoutReady?'Stripe test mode · No real charge.':'Preview only · Stripe test checkout is not connected.'
+   $('save').textContent=initial.checkoutReady?'Test checkout · $1':'Checkout unavailable'
+   $('save').disabled=!initial.checkoutReady||pending||dirty||blocked
+   return
+  }
+  const short=cost-coins()
+  $('info').textContent=owned?'Yours to wear anytime.':short>0?'Earn '+short+' more coins. New lesson +25 · Street battle +10 · Win +15 extra.':'Try it on for free. Buy once and keep it in Edit Avatar.'
+  $('save').textContent=owned?'Wear it':short>0?'Need '+short+' more':'Buy & wear · '+cost+' coins'
+  $('save').disabled=blocked||(!owned&&short>0)
+ }
+ goods.forEach(([name,field,,,tint],id)=>{
+  if(goods[id][5]&&!testShop)return
+  if((field==='hat'?2:field==='shoes'?1:0)!==which)return
+  const b=document.createElement('button')
+  b.className='product';b.style.setProperty('--tint',tint)
+  b.innerHTML='<b>'+name+'</b><span></span>'
+  b.onclick=()=>select(id)
+  cards.set(id,b);$('garments').append(b)
+ })
+ $('save').onclick=async()=>{
+  if(guest){sessionStorage.setItem('groove.returnShop',String(which));return signInGuest()}
+  const sku=goods[selected][5]
+  if(sku&&!owns(selected)){
+   if(checking||pending||dirty||blocked||!initial.checkoutReady)return
+   checking=true
+   const button=$('save')
+   button.disabled=true
+   try{
+    const response=await fetch('/groove/checkout',{method:'POST',headers:gameHeaders,body:JSON.stringify({ownerKey:initial.ownerKey,sku})})
+    if(!response.ok)throw Error()
+    const url=new URL((await response.json()).url)
+    if(url.origin!=='https://checkout.stripe.com')throw Error()
+    if(!button.isConnected)return
+    await claim('release')
+    location.assign(url.href)
+   }catch{
+    checking=false
+    if(button.isConnected){button.disabled=false;$('info').textContent='Checkout unavailable. Refresh to check purchases.'}
+   }
+   return
+  }
+  if(blocked||(!owns(selected)&&!buyItem(state,selected,giftCoins())))return
+  saved={...draft}
+  vault.setItem('districtStyle1',JSON.stringify(saved))
+  applyStyle()
+  select(selected)
+  $('info').textContent=goods[selected][0]+' equipped.'
+  $('save').disabled=true
+  $('save').textContent='Wearing ✓'
+ }
+ if(which===gifts?.boxes[2].place&&!gifts.boxes[2].done){
+  const gift=document.createElement('button')
+  gift.textContent='🎁 Open free gift'
+  gift.onclick=async()=>{await openGift(2,gift);if(box.open&&$('wallet'))select(selected)}
+  $('garments').prepend(gift)
+ }
+ select(cards.keys().next().value)
+ box.showModal()
+}
+function avatarOrbit(stage,product){
+ const fingers=new Map()
+ const home=1.27
+ let yaw=0,zoom=1,focus=home
+ const distance=()=>Math.max(4.24,2.68*stage.clientHeight/stage.clientWidth)
+ const span=()=>2*distance()*Math.tan(glass.fov*pi/360)/zoom
+ const detail=product==='hat'?{zoom:2.38,y:2.03,tilt:.18}:
+              product==='shoes'?{zoom:2.35,y:.25,tilt:.29}:
+              {zoom:1.75,y:1.5,tilt:0}
+ const itemButton=product&&$('itemView')
+ function label(){
+  const text=zoom>1?'Full look':'Close-up'
+  if(itemButton&&itemButton.textContent!==text)itemButton.textContent=text
+ }
+ function setDetail(close){
+  fingers.clear()
+  zoom=close?detail.zoom:1
+  focus=close?detail.y:home
+  label()
+ }
+ function reset(back=false){
+  yaw=back?pi:0
+  setDetail(product==='hat'||product==='shoes')
+  if(back){zoom=1.85;focus=1.56}
+ }
+ reset()
+ function shift(next){
+  const limit=(zoom-1)*span()/2
+  // Include floor space below the soles even as the user starts dragging.
+  const floor=product==='shoes'?.32*Math.min(1,zoom-1):0
+  focus=clamp(next,home-limit-floor,home+limit)
+ }
+ // Keep the point between the fingers at the same height as the pinch changes.
+ function magnify(factor,from,to=from){
+  const rect=stage.getBoundingClientRect()
+  const y=clientY=>.5-(clientY-rect.top)/rect.height
+  const anchor=focus+y(from)*span()
+  zoom=clamp(zoom*factor,1,3.5)
+  shift(anchor-y(to)*span())
+  label()
+ }
+ function pair(){
+  const [a,b]=fingers.values()
+  return {gap:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y)),y:(a.y+b.y)/2}
+ }
+ stage.onpointerdown=e=>{
+  if(e.button!==0||fingers.size>=2)return
+  stage.setPointerCapture(e.pointerId)
+  fingers.set(e.pointerId,{x:e.clientX,y:e.clientY})
+ }
+ stage.onpointermove=e=>{
+  const p=fingers.get(e.pointerId)
+  if(!p)return
+  if(fingers.size===1){
+   yaw-=(e.clientX-p.x)*pi/stage.clientWidth
+   shift(focus+(e.clientY-p.y)*span()/stage.clientHeight)
+   p.x=e.clientX;p.y=e.clientY
+  }else{
+   const prev=pair()
+   p.x=e.clientX;p.y=e.clientY
+   const next=pair()
+   magnify(next.gap/prev.gap,prev.y,next.y)
+  }
+ }
+ stage.onpointerup=stage.onpointercancel=stage.onlostpointercapture=e=>fingers.delete(e.pointerId)
+ stage.addEventListener('wheel',e=>{
+  e.preventDefault()
+  magnify(Math.exp(-clamp(e.deltaY*(e.deltaMode?16:1),-160,160)*.0025),e.clientY)
+ },{passive:false})
+ stage.onkeydown=e=>{
+  if(e.key==='ArrowLeft'||e.key==='ArrowRight')yaw+=e.key==='ArrowLeft'?pi/8:-pi/8
+  else if(e.key==='ArrowUp'||e.key==='ArrowDown')shift(focus+(e.key==='ArrowUp'?.1:-.1)*span())
+  else if(['+','=','-'].includes(e.key)){
+   const rect=stage.getBoundingClientRect()
+   magnify(e.key==='-'?.8:1.25,rect.top+rect.height/2)
+  }else return
+  e.preventDefault()
+ }
+ return {reset,turn(){yaw+=pi},toggleDetail(){setDetail(zoom===1)},frame(scale){
+  const d=distance()*scale/zoom,y=focus*scale
+  // A small downward angle reveals the crown of a hat and the tops of shoes.
+  const tilt=detail.tilt*Math.min(1,zoom-1)
+  glass.position.set(Math.sin(yaw)*d,y+tilt*d,Math.cos(yaw)*d)
+  glass.lookAt(0,y,0)
+  vanity.rotation.y=yaw
+ }}
+}
 function wardrobe(){
  dest=null;keys={};stick=[0,0];draft={...saved};pose=0;moveStart=time;resetMove(model)
- box.className='closet'
- box.innerHTML='<section id=glass><select id=pose aria-label="Preview dance"></select></section><section id=rack><div class=top><small>Changing room · '+balance()+' pts</small><button id=cancel aria-label="Close changing room">×</button></div><div id=garments></div><div id=info></div><button class=gold id=save>Save look</button></section>'
- $('glass').prepend(view.domElement)
- const turn=document.createElement('button')
- turn.textContent='View stars'
- turn.style.cssText='position:absolute;top:6px;left:50%;transform:translateX(-50%);white-space:nowrap;z-index:2;font-size:12px;padding:8px'
+ const orbit=mountMirror(
+  '<select id=pose aria-label="Preview dance"></select><button type=button id=viewStars>View stars</button>',
+  '<section id=rack><div class=top><small>Changing room · '+coins()+' coins</small><button id=cancel aria-label="Close changing room">×</button></div><div id=garments></div><div id=info></div><button class=gold id=save>Save look</button></section>')
+ const turn=$('viewStars')
  const picker=$('pose')
  moves.forEach((name,i)=>picker.add(new Option(name,i)))
  picker.add(new Option('Stand still',-1))
  function previewMove(){
+  if(pose===-2)orbit.reset()
   resetMove(model)
   pose=Number(picker.value)
   moveStart=time
@@ -1528,9 +2278,10 @@ function wardrobe(){
  turn.onclick=()=>{
   if(pose===-2)return previewMove()
   pose=-2
+  orbit.reset(true)
   turn.textContent='Front view'
  }
- $('glass').append(turn)
+ $('orbitReset').onclick=()=>{orbit.reset();if(pose===-2)previewMove()}
  const stars=document.createElement('div')
  stars.style.cssText='font-size:12px;color:#ffd869;padding:8px'
  stars.textContent=moves.map((m,j)=>starsFor(j)?m+starSummary(j):'').filter(Boolean).join('  /  ')||'Earn a silver star for each 100. Perfect all four lessons in one studio for gold.'
@@ -1538,13 +2289,13 @@ function wardrobe(){
  function update(){
  document.querySelectorAll('#starters .lineup button').forEach((b,i)=>b.setAttribute('aria-pressed',String(Object.entries(starters[i].style).every(([k,v])=>draft[k]===v))))
  dress(draft);let msg=restriction(draft)
- $('info').textContent=msg||'Battle +10 · Win +15 extra · New level +25. Earn a cap at 50, a pendant at 100 and a look per studio.'
+ $('info').textContent=msg||'Groove Coins · Street battle +10 · Win +15 extra · New level +25.'
  $('save').disabled=!!msg
  }
  for(let [k,labels] of Object.entries(fields)){
  let row=document.createElement('label');row.textContent=({hairTone:'Hair color',kitTone:'Outfit color'})[k]||k
  let el=document.createElement('select');el.dataset.field=k;el.setAttribute('aria-label',row.textContent)
- labels.forEach((v,i)=>{let opt=new Option(v+(k==='outfit'&&i===10||k==='chain'&&i===3?' · $1 sample':k==='hat'&&i===3?' · 50 pts':k==='chain'&&i===2?' · 100 pts':k==='outfit'&&i>=4&&i<10?' · Pass':''),i);el.add(opt)})
+ labels.forEach((v,i)=>{if(!testShop&&(k==='outfit'&&i===10||k==='chain'&&i===3))return;let opt=new Option(v+(k==='outfit'&&i===10||k==='chain'&&i===3?' · Rare':k==='hat'&&i===3?' · 50 pts':k==='chain'&&i===2?' · 100 pts':k==='outfit'&&i>=4&&i<10?' · Pass':''),i);el.add(opt)})
  el.value=draft[k];el.onchange=()=>{draft[k]=+el.value;update()}
  row.append(el);$('garments').append(row)
  }
@@ -1555,14 +2306,15 @@ function wardrobe(){
  $('garments').append(stars);editName();starterPicker(update);update();box.showModal()
 }
 function showMirror(){
- const el=$('glass'),w=el.clientWidth,h=el.clientHeight
+ const stage=$('orbitStage'),w=stage.clientWidth,h=stage.clientHeight
  if(!w||!h)return
  if(view.domElement.style.width!==w+'px'||view.domElement.style.height!==h+'px')view.setSize(w,h)
- glass.aspect=w/h;glass.position.set(0,1.83,Math.max(4.3,3.36*h/w));glass.lookAt(0,1.18,0);glass.updateProjectionMatrix()
+ glass.aspect=w/h;glass.updateProjectionMatrix()
  if(pose>=0)performMove(model,pose,(time-moveStart)*1.65);else{resetMove(model);model.animate(time*1.7,false,false)}
- if(pose===-2){glass.position.set(0,1.42,Math.max(2.25,1.85*h/w));glass.lookAt(0,1.42,0)}
- model.base.rotation.y=pose===-2?pi:Math.sin(time)*.14
+ model.base.rotation.y=0
+ stage.orbit.frame(model.base.scale.y)
  view.render(mirror,glass)
+ vanity.rotation.y=0
 }
 
 
@@ -1583,14 +2335,116 @@ function resetMove(actor){
  for(const part of [arm,low,leg,shin,...shin.children.slice(1)])part.quaternion.identity()
  }
 }
+// Contralateral hip shift, alternating rear arm passes and planted feet.
+function flossMove(actor,u){
+ if(actor.rig)return playAction(actor,6,u)
+ const phase=pi*u,swing=Math.sin(phase),hip=-.145*swing
+ const h=1.015+.035*swing*swing,body=actor.body
+ body.parent.position.x=hip
+ body.position.set(0,h+.13,0)
+ body.rotation.set(.035,.12*Math.cos(phase),-.14*swing)
+ actor.head.rotation.set(.045*Math.cos(phase*2),-body.rotation.y,-body.rotation.z*.65)
+ for(const {arm,low,leg,shin,foot,i} of actor.limbs){
+  const dx=.34*i-hip-leg.position.x
+  const bend=Math.acos(Math.min(1,Math.hypot(dx,h)/1.10))
+  leg.position.y=body.position.y
+  leg.rotation.set(-bend,0,Math.atan2(dx,h),'ZXY')
+  shin.rotation.x=2*bend
+  foot.quaternion.copy(shin.quaternion).invert().multiply(leg.quaternion.clone().invert())
+  // Change depth only when the arm has swung clear of its hip.
+  const rear=Math.max(0,Math.cos(phase/2+i*pi/4))
+  arm.rotation.set(-.56+1.3*rear,0,.99*swing+.13*i,'ZXY')
+  low.rotation.x=-.14
+ }
+}
+// Alternating knee drives with a planted support foot, then a lateral reach.
+function smeezeMove(actor,u){
+ if(actor.blender)return actor.blender(u)
+ // Two knee pumps over the same support foot, a quick gather, then switch sides.
+ const t=((u%8)+8)%8,side=t<4?1:-1,b=t%4
+ const ease=x=>{x=clamp(x,0,1);return x*x*(3-2*x)}
+ const pulse=(start,peak,end)=>ease((b-start)/(peak-start))*ease((end-b)/(end-peak))
+ const first=pulse(.02,.47,.95),second=pulse(.93,1.42,1.94)
+ const swing=pulse(1.89,2.42,3.04),switchStep=pulse(2.83,3.32,3.98)
+ const drive=first+.91*second+.97*swing
+ const reach=pulse(1.67,2.27,3.12)
+ // Lift the entire rig, leaving the contact shadow on the pavement.
+ const flight=clamp((b-2.03)/.84,0,1)
+ const jump=4*flight*(1-flight)
+ const compression=pulse(1.58,1.84,2.03)+pulse(2.87,3.02,3.26)
+ const hop=.105*first+.12*second+.48*jump+.085*pulse(3.18,3.48,3.86)
+ const weight=ease(b/.31)-ease((b-2.65)/.45)
+ const hip=side*(-.2*weight+.18*switchStep)
+ const extension=pulse(1.84,2.03,2.39)+pulse(2.51,2.87,3.02)
+ const h=.937+.073*(first+second)+.118*extension-.145*compression
+ const {body,head}=actor
+ body.parent.position.set(hip,hop,0)
+ body.position.set(0,h+.13,0)
+ body.rotation.set(.15-.2*drive-.24*reach,side*(.29*first-.31*second+.58*swing-.27*switchStep),side*(.10*drive-.36*reach-.12*switchStep))
+ head.rotation.set(.07*Math.sin(pi*2*t),-body.rotation.y*.68,-body.rotation.z*.55)
+ for(const {i,leg,foot,shin,arm,low} of actor.limbs){
+  const lead=i===side
+  const lift=lead?drive:switchStep
+  const tuck=lead?swing:switchStep
+  const dx=.183*i-hip-leg.position.x-i*(.22*lift+.19*tuck)
+  const down=h-.49*lift-.07*tuck-.125*jump,forward=.39*lift-.35*tuck-.12*jump
+  const bend=Math.acos(clamp(Math.hypot(dx,down,forward)/1.10,0,1))
+  leg.position.y=body.position.y
+  leg.rotation.set(-Math.atan2(forward,Math.hypot(dx,down))-bend,0,Math.atan2(dx,down),'ZXY')
+  shin.rotation.x=2*bend
+  foot.quaternion.copy(shin.quaternion).invert().multiply(leg.quaternion.clone().invert())
+  foot.rotateX(.4*lift+.33*tuck+.27*jump)
+  const point=lead?0:reach
+  const pump=(lead?1:-1)*(.64*first+.52*second+.32*swing-.58*switchStep)
+  arm.rotation.set(-.08+pump,0,i*(.22+.16*lift+1.84*point+.49*switchStep),'ZXY')
+  low.rotation.x=-(.91-.66*pump+.66*switchStep)*(1-point)-.09
+ }
+}
 function performMove(actor,move,u){
+ if(move==='smeeze')return smeezeMove(actor,u)
+ if(move==='floss')return flossMove(actor,u)
  if(move===0)actor.twoStep(u+.85)
  else demonstrate(u+8,actor,move)
 }
+// Nova and Rio rehearse the studio dances in four-bar phrases. Rio changes
+// one bar earlier so they never pause or switch steps in unison.
+let plazaBeat=0
+function rehearse(actor,index,beat){
+ const clock=beat+index*4,phrase=Math.floor(clock/16),local=clock%16
+ const move=(phrase+index*2)%moves.length
+ if(!actor.rig){
+  resetMove(actor)
+  performMove(actor,move,local)
+  return
+ }
+ const t=local+(move===0?.85:0)
+ if(phrase>0&&local<.5){
+  const previous=(move+moves.length-1)%moves.length
+  const f=local*2
+  playAction(actor,previous,local+(previous===0?.85:0))
+  playAction(actor,move,t,f*f*(3-2*f))
+ }else playAction(actor,move,t)
+}
+function plazaDancers(dt){
+ if(room||battle)return
+ // Continue when muted. Ease toward the district track's pulse as audio starts or loops.
+ plazaBeat+=dt*96/60
+ if(playingArea==='district'&&!streetAudio.paused){
+  const offset=streetAudio.currentTime*96/60-plazaBeat
+  plazaBeat+=(offset-Math.round(offset))*Math.min(dt*3,1)
+ }
+ for(let i=0;i<2;i++){
+  const actor=npcs[i]
+  if(reduceMotion)actor.animate(time*1.7+i,false,false)
+  else rehearse(actor,i,plazaBeat)
+ }
+}
 function streetView(w,h,u){
  const tall=w<h,d=tall?Math.max(9,6.55*h/w):Math.max(5.85,10.6*h/w)
- lens.position.set(0,2.1,2+d);lens.lookAt(0,1.26,2)
- lens.near=Math.max(.15,d-9);lens.setViewOffset(w,h,tall?0:.196*w,tall?.204*h:0,w,h)
+ // Ease into the matchup during the demo. Lock the camera for the spoken count and scoring.
+ const intro=reduceMotion?0:clamp((-u-4)/4,0,1),arc=intro*intro*(3-2*intro)
+ lens.position.set(-d*.22*arc,2.1-.76*arc,2+d*(1+.07*arc));lens.lookAt(0,1.26,2)
+ lens.near=clamp(d-9,.15,2.9);lens.setViewOffset(w,h,tall?0:.196*w,tall?.204*h:0,w,h)
  performMove(cast[0],battleMoves[0],u)
  performMove(cast[battle],battleMoves[1],u)
  r.render(s,lens)
@@ -1628,7 +2482,7 @@ function compose(audio,beat,bars,seed){
  if(seed!=null)lastKey=-1
  const pick=a=>a[Math.floor(random()*a.length)]
  lastKey=lastKey<0?pick([31,33,36,38,40]):31+(lastKey-31+pick([2,3,5,7]))%10
- const rate=24000,buffer=audio.createBuffer(1,Math.round(rate*4*bars*beat),rate),out=buffer.getChannelData(0)
+ const rate=24000,buffer=audio.createBuffer(2,Math.round(rate*4*bars*beat),rate),out=buffer.getChannelData(0)
  const root=lastKey,move=pick([5,-2,3,7]),color=pick([.32,.85,1.45]),swing=pick([0,.034,.055])
  const kick=pick([[0,3,6,8,11],[0,4,8,12],[0,2,7,10,14],[0,5,8,10]])
  const bass=pick([[0,3,6,8,11,14],[0,2,5,7,10,12,15],[0,4,6,9,11,14]])
@@ -1646,19 +2500,47 @@ function compose(audio,beat,bars,seed){
  const start=bar*4,key=root+(bar%2)*move
  for(let j=0;j<16;j++){
  const t=start+j/4+(j%2?swing:0)
- if(kick.includes(j))voice(t,.36,.82,x=>Math.sin(2*pi*(49*x+1.85*(1-Math.exp(-52*x))))*Math.exp(-12*x))
+ if(kick.includes(j)){
+  voice(t,.38,.81,x=>Math.sin(2*pi*(49*x+1.85*(1-Math.exp(-52*x))))*Math.exp(-11*x))
+  voice(t,.095,.21,x=>Math.sin(2*pi*144*x)*Math.exp(-45*x))
+ }
  if(j===4||j===12){
  voice(t,.19,.34,x=>Math.sin(2*pi*180*x)*Math.exp(-24*x))
  for(let k=0;k<3;k++)voice(t+k*.017,.15,.19,x=>(random()*2-1)*Math.exp(-26*x))
  }
  if(j%2===0||random()<.27){let prev=0;voice(t,.1,j%4===2?.105:.055,x=>{let v=random()-.5,d=v-prev;prev=v;return d*Math.exp(-38*x)})}
- if(bass.includes(j))tone(t,key+(j?pick([0,0,7,10,12]):0),beat*.52,.47,.52)
+ if(bass.includes(j))tone(t,key+(j?pick([0,0,7,10,12]):0),beat*.55,kick.includes(j)?.34:.49,.55)
  }
  for(const n of [12,15,19,22])for(const t of [0,1.5,2.75])tone(start+t,key+n,beat*.72,.094,color)
  const rhythm=bar%2?[0,.75,1.5,2.25,3]:[0,.75,1.5,2.5,3.25]
  rhythm.forEach((t,j)=>{let n=key+24+(bar%2&&j===4?0:hook[j]);tone(start+t,n,.32,.16,color);tone(start+t+.375,n,.25,.042,color)})
  }
- for(let j=0;j<out.length;j++)out[j]=.77*Math.tanh(out[j])*Math.min(1,(out.length-j)/400)
+ // A dry center for phone speakers. Only the guitar chops and room tails go wide.
+ const right=buffer.getChannelData(1),guitar=new Float32Array(out.length)
+ const leftLag=Math.round(.013*rate),rightLag=Math.round(.023*rate)
+ const upstrokes=pick([[2,7,10,14],[3,6,11,14],[2,6,9,15]])
+ for(let bar=0;bar<bars;bar++){
+  const chord=root+move*(bar%2)
+  for(const slot of upstrokes){
+   const first=Math.round((4*bar+slot/4+(slot%2?swing:0))*beat*rate)
+   for(const [string,interval] of [22,27,31,38].entries()){
+    const pitch=2*pi*440*2**((chord+interval-69)/12)
+    const offset=first+string*49
+    for(let n=0;n<rate*.16&&offset+n<out.length;n++){
+     const x=n/rate,w=pitch*x
+     guitar[n+offset]+=.052*Math.min(1,x*1600)*Math.exp(-29*x)*(Math.sin(w)+.45*Math.sin(w*2.002)+.19*Math.sin(w*3))
+    }
+   }
+  }
+ }
+ // Parallel saturation, short slap and a centered bass line. Keep the beat grid sample exact.
+ for(let j=0;j<out.length;j++){
+  const mono=out[j],dry=mono+.11*Math.tanh(2.3*mono),pluck=guitar[j]
+  const l=j>=leftLag?guitar[j-leftLag]:0,r=j>=rightLag?guitar[j-rightLag]:0
+  const gain=.76*Math.min(1,(out.length-j)/400)
+  out[j]=gain*Math.tanh(dry+pluck+.19*r)
+  right[j]=gain*Math.tanh(dry+.55*pluck+.67*l)
+ }
  return buffer
 }
 
@@ -1666,6 +2548,7 @@ const films=[[[[540,143,-63],[600,269,87],[439,256,22],[618,389,59],[401,378,-65
 const coach=dancer(90,-1,mint,'#945941',navy)
 coach.base.visible=false
 function demonstrate(u,actor=coach,move=studio){
+ if(actor.rig)return playAction(actor,move,Math.max(0,u))
  actor.head.rotation.set(0,0,0);const clip=films[move],at=Math.max(0,u)*8%128,index=Math.floor(at)
  const joints=clip[index].map((_,j)=>{
  const pt=k=>clip[(index+k+128)%128][j]
@@ -1742,6 +2625,32 @@ function coaching(hits){
  if(early===late)return 'Try counting out loud with the music to keep your taps steady.'
  const close=Math.abs(early-late)<=1
  return early>late?(close?'You leaned a little early. Let the beat come to you.':'You’re getting ahead of the beat. Wait for the pulse before tapping.'):(close?'You leaned a little late. Aim to land each tap right with the beat.':'You’re waiting a little too long. Feel the pulse and tap a little sooner.')
+}
+// Only computer battles supply a numeric rival ID. Never infer one from a player's name.
+const rivalVoices={1:'nova',2:'rio',4:'backpack-kid',5:'dead-fool'}
+const rivalDraws=new Map()
+function nextRivalLine(id,pts,cpu){
+ const rival=rivalVoices[id]
+ if(!rival||!Number.isFinite(pts)||!Number.isFinite(cpu)||pts===cpu)return null
+ const result=pts>cpu?'win':'loss'
+ const pool=result==='win'?['1','2']:['1','2','3','4']
+ const key='groove.reactions.v1.'+(guest?'guest':initial.ownerKey)+'.'+rival+'.'+result
+ let history=rivalDraws.get(key)
+ if(!history){
+  try{history=JSON.parse(sessionStorage.getItem(key))}catch{}
+ }
+ const last=history?.last
+ // Preserve the previous line on an upgrade, but start a fresh shuffle with all available clips.
+ let bag=history?.count===pool.length&&Array.isArray(history.remaining)
+  ?pool.filter(i=>history.remaining.includes(i)&&i!==last):[]
+ if(!bag.length)bag=pool.slice()
+ const choices=bag.filter(i=>i!==last)
+ const pick=choices[Math.floor(Math.random()*choices.length)]
+ const next={last:pick,count:pool.length,remaining:bag.filter(i=>i!==pick)}
+ return {key:'rival-'+rival+'-'+result+'-'+pick,started(){
+  rivalDraws.set(key,next)
+  try{sessionStorage.setItem(key,JSON.stringify(next))}catch{}
+ }}
 }
 let playback=0,playing=[]
 const clips=new Map()
@@ -1855,7 +2764,7 @@ function showReview(times,hits,beat,opts){
  bit.animate([{transform:'translateY(-20px)'},{transform:'translateY('+distance+'px) rotate(540deg)',opacity:0}],{duration:1200+Math.random()*850,delay:Math.random()*350,fill:'both'}).onfinish=()=>bit.remove()
  }}
  burst()
- let busy=false
+ let busy=false,reaction=null
  function stop(){quiet();busy=false;feedback.textContent='🔊 Replay feedback'}
  async function speak(full=false){
  quiet();const token=playback
@@ -1864,15 +2773,37 @@ function showReview(times,hits,beat,opts){
  if(!ac||ac.state==='closed')ac=new AudioContext()
  const ctx=ac
  await ctx.resume()
- const keys=full&&won?['applause',...lines]:lines
- const buffers=await Promise.all(keys.map(k=>clip(ctx,k)))
+ if(token!==playback)return
+ // Draw once per audible result. Replaying feedback keeps the same line.
+ if(!reaction&&sound&&!sample)reaction=nextRivalLine(opts.rivalId,pts,cpu)
+ const keys=full&&won?['applause',...lines]:lines.slice()
+ // Replace only the generic battle announcement. Keep applause, score and coaching.
+ const announcement=full&&won?1:0
+ const buffers=await Promise.all(keys.map(async(k,i)=>{
+  if(i===announcement&&reaction&&sound){
+   try{
+    const buffer=await clip(ctx,reaction.key)
+    keys[i]=reaction.key
+    return buffer
+   }catch{} // Use the original announcement if the character clip is unavailable.
+  }
+  return clip(ctx,k)
+ }))
  if(token!==playback)return
  if(full)burst()
  let at=ctx.currentTime+.04
  buffers.forEach((buffer,i)=>{
  const src=ctx.createBufferSource();src.buffer=buffer;src.connect(ctx.destination)
  if(i===buffers.length-1)src.onended=()=>{if(token===playback){busy=false;playing=[];feedback.textContent='🔊 Replay feedback'}}
- playing.push(src);src.start(at);at+=keys[i]==='applause'?1.22:buffer.duration+.05
+ playing.push(src);src.start(at)
+ const quip=keys[i]===reaction?.key
+ if(quip){
+  // A quick rematch during the applause must not consume an unheard line.
+  if(i===0)reaction.started()
+  else playing[i-1].onended=()=>{if(token===playback)reaction.started()}
+ }
+ const overlap=keys[i]==='applause'&&keys[i+1]!==reaction?.key
+ at+=overlap?1.22:buffer.duration+(quip?.23:.05)
  })
  }catch(e){if(token===playback){stop();feedback.textContent='🔊 Retry feedback'}}
  }
@@ -1920,7 +2851,9 @@ function musicalIntro(ctx,src,words,base,beat,bars){
  word.stop(start+(index+1)*beat)
  })
 }
-async function lesson(i,opponent=0,tempo,duel=null){
+async function lesson(i,opponent=0,tempo,duel=null,legend=null){
+ const special=opponent===4||opponent===5
+ if(!duel&&!readyToDance(legend?30:opponent?15:10))return
  if(!opponent&&!duel&&!canPlayLesson(i))return lessons()
  delete box.dataset.browsing
  streetAudio.pause()
@@ -1928,7 +2861,7 @@ async function lesson(i,opponent=0,tempo,duel=null){
  if(ac)ac.close()
  const audio=ac=new AudioContext(),id=++run
  audio.resume()
- const [name,bpm,mask,hint,pass]=duel?[duel.nickname||'Dancer',tempo,battlePatterns[Math.floor(duel.seed/23)%2][Math.floor(duel.seed/46)%8],'Match the pattern',0]:opponent?[opponent===1?"Nova":"Rio",tempo??nextTempo(opponent),battlePattern(opponent),"Listen to the pattern",0]:catalog[i],beat=60/bpm
+ const [name,bpm,mask,hint,pass]=duel?[duel.nickname||'Dancer',tempo,battlePatterns[Math.floor(duel.seed/23)%2][Math.floor(duel.seed/46)%8],'Match the pattern',0]:opponent?[opponent===5?'Dead Fool':opponent===4?'Backpack':legend?.name??(opponent===1?"Nova":"Rio"),tempo??nextTempo(opponent),battlePattern(legend||special?2:opponent),"Listen to the pattern",0]:catalog[i],beat=60/bpm
  const bars=duel?.bars??(opponent||i<12?4:8)
  const times=[...mask.repeat(bars)].flatMap((bit,j)=>bit==='1'?[j/2]:[]),points=times.map(()=>null),hits=times.map(()=>null)
  box.innerHTML='<small>'+(opponent?'Dance Battle':moves[studio]+' · Level '+(i+1))+'</small><h2 id=cue>Loading…</h2><div id=meter>'+'<i></i>'.repeat(times.length)+'</div><button class=gold id=tap>Tap · Space</button><p id=feedback>'+hint+'</p><button id=quit>'+(opponent?'Leave battle':'Leave lesson')+'</button>'
@@ -1938,10 +2871,11 @@ async function lesson(i,opponent=0,tempo,duel=null){
  if(sound)words=await loadCount(audio)
  music=opponent?compose(audio,beat,bars,duel?.seed):await audio.decodeAudioData(await (await fetch('/groove/music/'+catalog[i][5]+'.mp3')).arrayBuffer())
  }catch{
- if(id===run){countAudio=null;if(duel){box.close();toast("Audio unavailable. Battle closed.")}else if(opponent)interact(opponent);else lessons()}
+ if(id===run){countAudio=null;if(duel){box.close();toast("Audio unavailable. Battle closed.")}else if(legend||special){box.close();toast("Audio unavailable")}else if(opponent)interact(opponent);else lessons()}
  return
  }
  if(id!==run||!box.open)return
+ if(legend&&(!await startVisit(legend)||id!==run||!box.open))return
  box.classList.add('stage')
  box.innerHTML='<div class=readout><small>'+moves[studio]+' · Level '+(i+1)+'</small><h2 id=cue>Listen</h2><div id=meter>'+'<i></i>'.repeat(times.length)+'</div></div><button id=quit aria-label="Leave lesson">×</button><div id=lane><div id=line></div></div><div id=feet>Step right</div><p id=feedback>Tap when notes reach the line</p><button class=gold id=tap>Tap · Space</button>'
  $('quit').onclick=()=>box.close()
@@ -1955,6 +2889,11 @@ async function lesson(i,opponent=0,tempo,duel=null){
  if(opponent){
  battle=opponent;box.classList.add('duel')
  battleMoves=chooseMoves(battleMoves,moves.length)
+ if(special){
+  const base=cast[opponent].base
+  base.position.set(opponent===5?1.08:1.43,0,2);base.rotation.y=-.21
+  battleMoves[1]=opponent===5?'smeeze':'floss'
+ }
  if(duel){battleMoves=[duel.seed%6,(duel.seed+1+Math.floor(duel.seed/6)%5)%6];if(!duel.sender)battleMoves.reverse()}
  resetMove(cast[0]);resetMove(cast[battle])
  $('quit').setAttribute('aria-label','Leave battle')
@@ -1962,7 +2901,7 @@ async function lesson(i,opponent=0,tempo,duel=null){
  $('feet').replaceChildren(...battleMoves.map((move,n)=>{
  const tag=document.createElement('span'),label=document.createElement('small')
  tag.textContent=n?name:'You'
- label.textContent=moves[move]
+ label.textContent=move==='floss'?'Floss':move==='smeeze'?'Smeeze':moves[move]
  tag.append(label)
  return tag
  }))
@@ -2025,6 +2964,7 @@ async function lesson(i,opponent=0,tempo,duel=null){
  })
  if(u>=bars*4){
  endStage()
+ if(!legend)changeEnergy(opponent?-15:-10)
  tap=null;const {score:pts,detail}=roundScore(points)
  if(opponent){
  if(duel){
@@ -2033,10 +2973,16 @@ async function lesson(i,opponent=0,tempo,duel=null){
  sendSocial('score',acceptedTaps)
  return
  }
- const cpu=opponentScore(opponent)
+ const cpu=legend?.score??opponentScore(special?2:opponent)
  const bonus=reward(pts>cpu?25:10)
  popup('Street battle · '+bpm+' BPM',pts===cpu?'Tie!':pts>cpu?'You won!':name+' wins','You '+pts+'　·　'+name+' '+cpu+'<br>'+detail+'<br>'+bonus,'Rematch · New groove',()=>lesson(0,opponent))
- showReview(times,hits,beat,{pts,opponent:name,cpu,won:pts>cpu})
+ if(special||legend){
+  $('go').textContent='Back to district'
+  $('go').onclick=()=>box.close()
+  $('back').hidden=true
+  box.querySelector('small').textContent=special?name+' · Street battle':exhibits[legend.k].name+' · Daily battle'
+ }
+ showReview(times,hits,beat,{pts,opponent:name,cpu,won:pts>cpu,rivalId:legend?null:opponent})
  return}
  const won=canPlayLesson(i)&&pts>=pass,first=won&&!cleared.has(i),newPass=won&&!cleared.has(i)&&count(studio)===3
  if(won){cleared.add(i);try{vault.setItem('districtPasses1',JSON.stringify([...cleared]))}catch{}refreshDoors()}
@@ -2048,7 +2994,7 @@ async function lesson(i,opponent=0,tempo,duel=null){
  const proceed=()=>onward?travel(route.travelTo,true):route.finished?explore():lesson(route.target)
  const unlock=newPass?(onward?moves[route.travelTo]+' Studio unlocked! Let’s head over.':'All six studios complete!'):''
  const prompt=onward?'Let’s head over to '+moves[route.travelTo]+' Studio!':route.finished?'All six studios complete!':'Let’s try Level '+(route.target+1)+'!'
- popup(moves[studio]+' · '+name,won?'Passed!':'Try again',(first?'+25 points · ':'')+(newPass?'Outfit earned · ':'')+count(studio)+'/4 cleared',route.label,proceed)
+ popup(moves[studio]+' · '+name,won?'Passed!':'Try again',(first?'+25 Groove Coins · ':'')+(newPass?'Outfit earned · ':'')+count(studio)+'/4 cleared',route.label,proceed)
  showReview(times,hits,beat,{pts,pass,won,stars,next:route.target!=null,unlock,prompt,travelTo:route.travelTo,finished:route.finished})
  $('back').textContent=onward?'Explore on My Own':'Levels'
  $('back').onclick=onward?explore:lessons;return}
@@ -2086,11 +3032,11 @@ function streetMusic(event){
  const active=streetEnabled&&sound&&!document.hidden&&!club&&(!box.open||browsing)&&!paused&&!signingOut&&!danceClock
  if(!active){if(!streetAudio.paused)streetAudio.pause();return}
  if(!event&&!requested)return
- const area=room?studioLoops[studio]:'district'
+ const area=room&&!inHall?studioLoops[studio]:'district'
  if(playingArea===area&&!streetAudio.paused)return
  if(playingArea!==area){
   playingArea=area
-  streetAudio.src=room?'/groove/music/studio-'+area+'.mp3':'/groove/music/1970.mp3'
+  streetAudio.src=room&&!inHall?'/groove/music/studio-'+area+'.mp3':'/groove/music/district.mp3'
  }
  requested=true
  const attempt=++playAttempt
@@ -2101,8 +3047,8 @@ document.addEventListener('visibilitychange',streetMusic)
 window.addEventListener('pagehide',()=>streetAudio.pause())
 
 box.onclose=()=>{delete box.dataset.browsing;quiet();box.classList.remove("results");box.classList.remove("closet");endStage();run++;tap=null;if(ac)ac.close();ac=null}
-onkeydown=e=>{if(document.querySelector('dialog.atlas[open]'))return;if(box.open){if(tap&&e.code==='Space'){e.preventDefault();if(!e.repeat)tap(e)}return}
- if(e.code==='KeyE'&&!e.repeat)interact(near)
+onkeydown=e=>{if(document.querySelector('dialog.atlas[open],dialog.daily[open]'))return;if(box.open){if(tap&&e.code==='Space'){e.preventDefault();if(!e.repeat)tap(e)}return}
+ if(e.code==='KeyE'){if(!e.repeat)act.onclick();return}
  keys[e.code]=true;dest=null}
 onkeyup=e=>keys[e.code]=false
 onblur=()=>{keys={};stick=[0,0]}
@@ -2131,9 +3077,18 @@ surface.onpointerup=e=>{
  let moved=gesture.moved;gesture=null
  if(moved||box.open)return
  ray.setFromCamera({x:e.clientX/innerWidth*2-1,y:1-e.clientY/innerHeight*2},cam)
- if(pickPeer())return
+ if(inHall){
+  const hit=ray.intersectObjects(exhibitPanels,false)[0]
+  if(hit){const i=exhibitPanels.indexOf(hit.object);dest={x:wallX(i),z:.1,action:firstPanel+i};return}
+ }
+ if(pickPeer()||pickLegend())return
+ if(!room){
+  const slot=parcels3D.findIndex(p=>p.visible&&ray.intersectObject(p,true).length&&!blocks.some(b=>crosses(pos,p.position,b)))
+  if(slot>=0)return approachGift(slot)
+ }
  dest=ray.ray.intersectPlane(new T.Plane(new V(0,1,0),0),new V())
- if(dest){dest.x=clamp(dest.x,club?-44.5:room?84:-28,club?-35.5:room?96:38);dest.z=clamp(dest.z,club?-.85:room?-3.5:-4,room?5:10)}
+ if(dest){dest.x=clamp(dest.x,inHall?-93:club?-44.5:room?84:-28,inHall?-67:club?-35.5:room?96:38);dest.z=clamp(dest.z,inHall?-.8:club?-.85:room?-3.5:-4,room?5:46)
+ if(!room){const target=dest;dest=null;navigate(target)}}
 }
 const clock=new T.Clock(),clamp=T.MathUtils.clamp
 // Each shoe plants at phase .59, with the two legs half a cycle apart.
@@ -2164,8 +3119,79 @@ function playStep(plant){
  source.connect(gain).connect(stepContext.destination)
  source.start()
 }
-let strideTime=0,walkMix=0;function loop(){
+let strideTime=0,walkMix=0
+// Ground-plane body clearance. Follow the visible dancers, never the hidden battle doubles.
+const clearance=1.04
+function fixedDancers(){
+ return inHall||club?[]:room?[npcs[2].base.position]:[npcs[0].base.position,npcs[1].base.position]
+}
+function streetBodies(){
+ const bodies=fixedDancers()
+ for(const dancer of [flux,deal,...walkers.map(w=>w.actor)])if(dancer.base.visible&&!danceClock)bodies.push(dancer.base.position)
+ return bodies
+}
+function playerObstacles(){
+ const bodies=streetBodies()
+ for(const p of peers.values())if(p.actor.base.visible&&p.data.area===areaNow()&&time-lastSeen<6)bodies.push(p.actor.base.position)
+ return bodies
+}
+function validGround(x,z){
+ if(inHall)return x>=-93&&x<=-67&&z>=-.8&&z<=5
+ if(club)return x>=-44.5&&x<=-35.5&&z>=-.85&&z<=5
+ if(room)return x>=84&&x<=96&&z>=-3.5&&z<=5
+ return x>=-28&&x<=38&&z>=-4&&z<=46&&!insideBlock(x,z)
+}
+function clearAt(x,z,bodies){
+ return validGround(x,z)&&bodies.every(p=>(x-p.x)**2+(z-p.z)**2>=clearance**2)
+}
+// All movement steps are shorter than a body radius. Try the closest clear heading
+// first, then slide along a shoulder. Guided paths may step sideways to go around.
+function slideStep(p,dx,dz,bodies,guided){
+ const length=Math.hypot(dx,dz)
+ if(!length)return
+ const x=p.x+dx,z=p.z+dz
+ if(clearAt(x,z,bodies)){p.x=x;p.z=z;return}
+ const hit=bodies.find(b=>(x-b.x)**2+(z-b.z)**2<clearance**2)
+ if(!hit){
+  if(clearAt(x,p.z,bodies))p.x=x
+  else if(clearAt(p.x,z,bodies))p.z=z
+  return
+ }
+ const side=dx*(hit.z-p.z)-dz*(hit.x-p.x)
+ if(!guided&&Math.abs(side)<.04*length)return
+ for(let i=1;i<=(guided?7:5);i++){
+  const turn=i*Math.PI/12,c=Math.cos(turn),s=Math.sin(turn)
+  for(const sign of (side>0?[-1,1]:[1,-1])){
+   const scale=guided?1:c
+   const tx=p.x+(dx*c-dz*s*sign)*scale,tz=p.z+(dz*c+dx*s*sign)*scale
+   if(clearAt(tx,tz,bodies)){p.x=tx;p.z=tz;return}
+  }
+ }
+}
+// New arrivals can share a spawn point. Separate them once, then move continuously.
+function placeDancer(base,x,z,bodies,limit){
+ const p=base.position,d=Math.hypot(x-p.x,z-p.z)
+ if(!base.visible||d>8||!clearAt(p.x,p.z,bodies)){
+  if(clearAt(x,z,bodies)){p.set(x,0,z);return}
+  for(let r=1.1;r<=5;r+=.55)for(let i=0;i<12;i++){
+   const a=i*Math.PI/6,tx=x+r*Math.cos(a),tz=z+r*Math.sin(a)
+   if(clearAt(tx,tz,bodies)){p.set(tx,0,tz);return}
+  }
+  return
+ }
+ // Hold a stable spot beside an occupied destination instead of circling it.
+ if(d<.001||bodies.some(b=>Math.hypot(x-b.x,z-b.z)<clearance&&Math.hypot(p.x-b.x,p.z-b.z)<=clearance+.08))return
+ const step=Math.min(.28,limit,d)/d
+ slideStep(p,(x-p.x)*step,(z-p.z)*step,bodies,true)
+}
+const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches
+let throttle=0,followX=0,followZ=0
+function loop(){
  streetMusic()
+ for(const g of parcels3D)if(g.visible){
+  g.position.y=.21+.12*Math.sin(time*3)
+  g.rotation.y=time*.85
+ }
  if(paused)return
  let dt=Math.min(.05,clock.getDelta());time+=dt
  if(box.open&&box.classList.contains("results")){danceResult();requestAnimationFrame(loop);return}
@@ -2173,33 +3199,69 @@ let strideTime=0,walkMix=0;function loop(){
  const sn=Math.sin(yaw),cs=Math.cos(yaw)
  ;[x,z]=[cs*x+sn*z,cs*z-sn*x]
  if(dest){x=dest.x-pos.x;z=dest.z-pos.z}
- const oldX=pos.x,oldZ=pos.z;let dist=Math.hypot(x,z);walk=!box.open&&dist>.12
+ const oldX=pos.x,oldZ=pos.z,dist=Math.hypot(x,z)
+ const bodies=dist>.12?playerObstacles():[]
+ // A destination occupied by another dancer is reached from the edge of their space.
+ const occupiedTarget=dest&&dist<=1.24&&bodies.some(p=>Math.hypot(p.x-dest.x,p.z-dest.z)<clearance)
+ const remaining=dist-(dest?.stopAt||(occupiedTarget?1.13:0))
+ walk=!box.open&&remaining>.12
+ // Keep guided paths at their authored speed. A light thumb press gives a walk.
+ const targetSpeed=walk?(dest?1:clamp(.22+.78*dist,0,1)):0
+ throttle=dest?targetSpeed:throttle+(targetSpeed-throttle)*(1-Math.exp(-dt*(walk?12:19)))
  if(walk){
- let step=Math.min(dist,dt*5.6)/dist;pos.x=clamp(pos.x+x*step,club?-44.5:room?84:-28,club?-35.5:room?96:38);pos.z=clamp(pos.z+z*step,club?-.85:room?-3.5:-4,room?5:10)
- const delta=Math.atan2(x,z)-you.base.rotation.y;you.base.rotation.y+=Math.atan2(Math.sin(delta),Math.cos(delta))*(1-Math.exp(-18*dt))
- }else if(dest&&!box.open){let {action,teach,arrive}=dest;dest=null;if(arrive)arrive();else interact(action,teach)}
+ cup.visible=false
+ const step=Math.min(remaining,dt*5.6*throttle)/dist
+ slideStep(pos,x*step,z*step,bodies,!!dest)
+ const dx=pos.x-oldX,dz=pos.z-oldZ
+ const delta=(dx||dz?Math.atan2(dx,dz):Math.atan2(x,z))-you.base.rotation.y
+ you.base.rotation.y+=Math.atan2(Math.sin(delta),Math.cos(delta))*(1-Math.exp(-18*dt))
+ }else if(dest&&!box.open&&(!dest.ready||dest.ready(dt))){let {action,teach,arrive}=dest;dest=null;if(arrive)arrive();else interact(action,teach)}
  $('reset').hidden=Math.abs(Math.sin(yaw/2))<.005
  directions(sn,cs)
  near=null
- let nearest=2.45
- points.forEach(([px,pz],i)=>{if((club?i!==5:room?i!==3:i===3||i===5))return;let d=Math.hypot(pos.x-px,pos.z-pz);if(d<nearest){near=i;nearest=d}})
- act.hidden=near===null||near===3;act.textContent=near===null?'':(goalStudio!=null&&near===entries[goalStudio]?'Enter '+moves[goalStudio]+' Studio':points[near][2])+'  →'
+ let nearest=inHall?3.7:2.45
+ points.forEach(([px,pz],i)=>{if(i>=giftIndex&&!parcels3D[i-giftIndex].visible)return;if(unavailable(i))return;let d=Math.hypot(pos.x-px,pos.z-pz);if(d<nearest){near=i;nearest=d}})
+ act.hidden=!inHall&&(near===null||near===3);act.textContent=near===null?(inHall?'Start gallery tour →':''):(goalStudio!=null&&near===entries[goalStudio]?'Enter '+moves[goalStudio]+' Studio':points[near][2])+'  →'
+ for(const [dancer,id,title] of [[flux,-1,'Talk to Backpack →'],[deal,-2,'Battle Dead Fool →']]){
+  if(!dancer.base.visible||danceClock)continue
+  const p=dancer.base.position,d=Math.hypot(pos.x-p.x,pos.z-p.z)
+  if(d<Math.min(1.95,nearest)&&!blocks.some(b=>crosses(pos,p,b))){
+   nearest=d;near=id;act.hidden=false;act.textContent=title
+  }
+ }
  const traveled=walk?Math.hypot(pos.x-oldX,pos.z-oldZ):0
  const oldPlant=footPlant(strideTime)
  strideTime+=traveled*pi/1.18
  if(traveled>0&&traveled<.4&&footPlant(strideTime)!==oldPlant)playStep(footPlant(strideTime))
  walkMix+=((traveled>.0001?1:0)-walkMix)*(1-Math.exp(-dt*17))
  you.animate(walkMix>.01?strideTime:time*(phones.visible?4:2),walkMix>.01,box.open||phones.visible,walkMix)
- npcs.forEach((n,i)=>n.animate(time*4+i*2,false,true))
+ if(cup.visible){
+  const hand=you.limbs[1]
+  hand.arm.rotation.set(-.16,0,.26)
+  hand.low.rotation.x=-1.24
+  cup.rotation.x=1.4
+  cup.rotation.z=-.26
+ }
+ plazaDancers(dt)
+ for(let i=2;i<npcs.length;i++)npcs[i].animate(time*4+i*2,false,true)
  const mobile=cam.aspect<1,d=mobile?10.4:8.3
- cam.position.set(pos.x+sn*d,mobile?6:5.05,pos.z+cs*d)
- cam.lookAt(pos.x-sn*3.8,1.54,pos.z-cs*3.8)
+ // Damped chase camera, including a small look into the direction of travel.
+ const moving=!reduceMotion&&!room&&traveled>0&&traveled<.4,blend=1-Math.exp(-dt*6.8)
+ if(room||traveled>.4){followX=followZ=0}
+ followX+=((moving?(pos.x-oldX)/Math.max(.001,dt):0)-followX)*blend
+ followZ+=((moving?(pos.z-oldZ)/Math.max(.001,dt):0)-followZ)*blend
+ const pull=.101*Math.hypot(followX,followZ)
+ cam.position.set(pos.x+sn*(d+pull)-followX*.042,(mobile?6:5.05)+pull*.22,pos.z+cs*(d+pull)-followZ*.042)
+ cam.lookAt(pos.x-sn*3.8+followX*.128,1.54,pos.z-cs*3.8+followZ*.128)
  cam.near=room?d-1.05:Math.max(.4,d*.54);cam.updateProjectionMatrix();cam.updateMatrixWorld()
+ showTown()
  positionLessons()
  tags.forEach((b,i)=>{
  if(b===studioButton)return
+ if(inHall){b.hidden=true;return}
+ if(i>=giftIndex&&!parcels3D[i-giftIndex].visible){b.hidden=true;return}
  let [px,pz]=points[i],v=new V(px,i?2.68:2.35,pz).project(cam)
- b.hidden=(i===11&&pos.z<7)||(club?i!==5:room?i!==3:i===3||i===5)||v.z< -1||v.z>1||Math.abs(v.x)>1.18||Math.abs(v.y)>.86||near===i
+ b.hidden=(!room&&(Math.hypot(pos.x-px,pos.z-pz)>19||blocks.some(b=>crosses(pos,{x:px,z:pz},b))))||unavailable(i)||v.z< -1||v.z>1||Math.abs(v.x)>1.18||Math.abs(v.y)>.86||near===i
  b.style.left=clamp((1+v.x)*innerWidth/2,70,innerWidth-70)+'px';b.style.top=clamp((1-v.y)*innerHeight/2,innerHeight<510?99:112,innerHeight-90)+'px'
  })
  if(!tags[4].hidden&&!tags[2].hidden){let a=tags[4].style,b=tags[2].style;if(Math.abs(parseFloat(a.left)-parseFloat(b.left))<125&&Math.abs(parseFloat(a.top)-parseFloat(b.top))<41){if(innerWidth>580&&parseFloat(b.left)<innerWidth-190)a.left=parseFloat(b.left)+120+"px";else a.top=parseFloat(b.top)-40+"px"}}
@@ -2207,6 +3269,7 @@ let strideTime=0,walkMix=0;function loop(){
  const [door,nova]=tags.map(t=>t.style)
  if(Math.abs(parseFloat(door.left)-parseFloat(nova.left))<130&&Math.abs(parseFloat(door.top)-parseFloat(nova.top))<48){if(innerWidth>580&&parseFloat(nova.left)>190)door.left=(parseFloat(nova.left)-120)+'px';else door.top=(parseFloat(nova.top)-40)+'px'}
  }
+ updateLegends(dt)
  renderPeer(dt)
  if(danceClock){
  const w=innerWidth,h=innerHeight
@@ -2223,6 +3286,10 @@ $('account').onclick=()=>{
  dest=null;keys={};stick=[0,0]
  box.innerHTML='<small>PRIVATE PREVIEW</small><h2>Account</h2><p id="who" style="overflow-wrap:anywhere"></p><p role="status" id="cloud" style="color:#72ffdf"></p><button id="editLook">Edit Avatar</button><button id="audioToggle"></button><br><button id="swap" class="gold">Switch Account</button><button id="out">Sign Out</button><button id="dismiss">Back to city</button>'
  $('who').textContent=guest?myName+' · Guest player':(myName?myName+' · ':'')+initial.email
+ const historyButton=document.createElement('button')
+ historyButton.textContent='🎁 Gift history'
+ historyButton.onclick=giftHistory
+ $('editLook').after(historyButton)
  const audioToggle=$('audioToggle')
  const musicToggle=document.createElement('button')
  audioToggle.after(musicToggle)
@@ -2282,6 +3349,474 @@ $('account').onclick=()=>{
 }
 
 const rivalFit=customize(cast[3]),rivalJacket=jacket(cast[3])
+// Two fictional tribute dancers share the server's rotating crew schedule.
+const tributeNames=['Skip','Pulse','Orbit','Tempo','Echo','Prism']
+const crewVisitsEnabled=false
+const walkers=!crewVisitsEnabled?[]:[
+ [[-2,3],[0,3],[0,11],[-16.5,11],[-16.5,3]],
+ [[8,26.5],[27.5,26.5],[27.5,11],[15,11],[15,26.5]]
+].map(path=>{
+ const actor=dancer(...path[0],gold,'#af6349',navy)
+ actor.base.visible=false
+ const tag=document.createElement('button')
+ tag.hidden=true
+ tag.style.setProperty('--c',gold)
+ $('labels').append(tag)
+ return {path,actor,tag,fit:customize(actor),step:1,stride:0}
+})
+let visits=null,rotateAt=0,loadingVisits=false,startingVisit=false
+function guestVisitor(){
+ if(!guest)return
+ try{
+  const id=localStorage.getItem('crewVisitor')||crypto.randomUUID()
+  localStorage.setItem('crewVisitor',id)
+  return id
+ }catch{return tabId}
+}
+async function visitRequest(crew=null,day=null){
+ const res=await fetch(guest?'/groove/guest/legends':'/groove/legends',{
+  method:'POST',headers:gameHeaders,signal:AbortSignal.timeout(12000),
+  body:JSON.stringify({visitor:guestVisitor(),ownerKey:initial.ownerKey,crew,day,revision:guest?energyNow(state.energy,Date.now()):revision})
+ })
+ if(res.status===423)pauseGame()
+ if(!res.ok)throw Error()
+ const info=await res.json()
+ if(info.active?.length!==2||!info.used)throw Error()
+ visits=info
+ rotateAt=Date.now()+info.seconds*1000
+ walkers.forEach((w,i)=>{
+  const k=info.active[i]
+  if(w.crew!==k){
+   w.crew=k
+   w.fit({...defaults,...starters[k].style})
+  }
+  w.tag.textContent=(info.used.includes(k)?'✓ ':'★ ')+tributeNames[k]
+  w.tag.onclick=()=>visitBattle(k)
+ })
+ return info
+}
+async function refreshVisits(){
+ if(!crewVisitsEnabled)return
+ if(paused||document.hidden||loadingVisits||startingVisit||Date.now()<rotateAt)return
+ loadingVisits=true
+ try{await visitRequest()}catch{rotateAt=Date.now()+15000}
+ finally{loadingVisits=false}
+}
+if(crewVisitsEnabled){
+ refreshVisits()
+ setInterval(refreshVisits,1000)
+ document.addEventListener('visibilitychange',refreshVisits)
+}
+// Shared district clock. A change of room crosses the Vinyl Club doorway.
+const fluxRoute=[
+ [2,4,13],[5,-3.45,0],[-40,4,0,true],[-41.6,1,20,true],[-40,4,0,true],[5,-3.45,0],
+ [8,9,8],[0,11,0],[0,25,0],[-8.5,25,0],[-8.5,22.8,23],[-8.5,26,0],
+ [8,26,9],[15,26,0],[15,42,10],[0,42,0],[0,26,0],[-16.5,26,0],[-16.5,10,8],[-4,10,0]
+]
+// Plaza, café patio, Hall of Fame, south alley, shops, Vinyl Club and back.
+const dealRoute=[
+ [-2,4.5,13],[-7,10,0],[-16.5,11,0],[-16.5,24,0],[-7.1,23.8,12],
+ [0,26,0],[8.5,29.3,11],[15,26,0],[15,41,0],[27.5,41,9],[27.5,25,0],
+ [20.5,24,10],[15,24,0],[15,11,0],[8,8,9],[5,-3.45,0],
+ [-40,4,0,true],[-38,1.5,16,true],[-40,4,0,true],[5,-3.45,0],[2,-1.6,0]
+]
+function patrol(route,speed){
+ let period=0,distance=0
+ const legs=route.map(([x,z,wait,inside=false],j)=>{
+  const [tx,tz,,next=false]=route[(j+1)%route.length]
+  const length=inside===next?Math.hypot(tx-x,tz-z):0,duration=length/speed
+  const leg={x,z,wait,inside,tx,tz,yaw:Math.atan2(tx-x,tz-z),duration,distance}
+  period+=wait+duration
+  distance+=length
+  return leg
+ })
+ function visit(now){
+  let t=now/1000%period
+  for(const l of legs){
+   const {x,z,inside,wait,yaw,duration,tx,tz}=l
+   if(t<wait)return {x,z,inside,walking:false,elapsed:t,wait}
+   t-=wait
+   if(t<duration)return {x:x+(tx-x)*t/duration,z:z+(tz-z)*t/duration,inside,walking:true,yaw,stride:(l.distance+t*speed)*Math.PI/1.18}
+   t-=duration
+  }
+  return {...legs[0],elapsed:0,walking:false}
+ }
+ return {period,visit}
+}
+const backpackPatrol=patrol(fluxRoute,1.85),fluxPeriod=backpackPatrol.period
+const deadPatrol=patrol(dealRoute,1.9)
+function fluxVisit(now){return backpackPatrol.visit(now)}
+function dealVisit(now){return deadPatrol.visit(now)}
+const flux=dancer(0,0,gold,'#af6349',navy),fluxTag=document.createElement('button')
+function outfitFlux(actor){
+ const {body,limbs,jacketFit}=actor
+ customize(actor)({...defaults,look:1,build:0,height:0,skin:5,hair:3,hairTone:0,hat:1,outfit:0,kitTone:7,shoes:1,chain:0})
+ // Keep the short crop local to Flux, including the taper behind his ears.
+ actor.scalp.visible=false
+ actor.head.children[2].visible=false
+ const crop=tailor(actor.head,'#71543b',[
+  [-.098,.068,.045,-.095],[-.065,.112,.077,-.088],[-.012,.132,.114,-.056],
+  [.046,.138,.148,-.024],[.081,.136,.168,-.008],[.113,.125,.151,-.005],
+  [.147,.105,.131,-.004],[.175,.073,.09,-.002],[.19,0,0]
+ ],.004)
+ const geo=crop.geometry=crop.geometry.clone(),v=geo.attributes.position
+ const colors=[]
+ for(let j=0;j<v.count;j++){
+  const y=v.getY(j),fade=clamp((y+.055)/.17,0,1)
+  const tint=1+.95*(1-fade)**2
+  colors.push(tint,tint,tint)
+ }
+ geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+ crop.material=crop.material.clone()
+ crop.material.vertexColors=true
+ const cotton='#c6c5cc',strap='#141523',accent='#48ffd7'
+ jacketFit.visible=false
+ tailor(body,cotton,[[-.104,.291,.197],[-.083,.298,.201],[.03,.293,.197],[.16,.269,.179],[.37,.28,.18],[.51,.288,.178],[.61,.289,.153],[.663,.243,.121],[.708,.116,.106]],.016)
+ tailor(body,'#a3a1ab',[[.695,.133,.115],[.723,.114,.104]])
+ const pack=group(body,0,0,-.264)
+ tailor(pack,strap,[[.024,.17,.085],[.055,.238,.114],[.16,.259,.145],[.47,.244,.129],[.61,.217,.098],[.678,.134,.06],[.69,0,0]])
+ B(pack,'#303043',0,.212,-.132,.405,.22,.072)
+ B(pack,strap,0,.292,-.172,.416,.024,.012)
+ B(pack,accent,.134,.255,-.187,.018,.065,.012)
+ function cord(radius,points){
+  const curve=new T.CatmullRomCurve3(points.map(p=>new V(...p)))
+  shape(body,new T.TubeGeometry(curve,22,radius,8,false),strap,0,0,0,1,1,1)
+ }
+ cord(.014,[[-.07,.64,-.28],[-.055,.73,-.27],[.055,.73,-.27],[.07,.64,-.28]])
+ for(const {arm,low,i} of limbs){
+  arm.children.filter(m=>m.isMesh).forEach(m=>m.visible=false)
+  low.children[0].visible=false
+  low.children.filter(m=>m.geometry===tube).forEach(m=>m.visible=false)
+  tailor(arm,cotton,[[-.272,.122,.134],[-.254,.127,.136],[-.136,.115,.128],[.018,.122,.119],[.08,.078,.082],[.09,0,0]],.013)
+  tailor(arm,actor.face.material.color,[[-.44,.053,.06],[-.38,.078,.081],[-.21,.088,.089]])
+  tailor(low,actor.face.material.color,[[-.38,.048,.052],[-.3,.053,.061],[-.11,.078,.084],[.013,.078,.08],[.055,.054,.063]])
+  cord(.032,[[i*.18,.56,-.26],[i*.18,.689,-.09],[i*.175,.69,.071],[i*.17,.537,.161],[i*.19,.368,.156],[i*.271,.194,.051],[i*.247,.128,-.16],[i*.2,.16,-.24]])
+  B(body,accent,i*.18,.464,.19,.054,.021,.01)
+ }
+}
+outfitFlux(flux)
+cast.push(flux)
+flux.base.visible=false
+fluxTag.hidden=true
+fluxTag.textContent='Backpack · Talk'
+fluxTag.style.setProperty('--c',mint)
+$('labels').append(fluxTag)
+const fluxSources=[
+ ['Inside Edition','https://www.insideedition.com/23495-meet-backpack-kid-the-teen-who-stole-the-show-during-katy-perrys-snl-performance'],
+ ['Scholastic News','https://sn3.scholastic.com/pages/news/2018-19/a-look-back-at-2018.html?language=english']
+]
+const fluxQuestions=[
+ ['How did you get the name Backpack Kid?', 'I wore a backpack when I danced on Saturday Night Live. After that, people online started calling me the Backpack Kid.',0],
+ ['Where did you dance on TV?', 'I was 15 when I danced on Saturday Night Live in 2017. Katy Perry was performing “Swish Swish.”',0],
+ ['What was in your backpack?', 'I packed a water bottle, a phone charger and a few fidget spinners. The extra weight kept my backpack from bouncing around.',0],
+ ['How did Katy Perry find you?', 'Someone recommended my Instagram page to Katy. She reached out to me the week of the show.',0],
+ ['What inspired your dance style?', 'I like mixing comedy and dance. I was just having fun trying out moves when I came up with my version of the Floss.',1],
+ ['Why do you think the Floss caught on?', 'I think figuring it out is half the fun. Once you get the hang of it, you’ve got a move you can show your friends.',1]
+]
+let lastFluxPair=[]
+function challengeFlux(){
+ if(box.open&&!$('fluxCafe'))return
+ // Draw once per chat, without replacement or repeats from the preceding chat.
+ const pool=fluxQuestions.filter(q=>!lastFluxPair.includes(q))
+ const pick=()=>pool.splice(Math.floor(Math.random()*pool.length),1)[0]
+ lastFluxPair=[pick(),pick()]
+ const remaining=new Set(lastFluxPair)
+ function draw(answer){
+  const left=remaining.size
+  popup('Backpack · '+(left?left+' question'+(left===1?'':'s')+' left':'Chat complete'),'The Floss',answer?.[1]||'I’m Backpack! Ask me two questions or challenge me to four bars. I score 80–95.','Battle · 15 stamina',()=>{
+   if(club){stopMusic();change(false)}
+   lesson(0,4,nextTempo(2))
+  })
+  const list=document.createElement('div')
+  list.className='fluxChat'
+  const credit=document.createElement('small')
+  credit.textContent='A fictional retelling of the Backpack Kid’s story.'
+  credit.style.cssText='font:12px/1.35 system-ui;letter-spacing:normal;text-transform:none;color:#cbc3dd'
+  list.append(credit)
+  if(answer){
+   const [name,url]=fluxSources[answer[2]],source=document.createElement('a')
+   source.href=url;source.textContent='Interview · '+name;source.target='_blank';source.rel='noopener noreferrer'
+   list.append(source)
+  }
+  for(const q of remaining){
+   const b=document.createElement('button')
+   b.textContent=q[0]
+   b.onclick=()=>{if(b.isConnected&&remaining.delete(q))draw(q)}
+   list.append(b)
+  }
+  $('go').before(list)
+  $('back').textContent='End chat'
+  box.scrollTop=0
+ }
+ draw()
+}
+fluxTag.onclick=challengeFlux
+function updateFlux(dt){
+ const visit=fluxVisit(Date.now()),{inside,walking,yaw,stride}=visit,base=flux.base
+ fluxTag.hidden=true
+ if(battle===4)return
+ if(!(inside?club:!room)||battle||danceClock){base.visible=false;return}
+ placeDancer(base,visit.x,visit.z,[pos,...fixedDancers()],dt*2.6)
+ base.visible=true
+ const {x,z}=base.position
+ base.rotation.y=walking?yaw:Math.atan2(pos.x-x,pos.z-z)
+ if(walking){
+  flux.body.parent.position.x=0
+  flux.animate(stride,true,false,1)
+ }else flossMove(flux,time*1.85)
+ if(box.open||Math.hypot(pos.x-x,pos.z-z)>17||blocks.some(b=>crosses(pos,base.position,b)))return
+ const v=new V(x,2.65,z).project(cam)
+ if(Math.abs(v.x)>.93||Math.abs(v.y)>.8||Math.abs(v.z)>1)return
+ fluxTag.style.left=clamp((1+v.x)*innerWidth/2,75,innerWidth-75)+'px'
+ fluxTag.style.top=clamp((1-v.y)*innerHeight/2,112,innerHeight-80)+'px'
+ fluxTag.hidden=false
+}
+const deal=dancer(0,0,gold,'#af6349',navy)
+deal.base.visible=false
+customize(deal)({...defaults,skin:0,look:1,hair:1,hairTone:1,hat:0,outfit:0,kitTone:2,shoes:1,chain:0})
+const racingRed='#ce2234',carbon='#191b27',visorTrim='#76fbf1'
+deal.jacketFit.children[0].material.color.set(racingRed)
+// A single wraparound smoke visor, vented ear pieces and a contrasting crown stripe.
+for(const child of [...deal.head.children])child.visible=false
+tailor(deal.head,racingRed,[[-.18,.08,.1,.024],[-.13,.144,.171,.018],[.03,.166,.195],[.118,.155,.18],[.18,.111,.134],[.21,.056,.068],[.216,0,0]])
+tailor(deal.head,carbon,[[-.071,.165,.191,.012],[-.048,.177,.212,.014],[.061,.178,.216,.01],[.093,.161,.203,.006]])
+tailor(deal.head,visorTrim,[[.048,.18,.218,.01],[.058,.18,.218,.01]])
+B(deal.head,carbon,0,-.119,.188,.141,.058,.02)
+const crown=new T.CatmullRomCurve3([[0,.092,.202],[0,.18,.136],[0,.217,0],[0,.18,-.136],[0,.096,-.189]].map(p=>new V(...p)))
+shape(deal.head,new T.TubeGeometry(crown,16,.014,8,false),carbon,0,0,0,1,1,1)
+for(const {arm,low,leg,shin,foot,i} of deal.limbs){
+ S(deal.head,carbon,i*.17,0,0,.052,.15,.137)
+ S(deal.head,racingRed,i*.19,0,0,.032,.105,.102)
+ arm.children.find(m=>m.isMesh).material.color.set(racingRed)
+ C(arm,carbon,0,-.12,0,.227,.105,.249)
+ low.children[0].material.color.set(carbon)
+ low.children.filter(m=>m.isMesh&&m.position.y<-.36).forEach(m=>m.material.color.set(carbon))
+ C(low,racingRed,0,-.208,0,.174,.093,.17)
+ leg.getObjectByName('trouser').material.color.set(racingRed)
+ shin.children[0].material.color.set(carbon)
+ S(shin,carbon,0,-.032,.089,.215,.237,.112)
+ C(shin,racingRed,0,-.32,0,.222,.18,.219)
+ foot.children[0].material.color.set(carbon)
+ const curve=new T.CatmullRomCurve3([[i*.22,.6,.103],[i*.172,.486,.148],[i*.012,.33,.174]].map(p=>new V(...p)))
+ shape(deal.jacketFit,new T.TubeGeometry(curve,12,.039,8,false),carbon,0,0,0,1,1,1)
+}
+tailor(deal.jacketFit,carbon,[[.024,.272,.188],[.112,.27,.18]])
+B(deal.jacketFit,visorTrim,0,.068,.19,.101,.041,.012,true)
+cast.push(deal)
+// GD20 packs the Blender rig as three material batches and an eight-beat pose loop.
+// Vertices are bone-local. Each pose is absolute, so no rest transforms are needed.
+function decodeDealRig(bytes){
+ const v=new DataView(bytes),word=i=>v.getUint32(i,true)
+ const count=word(4),joints=word(8),frames=word(12),groups=[word(16),word(20),word(24)]
+ const total=groups.reduce((a,b)=>a+b,0)
+ if(word(0)!==0x30324447||!count||count>65535||!frames||!joints||28+13*count+2*total+14*joints*frames!==bytes.byteLength)throw Error('Invalid dancer asset')
+ let cursor=28
+ const short=()=>{cursor+=2;return v.getInt16(cursor-2,true)}
+ const g=new T.BufferGeometry()
+ const xyz=new Float32Array(count*3),norm=new Float32Array(count*3),rgb=new Float32Array(count*3)
+ const joint=new Uint16Array(count*4),weights=new Float32Array(count*4)
+ for(let i=0;i<count;i++){
+  for(let j=0;j<3;j++)xyz[i*3+j]=short()/16000
+  for(let j=0;j<3;j++)norm[i*3+j]=v.getInt8(cursor++)/127
+  for(let j=0;j<3;j++)rgb[i*3+j]=(v.getUint8(cursor++)/255)**2.2
+  joint[4*i]=v.getUint8(cursor++)
+  weights[4*i]=1
+ }
+ for(const [name,data,size] of [['position',xyz,3],['normal',norm,3],['color',rgb,3],['skinIndex',joint,4],['skinWeight',weights,4]])g.setAttribute(name,new T.BufferAttribute(data,size))
+ const indices=new Uint16Array(total)
+ for(let i=0;i<total;i++){indices[i]=v.getUint16(cursor,true);cursor+=2}
+ g.setIndex(new T.BufferAttribute(indices,1))
+ let offset=0
+ groups.forEach((size,i)=>{g.addGroup(offset,size,i);offset+=size})
+ const poses=Array.from({length:frames},()=>Array.from({length:joints},()=>({
+  p:new V(short()/8000,short()/8000,short()/8000),
+  q:new T.Quaternion(short()/32767,short()/32767,short()/32767,short()/32767).normalize()
+ })))
+ const mesh=new T.SkinnedMesh(g,[
+  new T.MeshStandardMaterial({vertexColors:true,roughness:.48,metalness:.06}),
+  new T.MeshStandardMaterial({vertexColors:true,roughness:.25,metalness:.24}),
+  new T.MeshBasicMaterial({vertexColors:true})
+ ])
+ const bones=Array.from({length:joints},()=>new T.Bone())
+ mesh.bindMode=T.DetachedBindMode
+ mesh.bind(new T.Skeleton(bones,bones.map(()=>new T.Matrix4())),new T.Matrix4())
+ mesh.rotation.x=-pi/2
+ mesh.boundingSphere=new T.Sphere(new V(0,0,1.45),2)
+ // GD20 bone order is pelvis, chest, helmet, then six joints per side.
+ // Bake one walking cycle in the same armature coordinate system as the Blender clip.
+ const rot=(x,y,z)=>new T.Quaternion().setFromEuler(new T.Euler(x,y,z))
+ const strideLength=1.64
+ const steps=Array.from({length:40},(_,frame)=>{
+  const phase=frame/40,t=phase*2*pi
+  const hip=new V(-.044*Math.sin(t),0,.986-.036*Math.cos(t*2))
+  const trunk=rot(.065,.028*Math.sin(t),.12*Math.cos(t))
+  const joints=[{p:hip,q:rot(0,.038*Math.sin(t),-.07*Math.cos(t))},{p:hip,q:trunk},
+   {p:new V(0,0,.924).applyQuaternion(trunk).add(hip),q:rot(.015,.018*Math.sin(t),.035*Math.cos(t))}]
+  for(const side of [-1,1]){
+   const phaseSide=(phase+(side>0 ? .5 : 0))%1
+   const swing=Math.max(0,phaseSide*2-1),lift=Math.sin(pi*swing)
+   const forward=phaseSide<.5 ? .25-phaseSide : -.25+.5*swing*swing*(3-2*swing)
+   const ankle=new V(.152*side,-strideLength*forward,.104+.173*lift*lift)
+   const thigh=new V(.134*side,0,0).applyQuaternion(joints[0].q).add(hip)
+   const axis=ankle.clone().sub(thigh),flex=Math.sqrt(Math.max(0,.25-axis.lengthSq()/4))
+   axis.normalize()
+   const pole=new V(.1*side,-1,0)
+   pole.addScaledVector(axis,-pole.dot(axis)).normalize()
+   const knee=thigh.clone().lerp(ankle,.5).addScaledVector(pole,flex)
+   const link=(p,end)=>({p,q:new T.Quaternion().setFromUnitVectors(new V(0,0,-1),end.clone().sub(p).normalize())})
+   joints.push(link(thigh,knee),link(knee,ankle),{p:ankle,q:rot(.31*lift*lift*(1-1.5*swing),0,.055*side)})
+   const shoulder=new V(.297*side,0,.585).applyQuaternion(trunk).add(hip)
+   const upper=trunk.clone().multiply(rot(.44*Math.cos(phaseSide*2*pi)+.07,-side*.16,0))
+   const elbow=new V(0,0,-.36).applyQuaternion(upper).add(shoulder)
+   const lower=upper.clone().multiply(rot(-.5+.12*Math.cos(phaseSide*2*pi),0,0))
+   const wrist=new V(0,0,-.31).applyQuaternion(lower).add(elbow)
+   joints.push({p:shoulder,q:upper},{p:elbow,q:lower},{p:wrist,q:lower})
+  }
+  return joints
+ })
+ function pose(u,travel=0,mix=0){
+  const frame=((u%8+8)%8)*frames/8,i=Math.floor(frame),t=frame-i
+  const a=poses[i%frames],b=poses[(i+1)%frames]
+  const f=travel/strideLength%1*steps.length,j=Math.floor(f)
+  for(let k=0;k<joints;k++){
+   const bone=bones[k]
+   bone.position.lerpVectors(a[k].p,b[k].p,t)
+   bone.quaternion.slerpQuaternions(a[k].q,b[k].q,t)
+   if(mix>0){
+    const from=steps[j][k],to=steps[(j+1)%steps.length][k]
+    bone.position.lerp(walkP.lerpVectors(from.p,to.p,f-j),mix)
+    bone.quaternion.slerp(walkQ.slerpQuaternions(from.q,to.q,f-j),mix)
+   }
+   bone.updateMatrixWorld(true)
+  }
+ }
+ const walkP=new V(),walkQ=new T.Quaternion()
+ pose(0)
+ return {mesh,pose}
+}
+async function loadDealRig(){
+ const response=await fetch(guest?'/groove/guest/deal.bin':'/groove/deal.bin')
+ if(!response.ok)throw Error('Dancer asset unavailable')
+ const {mesh,pose}=decodeDealRig(await response.arrayBuffer())
+ deal.base.remove(deal.body.parent)
+ deal.base.add(mesh)
+ deal.blender=pose
+}
+loadDealRig().catch(()=>console.warn('Using procedural Dead Fool fallback'))
+
+const dealTag=document.createElement('button')
+dealTag.textContent='Dead Fool · Battle'
+dealTag.style.setProperty('--c','#ff6b74')
+dealTag.hidden=true
+$('labels').append(dealTag)
+function challengeDeal(){
+ popup('Groove District 2.0 · 4 bars','Dead Fool','Catch my Smeeze on the landing. I score 80–95.','Battle · 15 stamina',()=>{
+  if(club)change(false)
+  lesson(0,5,nextTempo(2))
+ })
+}
+dealTag.onclick=challengeDeal
+function updateDeal(dt){
+ dealTag.hidden=true
+ if(battle===5)return
+ const base=deal.base,v=dealVisit(Date.now())
+ if(!(v.inside?club:!room)||battle||danceClock){base.visible=false;return}
+ const bodies=[pos,...fixedDancers()]
+ if(flux.base.visible)bodies.push(flux.base.position)
+ const before=base.position,oldX=before.x,oldZ=before.z
+ const snap=!base.visible||Math.hypot(v.x-oldX,v.z-oldZ)>8
+ placeDancer(base,v.x,v.z,bodies,dt*2.65)
+ base.visible=true
+ const {x,z}=base.position,dx=x-oldX,dz=z-oldZ
+ const distance=snap?0:Math.hypot(dx,dz)
+ const moving=distance>.0001
+ const heading=moving?Math.atan2(dx,dz):v.walking?v.yaw:Math.atan2(pos.x-x,pos.z-z)
+ const turn=heading-base.rotation.y
+ base.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*(snap?1:1-Math.exp(-dt*14))
+ deal.travel=(deal.travel||0)+distance
+ const walking=moving||(snap&&v.walking)
+ deal.walkMix=snap?+walking:(deal.walkMix||0)+(+walking-(deal.walkMix||0))*(1-Math.exp(-dt*19))
+ // Complete whole dance loops at each stop. The battle always uses the audio clock.
+ const u=v.walking?0:v.elapsed*8*Math.max(1,Math.round(v.wait*1.85/8))/v.wait
+ if(deal.blender)deal.blender(u,deal.travel,deal.walkMix)
+ else if(walking){deal.body.parent.position.x=0;deal.animate(deal.travel*pi/1.18,true,false,1)}
+ else smeezeMove(deal,u)
+ if(box.open||Math.hypot(pos.x-x,pos.z-z)>14||blocks.some(b=>crosses(pos,base.position,b)))return
+ const screen=new V(x,3.12,z).project(cam)
+ if(Math.abs(screen.x)>.94||Math.abs(screen.y)>.78||Math.abs(screen.z)>1)return
+ dealTag.style.left=clamp((1+screen.x)*innerWidth/2,70,innerWidth-70)+'px'
+ dealTag.style.top=clamp((1-screen.y)*innerHeight/2,112,innerHeight-80)+'px'
+ dealTag.hidden=false
+}
+function updateLegends(dt){
+ updateFlux(dt)
+ updateDeal(dt)
+ for(const w of walkers){
+  const {actor,tag,path}=w,base=actor.base,p=base.position
+  tag.hidden=true
+  base.visible=!!visits&&!room&&!battle&&!danceClock
+  if(!base.visible)continue
+  const [x,z]=path[w.step],dx=x-p.x,dz=z-p.z,d=Math.hypot(dx,dz)
+  if(d<.05){w.step=(w.step+1)%path.length;continue}
+  if(!box.open){
+   const step=Math.min(d,dt*1.6)
+   p.x+=dx/d*step;p.z+=dz/d*step
+   base.rotation.y=Math.atan2(dx,dz)
+   w.stride+=step*pi/1.18
+  }
+  actor.animate(w.stride,true,false,1)
+  if(box.open||Math.hypot(pos.x-p.x,pos.z-p.z)>17||blocks.some(b=>crosses(pos,p,b)))continue
+  const v=new V(p.x,2.7,p.z).project(cam)
+  if(Math.abs(v.x)>.87||Math.abs(v.y)>.78||Math.abs(v.z)>1)continue
+  tag.style.left=(1+v.x)*innerWidth/2+'px'
+  tag.style.top=clamp((1-v.y)*innerHeight/2,112,innerHeight-80)+'px'
+  tag.hidden=false
+ }
+}
+function pickLegend(){
+ if(!dealTag.hidden&&ray.intersectObject(deal.base,true).length){challengeDeal();return true}
+ if(!fluxTag.hidden&&ray.intersectObject(flux.base,true).length){fluxTag.click();return true}
+ const w=walkers.find(w=>!w.tag.hidden&&ray.intersectObject(w.actor.base,true).length)
+ if(w)visitBattle(w.crew)
+ return !!w
+}
+function visitBattle(k){
+ if(!visits?.active.includes(k))return toast('That dancer has left. Check the map.')
+ const used=visits.used.includes(k),name=tributeNames[k]
+ popup('Hall of Fame · '+exhibits[k].name,name,'Fictional tribute dancer · 4 bars · Scores 99–100<br><br>'+(used?'You battled this crew today. Try again after midnight UTC.':'One battle per crew each day. Starting uses your attempt, even on a tie or if you leave. Resets at midnight UTC.'),'Battle · 30 stamina',()=>{
+  if(loadingVisits||startingVisit)return toast('Updating visitors…')
+  lesson(0,3,nextTempo(2),null,{name,k,day:visits.day})
+ })
+ if(used)$('go').remove()
+}
+async function startVisit(legend){
+ startingVisit=true
+ $('quit').disabled=true
+ const cancel=box.oncancel
+ box.oncancel=e=>e.preventDefault()
+ try{
+  if(!guest&&!revision)dirty=true
+  if(dirty)await sync()
+  if(pending||dirty||blocked||paused)throw Error()
+  const info=await visitRequest(legend.k,legend.day)
+  if(![99,100].includes(info.score)){
+   box.close()
+   toast(({used:'Already battled today',left:'Rotation changed. Check the map.',rest:'Rest until you have 30 stamina.'})[info.reason]||'Refresh to load your latest save.')
+   return false
+  }
+  if(guest)changeEnergy(-30)
+  else{state.energy=info.energy;revision=info.revision;drawEnergy()}
+  legend.score=info.score
+  rivalFit({...defaults,...starters[legend.k].style})
+  refreshStars([rivalJacket],new Set())
+  return true
+ }catch{
+  rotateAt=0
+  box.close();toast('Could not confirm battle. Refresh to check your save.')
+  return false
+ }finally{startingVisit=false;box.oncancel=cancel}
+}
+
 const flash=document.createElement('div')
 flash.style.cssText='position:fixed;left:50%;top:16%;transform:translateX(-50%);background:#241934;color:#70ffde;padding:10px 16px;border-radius:22px;z-index:20;font-size:14px;pointer-events:none;text-align:center'
 flash.hidden=true;flash.setAttribute('role','status');document.body.append(flash)
@@ -2310,9 +3845,10 @@ function socialMenu(){
  const challenge=document.createElement('button')
  challenge.id='challengePeer';challenge.disabled=!!friend.busy;challenge.textContent='Challenge to Battle'
  challenge.onclick=()=>{
+ if(!readyToDance(15)){panel='';return}
  if(selected!==friend?.peer){panel='';box.close();toast('Player left');return}
  panel='formats'
- popup('Battle with '+friend.nickname,'Choose a format','Ties replay without awarding a win.','Send challenge',()=>{
+ popup('Battle with '+friend.nickname,'Choose a format','15 stamina per round · Finish the whole series even if you run low.','Send challenge',()=>{
  if(selected!==friend?.peer){panel='';box.close();toast('Player left');return}
  panel='sending'
  box.querySelectorAll('button').forEach(b=>b.disabled=true)
@@ -2429,6 +3965,16 @@ function socialUpdate(data){
  const key=d.phase==='invite'?(d.sender?'sent':'incoming'):d.mine!=null?'waiting':'ready'
  if(panel===key&&box.open)return
  if(key==='incoming')duelPanel(key,opponentName+' challenged you!',formatRule(d.format)+'. '+bpm+' BPM. Scores stay hidden until both players finish.','Accept battle',()=>sendSocial('accept'))
+ if(key==='incoming'&&energyNow(state.energy,Date.now())<15){
+ const accept=$('go')
+ accept.disabled=true
+ const timer=setInterval(()=>{
+  if(!accept.isConnected||!box.open)return clearInterval(timer)
+  const n=energyNow(state.energy,Date.now())
+  accept.disabled=n<15;accept.textContent=n<15?'Resting · '+n+'/15 stamina':'Accept battle'
+  if(n>=15)clearInterval(timer)
+ },500)
+ }
  if(key==='sent')duelPanel(key,'Challenge sent','Waiting for '+opponentName+' to accept. The invitation lasts one minute.','',null)
  if(key==='waiting')duelPanel(key,'Round saved','Waiting for '+opponentName+' to finish. Both scores will appear here automatically.','',null)
  if(key==='ready')duelPanel(key,'Battle accepted!',bpm+' BPM · Listen for the pattern, then tap after the count-in. You each have one attempt.','Start battle',startRound)
@@ -2570,8 +4116,8 @@ selfTag.id='selfName';selfTag.className='peerName';selfTag.hidden=true
 document.body.append(selfTag)
 function renderPeer(dt){
  waveHand(you,ownWave)
- const occupied=[[pos.x,pos.z]],placed=tags.filter(t=>t!==studioButton&&!t.hidden).map(t=>[parseFloat(t.style.left),parseFloat(t.style.top),128])
- selfTag.hidden=!myName||!you.base.visible||!!danceClock||box.open
+ const occupied=[pos,...streetBodies()],placed=tags.filter(t=>t!==studioButton&&!t.hidden).map(t=>[parseFloat(t.style.left),parseFloat(t.style.top),128])
+ selfTag.hidden=inHall||!myName||!you.base.visible||!!danceClock||box.open
  if(!selfTag.hidden){
   if(selfTag.textContent!==myName)selfTag.textContent=myName
   selfAnchor.set(pos.x,pos.y+2.85*you.base.scale.y,pos.z).project(cam)
@@ -2586,19 +4132,13 @@ function renderPeer(dt){
  const {actor,tag,data:r}=p,base=actor.base
  const visible=time-lastSeen<6&&r.area===areaNow()&&!danceClock&&!box.open
  if(!visible){base.visible=false;tag.hidden=true;continue}
- let x=r.xpos,z=r.zpos
- for(let i=0;i<60&&occupied.some(([a,b])=>Math.hypot(x-a,z-b)<1.15);i++){
- const rad=1.55*(1+Math.floor(i/6)),theta=(i%6)*Math.PI/3
- x=clamp(r.xpos+Math.cos(theta)*rad,club?-44.5:-28,club?-35.5:38)
- z=clamp(r.zpos-Math.sin(theta)*rad,club?-.85:-4,club?5:10)
- }
- occupied.push([x,z])
- const v=base.position
- if(!base.visible||Math.abs(v.x-x)>20)v.set(x,0,z)
+ const v=base.position,ox=v.x,oz=v.z
+ const gap=Math.hypot(r.xpos-ox,r.zpos-oz)
+ placeDancer(base,r.xpos,r.zpos,occupied,gap*k)
  base.visible=true
- const dx=x-v.x,dz=z-v.z
- v.x+=dx*k;v.z+=dz*k;base.rotation.y=r.facing
- const moving=Math.hypot(dx,dz)>.11
+ occupied.push(v)
+ base.rotation.y=r.facing
+ const moving=Math.hypot(v.x-ox,v.z-oz)>dt*.62
  actor.animate(time*(moving?11:4),moving,club&&!moving);waveHand(actor,p.until||0)
  const screen=new V(v.x,2.85*base.scale.y,v.z).project(cam)
  const sx=(screen.x+1)*innerWidth/2,sy=(1-screen.y)*innerHeight/2
@@ -2621,8 +4161,24 @@ function renderPeer(dt){
 }
 pulse()
 
+ensembleReady.then(library=>{
+ if(!library)return
+ ensemble=library
+ const active=[you,model,coach,teacher,...npcs,...cast.slice(0,4),flux,...walkers.map(w=>w.actor),...[...peers.values(),...reserve].map(p=>p.actor)]
+ for(const actor of active)bindEnsemble(actor)
+})
 change(false);pos.set(0,0,6);loop()
 
+if(!guest&&sessionStorage.getItem('groove.returnShop')!==null){
+ const which=Number(sessionStorage.getItem('groove.returnShop'))
+ sessionStorage.removeItem('groove.returnShop')
+ shop(which===2?2:which===1?1:0)
+}else if(!guest&&new URLSearchParams(location.search).has('shop')){
+ const canceled=new URLSearchParams(location.search).get('shop')==='cancel'
+ history.replaceState(null,'','/groove')
+ shop(0)
+ $('info').textContent=canceled?'Checkout canceled.':'Verified purchases show as Owned. Select one to wear it.'
+}
 if(location.hash==='#results')resultExample(0)
 
 }

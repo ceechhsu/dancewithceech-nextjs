@@ -27,6 +27,7 @@ const studioClient=()=>({
   }}
  },
  async rpc(_,args){rpcArgs=args.args
+ if(_==='groove_daily')return {data:{boxes:[{},{},{}],wear:['cap'],coins:25}}
  if(args.op==='save'){
  const old=files[args.who]
  if((old?.revision??0)!==args.args.revision)return {data:{stale:true}}
@@ -41,13 +42,14 @@ const crypto=require('node:crypto')
 const app=load('app/groove/[[...file]]/route',{'node:crypto':{...crypto,createHash(...args){
  const hash=crypto.createHash(...args)
  return {update(value){return value==='approved@example.org'?{digest:()=>fs.readFileSync('src/app/groove/[[...file]]/route.ts','utf8').match(/invited=new Set\(\['([a-f0-9]+)'/)[1]}:hash.update(value)}}
-}},'@/lib/groove-score':scoring,'@/lib/groove-login':load('lib/groove-login'),'@/auth':{auth:async()=>({user})},'@/lib/owner-dashboard/access':access,'@/lib/district':{empty,valid},'@/lib/beatfirst-engagement-config':{productionDatabaseHost:'prod.example.org',beatFirstStudioEnabled:()=>true,isBeatFirstStaging:()=>true,beatFirstStagingDatabase:()=>({url:'https://rpqzxwqylxoewhckcknp.supabase.co'})},'@/lib/beatfirst-studio-store':{studioClient,resolveStudioDatabaseConfig:()=>({url:'https://prod.example.org'})}})
+}},'@/lib/groove-store':{storeStatus:async()=>({rare:[]}),openCheckout:async()=>null},'@/lib/groove-score':scoring,'@/lib/groove-login':load('lib/groove-login'),'@/auth':{auth:async()=>({user})},'@/lib/owner-dashboard/access':access,'@/lib/district':{empty,valid},'@/lib/beatfirst-engagement-config':{productionDatabaseHost:'prod.example.org',beatFirstStudioEnabled:()=>true,isBeatFirstStaging:()=>true,beatFirstStagingDatabase:()=>({url:'https://rpqzxwqylxoewhckcknp.supabase.co'})},'@/lib/beatfirst-studio-store':{studioClient,resolveStudioDatabaseConfig:()=>({url:'https://prod.example.org'})}})
 const req=(body,file='save')=>app.GET(new Request('https://example.org/groove/'+file,{method:body?'POST':'GET',headers:{'x-groove-tab':tab,origin:'https://example.org',host:'example.org','content-type':'application/json'},body:JSON.stringify(body)}),{params:{file:[file]}})
 ;(async()=>{
 process.env.VERCEL_ENV='production'
 delete process.env.GROOVE_BETA_ENABLED
 assert.equal((await req()).status,404)
 process.env.GROOVE_BETA_ENABLED='1'
+assert.equal((await req(undefined,'guest/hall-preview/lockers.webp')).status,404)
 const publicLogin=await (await req(undefined,'index.html')).text()
 assert.match(publicLogin,/Play as guest/)
 assert.doesNotMatch(publicLogin,/private preview|approved Google/i)
@@ -58,15 +60,30 @@ assert.equal((await req({},'name')).status,401)
 assert.equal((await req({},'guest/save')).status,404)
 assert.equal((await req({},'guest/device')).status,404)
 assert.equal((await req({},'guest/name')).status,404)
+assert.equal((await req({},'guest/gifts')).status,200)
+assert.equal((await req({slot:3,day:'2026-12-24'},'guest/gifts')).status,400)
+assert.equal((await req({slot:1,day:'2026-12-24',revision:-1},'guest/gifts')).status,400)
+assert.equal((await req({},'gifts')).status,401)
+assert.doesNotMatch(await (await req(undefined,'guest')).text(),/groove-test-shop/)
 assert.equal((await req({cmd:'poll',area:'city',x:0,z:0,yaw:0,tab,appearance:empty},'guest/meet')).status,200)
 delete process.env.GROOVE_BETA_ENABLED
 process.env.VERCEL_ENV='preview'
 assert.match(await (await req(undefined,'index.html')).text(),/Play as guest/)
+assert.match(await (await req(undefined,'guest')).text(),/groove-test-shop/)
+assert.equal((await req(undefined,'guest/hall-preview/lockers.webp')).status,200)
 assert.match(await (await req(undefined,'guest')).text(),/guest\/city.js/)
-assert.match(await (await req(undefined,'guest/city.js')).text(),/guest\/music\/1970.mp3/)
-for(const file of ['three.js','music/1970.mp3'])assert.equal((await req(undefined,'guest/'+file)).status,200)
+assert.match(await (await req(undefined,'guest/city.js')).text(),/guest\/music\/district.mp3/)
+for(const file of ['three.js','deal.bin','town.bin','ensemble.bin','streets.webp','facades.webp','music/district.mp3','music/1970.mp3'])assert.equal((await req(undefined,'guest/'+file)).status,200)
 for(const file of ['save','device','meet','name','../save'])assert.equal((await req(undefined,'guest/'+file)).status,404)
 assert.equal((await req({},'guest/city.js')).status,404)
+assert.equal((await req({},'checkout')).status,401)
+assert.equal((await req({},'guest/checkout')).status,404)
+assert.ok(!valid({...empty,style:{...empty.style,outfit:10}}))
+assert.ok(valid({...empty,style:{...empty.style,outfit:10}},['zoot']))
+assert.ok(!valid({...empty,owned:[0]}))
+assert.ok(valid({...empty,points:25,owned:[0],style:{...empty.style,outfit:17}}))
+assert.ok(!valid({...empty,points:100,owned:[0,0]}))
+assert.ok(!valid({...empty,points:100,owned:[7]}))
 const guestPoll={cmd:'poll',area:'city',x:0,z:0,yaw:0,tab,appearance:empty}
 assert.equal((await req(guestPoll,'guest/meet')).status,200)
 assert.equal((await req({...guestPoll,ownerKey:'fake'},'guest/meet')).status,400)
@@ -90,7 +107,7 @@ assert.equal((await req({ownerKey,revision:0,state:{...empty,passes:[0,2]}})).st
 const state={...empty,stars:[0],passes:[0],style:{...empty.style,outfit:2}}
 assert.equal((await req({ownerKey,revision:0,state})).status,200)
 assert.equal((await req({ownerKey,revision:0,state:empty})).status,409)
-assert.deepEqual(await (await req()).json(),{revision:1,state,email:user.email,ownerKey})
+assert.deepEqual(await (await req()).json(),{revision:1,state,email:user.email,ownerKey,rare:[]})
 assert.equal((await req({ownerKey,revision:1,state:{...state,stars:[2]}})).status,400)
 user.googleSub='test';user.email=process.env.TEST_USER||'approved@example.org'
 assert.deepEqual((await (await req()).json()).state,empty)
@@ -105,6 +122,9 @@ assert.equal((await req()).status,403)
 user.googleEmailVerified=true
 testKey=(await (await req()).json()).ownerKey
 assert.ok(testKey)
+assert.equal((await req({ownerKey:testKey},'gifts')).status,200)
+assert.equal((await req({ownerKey:testKey},'checkout')).status,404)
+assert.equal((await req({ownerKey:testKey,revision:0,state:{...empty,owned:[0],style:{...empty.style,hat:6}}})).status,200)
 const action={tab,area:'city',x:0,z:0,yaw:0,cmd:'score',match_id:tab,ownerKey:testKey,pts:100}
 assert.equal((await req(action,'meet')).status,400)
 assert.equal((await req({...action,taps:[0,0]},'meet')).status,400)

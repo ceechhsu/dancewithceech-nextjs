@@ -4,7 +4,7 @@ async function audit(){
  const db=new PGlite()
  try{
   await db.exec('create role service_role bypassrls; create role anon; create role authenticated;')
-  for(const f of fs.readdirSync('supabase/migrations').filter(v=>v.includes('_groove_')&&v.endsWith('.sql')).sort()){
+  for(const f of fs.readdirSync('supabase/migrations').filter(v=>(v.includes('_groove_')||v.endsWith('_guest_full.sql')||v.endsWith('_daily_odds.sql'))&&v.endsWith('.sql')).sort()){
    await db.exec(fs.readFileSync('supabase/migrations/'+f,'utf8'))
   }
   for(const f of fs.readdirSync('tests').filter(v=>v.startsWith('groove-')&&v.endsWith('.sql')).sort()){
