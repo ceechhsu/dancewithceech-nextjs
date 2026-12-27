@@ -2121,6 +2121,13 @@ function records(){
  $('off').onclick=()=>{stopMusic();box.close()}
 }
 const catalog=[["Concrete Pocket",92,"10101010","Steady beat",70,"concrete-pocket"],["Sunset Bounce",100,"10101110","Extra after 3",75,"sunset-bounce"],["Mirrorball",108,"11101010","Extra after 1",80,"mirrorball"],["After Hours",116,"10111010","Extra after 2",80,"after-hours"],["Mango Steps",118,"10101011","16 beats",85,"mango-steps"],["Velvet Circuit",120,"11101110","16 beats",85,"velvet-circuit"],["Side Street",110,"11001100","16 beats",90,"side-street"],["Blue Current",110,"00110011","16 beats",90,"blue-current"],["Copper Rush",112,"10110110","16 beats",95,"copper-rush"],["Skyline Sprint",112,"11011010","16 beats",95,"skyline-sprint"],["Turbo Shuffle",114,"11001110","16 beats",95,"turbo-shuffle"],["Victory Lap",114,"11100110","16 beats",95,"victory-lap"],["Pocket Change",92,"10101010","32 beats",95,"13"],["Satin Express",116,"10101110","32 beats",95,"14"],["Back Alley Brass",110,"11101010","32 beats",95,"15"],["Last Train to Oakland",114,"10111010","32 beats",95,"16"],["Hot Foot",100,"10101011","32 beats",95,"17"],["Velvet Rope",112,"11101110","32 beats",95,"18"],["Snap Decision",108,"11001100","32 beats",95,"19"],["Rio After Dark",120,"00110011","32 beats",95,"20"],["Back Alley Brass",110,"10110110","32 beats",95,"21"],["Satin Express",118,"11011010","32 beats",95,"22"],["Velvet Rope",112,"11001110","32 beats",95,"23"],["Last Train to Oakland",114,"11100110","32 beats",95,"24"]]
+// The lesson edits include their count-in. Other builds use the original loops.
+const instrumentals=JSON.parse($('studioCuts')?.textContent||'[]')
+for(const [i,track] of instrumentals.entries()){
+ if(!catalog[i]||track.level!==i+1||track.bpm!==catalog[i][1]||track.bars!==(i<12?4:8))throw Error('Studio audio does not match its chart')
+ catalog[i][0]=track.title
+ catalog[i][5]=track.slug
+}
 let studio=0
 const entries=[0,6,7,8,9,10]
 const perfectLessons=new Set(JSON.parse(vault.getItem('districtStars1')||'[]'))
@@ -2353,13 +2360,14 @@ function lessons(){
   const i=start+n,locked=!canPlayLesson(i)
   const icon=locked?'🔒 ':perfectLessons.has(i)?'★ ':cleared.has(i)?'✓ ':''
   const detail=locked?'Score '+catalog[i-1][4]+' on Level '+i+' to unlock':hint+' · '+bpm+' BPM · Pass at '+pass
-  return [icon+(i+1)+' · '+name,detail]
+  return [icon+(i+1)+' · '+name,[instrumentals[i]?.artist,detail].filter(Boolean).join(' · ')]
  })
  selection(moves[studio]+' Studio · '+count(studio)+'/4','Choose a level',items,n=>{
  const i=start+n
  if(!canPlayLesson(i))return
  const [name,bpm,mask,hint,pass]=catalog[i]
- popup('Level '+(i+1)+' · 10 stamina · '+bpm+' BPM',name,'Listen to the pattern. After 5, 6, 7, 8, repeat it '+(i<12?'four':'eight')+' times. Score '+pass+' to pass.','Start lesson',()=>lesson(i))
+ const credit=instrumentals[i]?.artist
+ popup('Level '+(i+1)+' · 10 stamina · '+bpm+' BPM',name,(credit?credit+'<br>':'')+'Listen to the pattern. After 5, 6, 7, 8, repeat it '+(i<12?'four':'eight')+' times. Score '+pass+' to pass.','Start lesson',()=>lesson(i))
  $('go').insertAdjacentHTML('beforebegin','<p style="color:#55ffda;font-size:19px">'+[...mask].map((n,j)=>n==='0'?'·':j%2?'&':j/2+1).join('　')+'</p>')
  })
  box.querySelectorAll('.pick').forEach((button,n)=>{button.disabled=!canPlayLesson(start+n)})
@@ -4152,16 +4160,21 @@ let countAudio
 function loadCount(ctx){
  return countAudio??=Promise.all(countWords.map(data=>ctx.decodeAudioData(Uint8Array.from(atob(data),c=>c.charCodeAt(0)).buffer)))
 }
-function musicalIntro(ctx,src,words,base,beat,bars){
+function musicalIntro(ctx,src,words,base,beat,bars,continuous=false){
  const start=base-4*beat
  const gain=ctx.createGain()
  gain.gain.setValueAtTime(.45,start)
  gain.gain.linearRampToValueAtTime(.45,base-.08)
  gain.gain.linearRampToValueAtTime(1,base)
  src.connect(gain).connect(ctx.destination)
- src.loop=true
- src.loopEnd=Math.min(src.buffer.duration,bars*4*beat)
- src.start(start,src.loopEnd-4*beat)
+ // A studio edit includes the preceding bar. One continuous source keeps
+ // the spoken count-in, first scored downbeat and end on the same clock.
+ if(continuous)src.start(start)
+ else{
+  src.loop=true
+  src.loopEnd=Math.min(src.buffer.duration,bars*4*beat)
+  src.start(start,src.loopEnd-4*beat)
+ }
  src.stop(base+bars*4*beat)
  words.forEach((buffer,index)=>{
  const word=ctx.createBufferSource()
@@ -4191,7 +4204,13 @@ async function lesson(i,opponent=0,tempo,duel=null,legend=null){
  let music,words
  try{
  if(sound)words=await loadCount(audio)
- music=opponent?compose(audio,beat,bars,duel?.seed):await audio.decodeAudioData(await (await fetch('/groove/music/'+catalog[i][5]+'.mp3')).arrayBuffer())
+ if(opponent)music=compose(audio,beat,bars,duel?.seed)
+ else{
+  const response=await fetch('/groove/music/'+catalog[i][5]+'.mp3')
+  if(!response.ok)throw Error('Studio music unavailable')
+  music=await audio.decodeAudioData(await response.arrayBuffer())
+  if(instrumentals[i]&&Math.abs(music.duration-(bars+1)*4*beat)>.075)throw Error('Incomplete studio edit')
+ }
  }catch{
  if(id===run){countAudio=null;if(duel){box.close();toast("Audio unavailable. Battle closed.")}else if(legend||special){box.close();toast("Audio unavailable")}else if(opponent)interact(opponent);else lessons()}
  return
@@ -4234,7 +4253,7 @@ async function lesson(i,opponent=0,tempo,duel=null,legend=null){
  const lead=8,base=audio.currentTime+.25+lead*beat,src=audio.createBufferSource()
  danceClock=()=> (audio.currentTime-base)/beat
  src.buffer=music
- if(sound&&words)musicalIntro(audio,src,words,base,beat,bars)
+ if(sound&&words)musicalIntro(audio,src,words,base,beat,bars,!opponent&&!!instrumentals[i])
  const countBadge=document.createElement('div')
  countBadge.id='countIn';countBadge.hidden=true
  box.append(countBadge)

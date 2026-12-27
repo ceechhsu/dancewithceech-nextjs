@@ -7,7 +7,7 @@ import {battleScore} from '@/lib/groove-score'
 import {resolveStudioDatabaseConfig,studioClient} from '@/lib/beatfirst-studio-store'
 import {empty,valid,purchaseTotal} from '@/lib/district'
 import {createHash,randomUUID} from 'node:crypto'
-import {readFile} from 'node:fs/promises'
+import {readFile,stat} from 'node:fs/promises'
 import path from 'node:path'
 export const dynamic='force-dynamic'
 const headers={'Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow'}
@@ -19,7 +19,23 @@ function publicLabels(source:string){
 // Production beta and the isolated homepage preview use the same gift flow.
 const welcomeActive=(beta:boolean)=>beta||process.env.GROOVE_HOME_PREVIEW==='1'
 const compressedMeshes=new Set(['ensemble.bin','sprague.bin','town.bin','derby.bin','tophat.bin','tinsley.bin'])
+// A clean source checkout has only the original loops. Never select a partial pack.
+let packagedCuts: Promise<string | null> | undefined
+function studioPlaylist(beta:boolean) {
+ if (beta ? process.env.GROOVE_STUDIO_INSTRUMENTALS==='0' : process.env.GROOVE_INSTRUMENTALS_PREVIEW!=='1') return null
+ return packagedCuts ??= (async()=>{
+  const dir=path.join(process.cwd(),'district')
+  const cuts=JSON.parse(await readFile(path.join(dir,'studio-cuts.json'),'utf8'))
+  if(!Array.isArray(cuts)||cuts.length!==24)return null
+  const ready=await Promise.all(cuts.map(async({slug,level},i)=>
+   level===i+1 && slug==='instrumental-'+String(level).padStart(2,'0') &&
+   (await stat(path.join(dir,'music',slug+'.mp3'))).size>0))
+  if(!ready.every(Boolean))return null
+  return JSON.stringify(cuts).replaceAll('<','\\u003c')
+ })().catch(()=>null)
+}
 async function asset(file:string,req:Request,beta:boolean,guest=false){
+ if(/^music\/instrumental-/i.test(file)&&(!/^music\/instrumental-(0[1-9]|1\d|2[0-4])\.mp3$/.test(file)||!await studioPlaylist(beta)))return error(404)
  if(!beta&&req.method==='GET'&&/^hall-preview\/(lockers\.webp|(?:rock-steady-crew|electric-boogaloos|elite-force-crew)\.jpg)$/.test(file)){
   const photo=await readFile(path.join(process.cwd(),'district',file)).catch(()=>null)
   return photo?new Response(new Uint8Array(photo),{headers:{...headers,'Content-Type':file.endsWith('.webp')?'image/webp':'image/jpeg'}}):error(404)
@@ -34,6 +50,10 @@ async function asset(file:string,req:Request,beta:boolean,guest=false){
   let source=data.toString('utf8')
   if(!beta&&file==='index.html')source=source.replace('<meta charset','<meta name="groove-test-shop"><meta charset')
   if(welcomeActive(beta)&&file==='index.html')source=source.replace('<meta charset','<meta name="groove-welcome"><meta charset')
+  if(file==='index.html'){
+   const cuts=await studioPlaylist(beta)
+   if(cuts)source=source.replace('<body>',()=>'<body><script type="application/json" id="studioCuts">'+cuts+'</script>')
+  }
   if(guest)source=source.replaceAll('/groove/music/','/groove/guest/music/').replace('/groove/city.js','/groove/guest/city.js')
   return new Response(beta?publicLabels(source):source,{headers:{...headers,'Content-Type':type}})
  }

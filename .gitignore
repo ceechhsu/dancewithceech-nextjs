@@ -48,3 +48,6 @@ next-env.d.ts
 
 # superpowers temp files
 .superpowers/
+
+# Studio excerpts are packaged with the game outside the public repository.
+/district/music/instrumental-*.mp3

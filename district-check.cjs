@@ -200,6 +200,26 @@ assert.ok(testKey)
 const signedBeta=await (await req(undefined,'index.html')).text()
 assert.match(signedBeta,/groove-welcome/)
 assert.doesNotMatch(signedBeta,/groove-test-shop/)
+const studioTracks=require('./district/studio-cuts.json')
+const hasPack=studioTracks.every(t=>fs.existsSync('district/music/'+t.slug+'.mp3'))
+for(const prefix of ['','guest/']){
+ const home=await (await req(undefined,prefix+'index.html')).text()
+ const playlist=home.match(/<script type="application\/json" id="studioCuts">([\s\S]*?)<\/script>/)
+ if(hasPack){
+  assert.deepEqual(JSON.parse(playlist[1]),studioTracks)
+  for(const t of studioTracks){
+   const clip=await req(undefined,prefix+'music/'+t.slug+'.mp3')
+   assert.equal(clip.status,200)
+   assert.equal(clip.headers.get('Content-Type'),'audio/mpeg')
+   assert.deepEqual(Buffer.from(await clip.arrayBuffer()),fs.readFileSync('district/music/'+t.slug+'.mp3'))
+  }
+ }else assert.equal(playlist,null)
+ for(const path of ['listen','studio-listen.html','studio-cuts.json','music/instrumental-25.mp3'])assert.equal((await req(undefined,prefix+path)).status,404)
+}
+process.env.GROOVE_STUDIO_INSTRUMENTALS='0'
+assert.doesNotMatch(await (await req(undefined,'guest')).text(),/studioCuts/)
+assert.equal((await req(undefined,'guest/music/instrumental-01.mp3')).status,404)
+delete process.env.GROOVE_STUDIO_INSTRUMENTALS
 assert.deepEqual(await (await req({action:'claim'},'welcome',guestCookie)).json(),{item:'neon',saved:true,signed:true})
 const importSave={ownerKey:testKey,revision:0,state:empty,importWelcome:true}
 assert.equal((await req(importSave)).status,409)
