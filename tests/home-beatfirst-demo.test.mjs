@@ -3,10 +3,17 @@ import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 const read = path => readFile(new URL(`../${path}`, import.meta.url), 'utf8');
 
-test('homepage offers the actual playable trainer instead of a screenshot', async () => {
- const home = await read('src/app/page.tsx');
- assert.match(home, /<HomeBeatFirstDemo studioEnabled=\{beatFirstStudioEnabled\(\)\}/);
- assert.doesNotMatch(home, /beatfirst-current-ui\.png|beatfirst-results\.jpg|15 beats/);
+test('the featured game offers a silent, controllable tour and free play', async () => {
+ const feature = await read('src/components/HomeGrooveDistrict.tsx');
+ assert.match(feature, /id="groove-district"/);
+ assert.match(feature, /href="\/groove">Play Free/);
+ assert.match(feature, /muted playsInline loop preload="none"/);
+ assert.match(feature, /prefers-reduced-motion/);
+ assert.match(feature, /Pause gameplay preview/);
+ for (const asset of ['district.mp4', 'district-mobile.mp4', 'poster.webp']) {
+   assert.ok(feature.includes('/groove-home/' + asset));
+   assert.ok((await readFile(new URL('../public/groove-home/' + asset, import.meta.url))).length > 0);
+ }
 });
 
 test('homepage sample reuses level one and provides a stop and full-trainer path', async () => {

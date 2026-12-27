@@ -6,7 +6,7 @@ new Function('require','exports',src)(key=>mocks[key]||require(key),out)
 return out
 }
 const scoring=load('lib/groove-score')
-const {empty,valid}=load('lib/district')
+const {empty,valid,purchaseTotal}=load('lib/district')
 const access=load('lib/owner-dashboard/access')
 let user=null,files={}
 const from=()=>{
@@ -18,16 +18,25 @@ const from=()=>{
  return {data:row?{revision:row.revision}:files[id]}
  }}
 }
-let rpcArgs
+let rpcArgs,dailyCalls=0,missingTable
 const studioClient=()=>({
  from(name){
-  if(name!=='groove_duels')return from()
+  if(name!=='groove_duels')return {...from(),limit:()=>({error:name===missingTable})}
   return {select(){return this},eq(){return this},async maybeSingle(){
    return {data:{a:require('crypto').createHash('sha256').update(testKey+tab).digest('hex'),seed:0,round_bars:4,expires:new Date(Date.now()+120000).toISOString()}}
   }}
  },
  async rpc(_,args){rpcArgs=args.args
- if(_==='groove_daily')return {data:{boxes:[{},{},{}],wear:['cap'],coins:25}}
+ if(_==='groove_welcome'){
+  assert.match(args.ticket,/^[a-f0-9]{64}$/)
+  return {data:{item:'neon',saved:!!args.who}}
+ }
+ if(_==='groove_welcome_import')return {data:{revision:args.args.revision+1,welcome:{item:'neon',saved:true}}}
+ if(_==='groove_welcome_meet'){
+  const outfit={...empty.style,hat:15,hair:11}
+  return {data:{peers:[{outfit:{...outfit},welcome:'cap'}],duel:{outfit:{...outfit}}}}
+ }
+ if(_==='groove_daily'){dailyCalls++;return {data:{boxes:[{},{},{}],wear:['cap'],coins:25}}}
  if(args.op==='save'){
  const old=files[args.who]
  if((old?.revision??0)!==args.args.revision)return {data:{stale:true}}
@@ -42,13 +51,40 @@ const crypto=require('node:crypto')
 const app=load('app/groove/[[...file]]/route',{'node:crypto':{...crypto,createHash(...args){
  const hash=crypto.createHash(...args)
  return {update(value){return value==='approved@example.org'?{digest:()=>fs.readFileSync('src/app/groove/[[...file]]/route.ts','utf8').match(/invited=new Set\(\['([a-f0-9]+)'/)[1]}:hash.update(value)}}
-}},'@/lib/groove-store':{storeStatus:async()=>({rare:[]}),openCheckout:async()=>null},'@/lib/groove-score':scoring,'@/lib/groove-login':load('lib/groove-login'),'@/auth':{auth:async()=>({user})},'@/lib/owner-dashboard/access':access,'@/lib/district':{empty,valid},'@/lib/beatfirst-engagement-config':{productionDatabaseHost:'prod.example.org',beatFirstStudioEnabled:()=>true,isBeatFirstStaging:()=>true,beatFirstStagingDatabase:()=>({url:'https://rpqzxwqylxoewhckcknp.supabase.co'})},'@/lib/beatfirst-studio-store':{studioClient,resolveStudioDatabaseConfig:()=>({url:'https://prod.example.org'})}})
-const req=(body,file='save')=>app.GET(new Request('https://example.org/groove/'+file,{method:body?'POST':'GET',headers:{'x-groove-tab':tab,origin:'https://example.org',host:'example.org','content-type':'application/json'},body:JSON.stringify(body)}),{params:{file:[file]}})
+}},'@/lib/groove-store':{storeStatus:async()=>({rare:[]}),openCheckout:async()=>null},'@/lib/groove-score':scoring,'@/lib/groove-login':load('lib/groove-login'),'@/auth':{auth:async()=>({user})},'@/lib/owner-dashboard/access':access,'@/lib/district':{empty,valid,purchaseTotal},'@/lib/beatfirst-engagement-config':{productionDatabaseHost:'prod.example.org',beatFirstStudioEnabled:()=>true,isBeatFirstStaging:()=>true,beatFirstStagingDatabase:()=>({url:'https://rpqzxwqylxoewhckcknp.supabase.co'})},'@/lib/beatfirst-studio-store':{studioClient,resolveStudioDatabaseConfig:()=>({url:'https://prod.example.org'})}})
+const req=(body,file='save',headers={})=>app.GET(new Request('https://example.org/groove/'+file,{method:body?'POST':'GET',headers:{'x-groove-tab':tab,origin:'https://example.org',host:'example.org','content-type':'application/json',...headers},body:JSON.stringify(body)}),{params:{file:[file]}})
 ;(async()=>{
 process.env.VERCEL_ENV='production'
 delete process.env.GROOVE_BETA_ENABLED
 assert.equal((await req()).status,404)
 process.env.GROOVE_BETA_ENABLED='1'
+delete process.env.GROOVE_HOME_PREVIEW
+assert.equal((await req(undefined,'ready')).status,204)
+for(const name of ['groove_welcome_gifts','groove_welcome_visitors']){
+ missingTable=name
+ assert.equal((await req(undefined,'ready')).status,502)
+}
+missingTable=undefined
+assert.match(await (await req(undefined,'guest')).text(),/groove-welcome/)
+assert.equal((await req({action:'status'},'welcome',{origin:'https://unrelated.example'})).status,403)
+const init=await req({action:'status'},'welcome')
+assert.deepEqual(await init.json(),{signed:false})
+const receipt=init.headers.get('set-cookie')
+assert.match(receipt,/^__Host-groove-intro=[a-f0-9-]{36}; Secure; Path=\/; HttpOnly; SameSite=Lax/)
+const guestCookie={cookie:receipt.split(';')[0]}
+assert.equal((await req({action:'open'},'welcome')).status,428)
+assert.equal((await req({action:'claim'},'guest/welcome',guestCookie)).status,403)
+assert.deepEqual(await (await req({action:'open'},'welcome',guestCookie)).json(),{item:'neon',saved:false,signed:false})
+assert.deepEqual(await (await req({action:'status'},'guest/welcome',guestCookie)).json(),{item:'neon',saved:false,signed:false})
+const meet={cmd:'poll',area:'city',x:0,z:0,yaw:0,tab,appearance:empty}
+const oldClient=await (await req(meet,'guest/meet')).json()
+const currentClient=await (await req(meet,'guest/meet',{'x-groove-wardrobe':'2'})).json()
+for(const player of [oldClient.peers[0],oldClient.duel]){
+ const {hat,hair,outfit,shoes}=player.outfit
+ assert.deepEqual([hat,hair,outfit,shoes],[1,0,0,0])
+}
+for(const player of [currentClient.peers[0],currentClient.duel])assert.deepEqual(player.outfit,{...empty.style,hat:15,hair:11})
+assert.equal(currentClient.peers[0].welcome,'cap')
 assert.equal((await req(undefined,'guest/hall-preview/lockers.webp')).status,404)
 const publicLogin=await (await req(undefined,'index.html')).text()
 assert.match(publicLogin,/Play as guest/)
@@ -81,7 +117,15 @@ assert.match(await (await req(undefined,'guest')).text(),/groove-test-shop/)
 assert.equal((await req(undefined,'guest/hall-preview/lockers.webp')).status,200)
 assert.match(await (await req(undefined,'guest')).text(),/guest\/city.js/)
 assert.match(await (await req(undefined,'guest/city.js')).text(),/guest\/music\/district.mp3/)
-for(const file of ['three.js','deal.bin','town.bin','ensemble.bin','streets.webp','facades.webp','music/district.mp3','music/1970.mp3'])assert.equal((await req(undefined,'guest/'+file)).status,200)
+for(const file of ['three.js','deal.bin','streets.webp','facades.webp','music/district.mp3','music/1970.mp3'])assert.equal((await req(undefined,'guest/'+file)).status,200)
+for(const file of ['town.bin','ensemble.bin','sprague.bin','derby.bin','tophat.bin','tinsley.bin']){
+ const res=await req(undefined,'guest/'+file)
+ assert.equal(res.status,200,file)
+ assert.equal(res.headers.get('content-type'),'application/octet-stream',file)
+ assert.equal(res.headers.get('content-encoding'),'gzip',file)
+ assert.deepEqual(Buffer.from(await res.arrayBuffer()),fs.readFileSync('district/'+file),file)
+}
+assert.equal((await req({},'guest/derby.bin')).status,404)
 for(const file of ['save','device','meet','name','../save'])assert.equal((await req(undefined,'guest/'+file)).status,404)
 assert.equal((await req({},'guest/city.js')).status,404)
 assert.equal((await req({},'checkout')).status,401)
@@ -91,9 +135,17 @@ assert.ok(valid({...empty,style:{...empty.style,outfit:10}},['zoot']))
 assert.ok(!valid({...empty,owned:[0]}))
 assert.ok(valid({...empty,points:25,owned:[0],style:{...empty.style,outfit:17}}))
 assert.ok(!valid({...empty,points:100,owned:[0,0]}))
-assert.ok(!valid({...empty,points:100,owned:[7]}))
+assert.ok(!valid({...empty,points:10000,owned:[24]}))
 const guestPoll={cmd:'poll',area:'city',x:0,z:0,yaw:0,tab,appearance:empty}
 assert.equal((await req(guestPoll,'guest/meet')).status,200)
+const chosen={...empty,style:{...empty.style,look:2,face:5,hair:11,hairTone:7,heightInches:84,weightLb:90}}
+assert.equal((await req({...guestPoll,appearance:chosen},'guest/meet')).status,200)
+assert.deepEqual(rpcArgs.outfit,chosen.style)
+assert.equal((await req({...guestPoll,appearance:{...chosen,style:{...chosen.style,face:6}}},'guest/meet')).status,400)
+for(const invalid of [{hair:12},{heightInches:59},{weightLb:301}]){
+ const appearance={...chosen,style:{...chosen.style,...invalid}}
+ assert.equal((await req({...guestPoll,appearance},'guest/meet')).status,400)
+}
 assert.equal((await req({...guestPoll,ownerKey:'fake'},'guest/meet')).status,400)
 assert.equal((await req({...guestPoll,cmd:'save'},'guest/meet')).status,400)
 assert.equal((await req(guestPoll,'guest/name')).status,404)
@@ -106,6 +158,21 @@ assert.equal((await req()).status,403)
 user.googleEmailVerified=true
 assert.equal((await req()).status,200)
 assert.equal(access.ownerAccess({user}),403)
+// First signed-in save (including guest appearance import) needs no daily clothing grant.
+user.googleSub='starter'
+const first=await (await req()).json()
+assert.deepEqual(first.state,empty)
+const callsBeforeStarter=dailyCalls
+assert.equal((await req({ownerKey:first.ownerKey,revision:0,state:chosen})).status,200)
+assert.equal(dailyCalls,callsBeforeStarter)
+assert.deepEqual((await (await req()).json()).state,chosen)
+for(const invalid of [{hair:12},{heightInches:85},{weightLb:89}]){
+ const state={...chosen,style:{...chosen.style,...invalid}}
+ assert.equal((await req({ownerKey:first.ownerKey,revision:1,state})).status,400)
+}
+assert.equal((await req({ownerKey:first.ownerKey,revision:1,state:{...chosen,style:{...chosen.style,outfit:20}}})).status,400)
+assert.equal(dailyCalls,callsBeforeStarter+1)
+assert.deepEqual((await (await req()).json()).state,chosen)
 user.googleSub='primary'
 user.email=access.DASHBOARD_OWNER_EMAIL
 assert.deepEqual((await (await req()).json()).state,empty)
@@ -130,11 +197,83 @@ assert.equal((await req()).status,403)
 user.googleEmailVerified=true
 testKey=(await (await req()).json()).ownerKey
 assert.ok(testKey)
+const signedBeta=await (await req(undefined,'index.html')).text()
+assert.match(signedBeta,/groove-welcome/)
+assert.doesNotMatch(signedBeta,/groove-test-shop/)
+assert.deepEqual(await (await req({action:'claim'},'welcome',guestCookie)).json(),{item:'neon',saved:true,signed:true})
+const importSave={ownerKey:testKey,revision:0,state:empty,importWelcome:true}
+assert.equal((await req(importSave)).status,409)
+assert.deepEqual(await (await req(importSave,'save',guestCookie)).json(),{revision:1,welcome:{item:'neon',saved:true}})
 assert.equal((await req({...beat,visitor:null,ownerKey:testKey},'activity')).status,204)
 assert.equal((await req({...beat,visitor:null,ownerKey:'different'},'activity')).status,403)
 assert.equal((await req({ownerKey:testKey},'gifts')).status,200)
 assert.equal((await req({ownerKey:testKey},'checkout')).status,404)
 assert.equal((await req({ownerKey:testKey,revision:0,state:{...empty,owned:[0],style:{...empty.style,hat:6}}})).status,200)
+// Existing customers keep their historic debit even when adding new items.
+const vintage={...empty,points:75,owned:[10],style:{...empty.style,shoes:7}}
+files[testKey]={revision:2,state:vintage}
+const saveShop=(revision,state)=>req({ownerKey:testKey,revision,state})
+assert.equal((await saveShop(2,vintage)).status,200)
+assert.equal(files[testKey].state.shopSpent,75)
+// Stale clients must reload before buying a retired all-color bundle.
+for(const bundle of [7,8]){
+ const stale={...vintage,owned:[10,bundle],points:1575}
+ assert.equal((await saveShop(3,stale)).status,409)
+ assert.equal((await saveShop(3,{...stale,shopSpent:bundle===7?1075:1575})).status,409)
+}
+const combined={...vintage,owned:[10,15],points:1075,style:{...vintage.style,hat:7}}
+assert.equal((await saveShop(3,{...combined,shopSpent:135})).status,400)
+assert.equal((await saveShop(3,{...combined,shopSpent:1075})).status,200)
+assert.equal((await saveShop(4,{...combined,shopSpent:1075,points:1045})).status,400)
+assert.equal((await saveShop(4,{...combined,shopSpent:1075})).status,200)
+assert.equal((await saveShop(5,empty)).status,400)
+assert.equal((await req({...beat,visitor:null,ownerKey:testKey,counters:{buyV2_10:1}},'activity')).status,204)
+assert.equal((await req({...beat,counters:{shop3:1}},'guest/activity')).status,204)
+assert.equal((await req({...beat,counters:{shop4:1}},'guest/activity')).status,400)
+for(let i=11;i<=14;i++){
+ const counters={shop3:1,['buyV2_'+i]:1}
+ assert.equal((await req({...beat,visitor:null,ownerKey:testKey,counters},'activity')).status,204)
+ assert.equal((await req({...beat,counters},'guest/activity')).status,400)
+ const style={...combined.style,bottom:i-10}
+ const price=[45,60,120,160][i-11]
+ const after={...combined,style,points:1075+price,shopSpent:1075+price,owned:[10,15,i]}
+ files[testKey]={revision:5,state:{...combined,shopSpent:1075}}
+ assert.equal((await saveShop(5,{...after,points:1075})).status,400)
+ assert.equal((await saveShop(5,after)).status,200)
+ assert.equal(files[testKey].state.style.bottom,i-10)
+ assert.equal(files[testKey].state.style.shoes,7)
+}
+for(const [offset,price] of [1000,1100,1200,1300,1500,1600,1700,2000,1900].entries()){
+ const id=15+offset,hat=7+offset
+ const counters={shop2:1,['buyV2_'+id]:1}
+ assert.equal((await req({...beat,visitor:null,ownerKey:testKey,counters},'activity')).status,204)
+ assert.equal((await req({...beat,counters},'guest/activity')).status,400)
+ files[testKey]={revision:1,state:empty}
+ const style={...empty.style,hat}
+ const purchase={...empty,points:price,style,owned:[id],shopSpent:price}
+ assert.equal((await saveShop(1,{...purchase,points:price-30})).status,400) // daily gift adds 25
+ assert.equal((await saveShop(1,{...purchase,shopSpent:price-5})).status,400)
+ assert.equal((await saveShop(1,purchase)).status,200)
+ assert.deepEqual((await (await req()).json()).state,purchase)
+ assert.equal((await saveShop(2,{...purchase,style:{...style,hat:7+(offset+1)%9}})).status,400)
+ assert.equal((await saveShop(2,purchase)).status,200)
+}
+assert.equal((await req({...beat,visitor:null,ownerKey:testKey,counters:{buyV2_24:1}},'activity')).status,400)
+const oldBundle={...empty,points:3500,owned:[7,9],shopSpent:3500,style:{...empty.style,shoes:6,hat:10}}
+files[testKey]={revision:1,state:oldBundle}
+assert.equal((await saveShop(1,{...oldBundle,owned:[7,9,18],shopSpent:4800,points:4800})).status,400)
+const withTopHat={...oldBundle,owned:[7,9,23],shopSpent:5400,points:5400,style:{...oldBundle.style,hat:15}}
+assert.equal((await saveShop(1,withTopHat)).status,200)
+assert.equal((await saveShop(2,{...withTopHat,style:{...withTopHat.style,hat:8}})).status,200)
+files[testKey]={revision:1,state:empty}
+const oxford={...empty,points:3900,shopSpent:3900,owned:[9],style:{...empty.style,shoes:6}}
+const oxfordCounters={shop1:1,buyV3_9:1}
+assert.equal((await req({...beat,visitor:null,ownerKey:testKey,counters:oxfordCounters},'activity')).status,204)
+assert.equal((await req({...beat,counters:oxfordCounters},'guest/activity')).status,400)
+assert.equal((await saveShop(1,{...oxford,shopSpent:2500})).status,409)
+assert.equal((await saveShop(1,{...oxford,points:3870})).status,400)
+assert.equal((await saveShop(1,oxford)).status,200)
+assert.equal(files[testKey].state.shopSpent,3900)
 const action={tab,area:'city',x:0,z:0,yaw:0,cmd:'score',match_id:tab,ownerKey:testKey,pts:100}
 assert.equal((await req(action,'meet')).status,400)
 assert.equal((await req({...action,taps:[0,0]},'meet')).status,400)

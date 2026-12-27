@@ -232,17 +232,86 @@ dialog.exhibition[open]{display:flex;flex-direction:column}
 .exhibition .gold{background:var(--ink);color:#181424}
 </style>
 <style>
-#starters{padding:4px 5px;color:#fff;text-align:left}
-.starterHeading,.editHeading{font-size:14px;font-weight:750;display:flex;align-items:center;justify-content:space-between;margin:6px 0 10px}
-.starterHeading button{background:none;color:#78fbe0;margin:0;font-size:12px;padding:4px}
-.lineup{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
-.lineup button{position:relative;overflow:hidden;margin:0;background:#241e38;color:white;border:1px solid #594d70;padding:0 0 6px;border-radius:12px;display:grid;gap:2px;text-align:center;font-size:14px}
-.lineup img{width:100%;aspect-ratio:1.35;object-fit:cover;border-bottom:2px solid var(--accent);margin-bottom:3px}
-.lineup small{color:#ddd7ea;font-weight:500;font-size:11px;text-transform:none;letter-spacing:0}
-.lineup button[aria-pressed=true]{border-color:#72ffdf;background:#18443e}
-.lineup button[aria-pressed=true]:after{content:"✓";position:absolute;right:4px;top:4px;background:#72ffdf;color:#13241f;border-radius:50%;width:20px;line-height:20px}
-.editHeading{margin:16px 0 3px;color:#72ffdf}
-@media(max-width:470px){.lineup img{aspect-ratio:1.6}.lineup button{font-size:12px}}
+/* Edit Avatar shares the shop mirror, but keeps tabs and save controls in view. */
+.closet[open]:has(.editor){width:min(910px,96vw);height:min(695px,95dvh);max-height:95dvh;grid-template-columns:44% 56%;background:#1b142d;outline:1px solid #ffffff18}
+.closet:has(.editor) #glass{border:2px solid #f5c86d;border-radius:21px}
+.closet:has(.editor) #orbitTools{grid-template-columns:minmax(0,1fr) auto auto auto;background:#211933;gap:4px}
+.closet:has(.editor) #orbitTools :is(button,#pose){padding:6px 8px}
+.closet:has(.editor) #orbitReset{width:36px}
+#rack.editor{--aqua:#72ffdf;--soft:#c9bddf;--raised:#35294d;--rule:#ffffff19;--row:44px;padding:12px 20px 15px;text-align:left;gap:10px}
+.editor .top,.editor .editActions,.editTabs{flex-shrink:0;align-items:center;gap:8px}
+.editor .top h2{margin:0 auto 0 0;font:italic 900 25px/1.1 system-ui;letter-spacing:-1px}
+.editor button{margin:0;display:inline-flex;align-items:center;justify-content:center;gap:6px;box-shadow:none;font-size:14px;min-height:40px;touch-action:manipulation}
+.editor :focus-visible{outline:2px solid #ffe27f;outline-offset:-2px}
+.editor [hidden]{display:none!important}
+.editor svg{width:18px;height:18px;flex-shrink:0}
+.editor .top button{padding:6px 12px;background:#302641;color:var(--aqua);font-size:13px}
+.editor .top #cancel{width:40px;padding:0;color:white}
+.editTabs,.editActions{display:grid;grid-template-columns:1fr 1fr}
+.editTabs{border-radius:14px;background:#100d1f;padding:4px}
+.editTabs button{border-radius:10px;color:var(--soft);padding:6px;background:none;font-weight:750}
+.editTabs [aria-selected=true]{color:#152638;background:var(--aqua)}
+.editor #garments{overscroll-behavior:contain;padding-right:4px;scrollbar-color:#60517d transparent}
+.guestIdentity{padding:4px 0;color:var(--soft);font-size:12px;font-weight:500}
+.editor .editLabel{display:flex;align-items:center;justify-content:space-between;margin:0 0 6px;font-size:13px}
+.editor .editLabel span{color:var(--soft);font-weight:500}
+.editor .editChoices{margin:9px 0}
+.editor .pickRow{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:5px}
+.editor .pickRow button{font-size:13px;border-radius:9px;background:var(--raised);padding:0 2px;border:1px solid #ffffff0c}
+.editor .pickRow [aria-pressed=true]{color:var(--aqua);background:#1e4149;border-color:var(--aqua)}
+.editor .faceChoices button{display:flex;flex-direction:column;gap:3px;padding:6px 0;font-size:11px;letter-spacing:-.2px}
+.editor .faceChoices svg{width:26px;height:26px}
+.editor .pigments .pickRow{gap:0}
+.editor .pigments .pickRow button{min-height:38px;border:0;background:none;padding:4px}
+.editor .pigments button i{display:block;width:100%;height:29px;background:var(--pigment);border:1px solid #ffffff30;border-radius:16px}
+.editor .pigments [aria-pressed=true] i{outline:2px solid var(--aqua);outline-offset:2px}
+.editor .pigments [aria-pressed=true] i:before{content:'✓';display:grid;place-items:center;margin:4px auto;background:#161124a8;border-radius:50%;width:18px;height:18px;color:white;font:bold 12px system-ui}
+.editor #garments label{min-height:var(--row);gap:8px;text-transform:none;padding:4px 0;border-bottom:1px solid var(--rule);font-size:13px}
+.editor #garments label>span{display:flex;align-items:center;gap:7px;white-space:nowrap}
+.editor #garments label svg{color:var(--aqua)}
+.editor #garments select{min-width:0;width:64%;min-height:36px;border:1px solid #ffffff0e;background:var(--raised);font:600 14px system-ui;padding:6px 10px;cursor:pointer;text-overflow:ellipsis}
+.editor #garments select:disabled{color:var(--soft);opacity:1;-webkit-text-fill-color:var(--soft);background:transparent;border:none;text-align:right;appearance:none;padding-right:0;cursor:default}
+.editor .editMeasure{display:grid;grid-template-columns:49px 36px minmax(0,1fr) 36px 51px;align-items:center;gap:5px;min-height:max(46px,var(--row));border-bottom:1px solid var(--rule);font-size:13px}
+.editor #garments .editMeasure input{accent-color:var(--aqua);touch-action:pan-y;min-width:0;width:100%;margin:0;cursor:pointer;height:40px}
+.editor .editMeasure button{padding:0;background:var(--raised);border-radius:10px;min-height:36px;font:600 18px/1 system-ui;color:var(--aqua)}
+.editor .editMeasure button:disabled{opacity:.35}
+.editor .editMeasure output{text-align:right;color:var(--aqua);font-variant-numeric:tabular-nums;white-space:nowrap}
+.editor #nameEdit{padding:0;background:none}
+.editor #nameEdit div{font-size:11px;margin:4px 0;font-weight:500}
+.editor #info{color:#ffcd7b;text-align:center;padding:0}
+.editor #info:empty{display:none}
+.editor .editActions{margin-top:auto;border-top:1px solid var(--rule);padding-top:10px;grid-template-columns:2fr 3fr}
+.editor .editActions button{min-height:44px;padding:8px}
+.editor #wardrobe label{min-height:56px}
+.editor .editGift{background:#45355f;color:#ffe58a;width:100%;padding:6px}
+.closetHint,.closetStars{font-size:13px;color:var(--soft);line-height:1.45;padding:12px 0 0}
+.closetStars{color:#ffda67}
+@media(max-width:760px),(max-height:590px){
+ #rack.editor{padding:6px 12px 9px;gap:6px}
+ .editor .top h2{font-size:20px;letter-spacing:-.7px}
+ .editor .top button{min-height:36px;padding:5px 9px;font-size:12px}
+ .editor .top #cancel{width:36px}
+ .editor .editActions{padding-top:5px}
+ .editor .faceChoices button{font-size:10px}
+ .editor .pickRow{gap:3px}
+ .editor .bodyTypes button{font-size:12px}
+ .closet:has(.editor) #orbitTools :is(#pose,button){padding:5px;font-size:11px}
+}
+@media(orientation:portrait) and (max-width:650px){
+ .closet[open]:has(.editor){grid-template-columns:100%;grid-template-rows:41% 59%;height:96dvh;max-height:96dvh}
+}
+@media(max-height:480px),(max-width:370px){
+ #rack.editor{gap:4px;padding:5px 8px}
+ .editor .top h2{font-size:18px}
+ .editor .top,.editor .editActions{gap:4px}
+ .editor .editActions button,.editor .editTabs button{min-height:36px;font-size:13px;padding:4px}
+ .editor .faceChoices button{font-size:9px}
+ .editor .editLabel{font-size:12px;margin-bottom:3px}
+ .editor .top button{min-height:33px}
+ .editor .pigments .pickRow button{padding:3px}
+ .closet:has(.editor) #orbitTools{padding:3px;gap:2px}
+ .closet:has(.editor) #orbitTools :is(button,#pose){font-size:11px;padding:4px;min-height:36px}
+}
 .timingGuide{position:absolute;inset:0 0 16%;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:min(2cqh,9px);font:700 clamp(10px,min(11cqw,7cqh),16px)/1.15 system-ui;background:#180f2bed;text-align:center}
 .timingGuide strong{max-width:96%;text-wrap:balance}
 #lane .timingGuide .beat{position:static;transform:none;width:65%;height:min(17cqh,36px);min-height:0;box-shadow:none;border:0;border-radius:5px}
@@ -266,12 +335,26 @@ dialog.exhibition[open]{display:flex;flex-direction:column}
 .cityPlan #pin{pointer-events:none;z-index:1;width:15px;height:15px;color:transparent;background:#42ffc2;box-shadow:0 0 0 5px #47ffdb42}
 .atlas #travelTo{min-height:40px}
 .shopTools{display:flex;align-items:center;justify-content:space-between;gap:5px;margin:3px 0}
+.shopTools #pairedShop{flex:none;color:#82ffe0;background:#23333e;border:1px solid #4f9f99;padding:7px 10px;margin:0 4px 0 0;font-size:12px;line-height:1.25;border-radius:10px}
+.shopTools #pairedShop:hover,.shopTools #pairedShop:focus-visible{background:#76ffda;color:#17142b}
 #orbitTools #spinFit{border:1px solid #dfb960;white-space:nowrap}
 @media(max-width:360px),(max-height:400px){.shopTools #wallet{padding:2px;font-size:12px}}
-#wallet{font-size:14px;text-align:left;color:#ffda55;padding:8px}
+#wallet{display:block;font:750 14px system-ui;letter-spacing:normal;text-align:left;color:#ffda55;padding:8px;font-variant-numeric:tabular-nums}
+.hatSwatches:not([hidden]){display:flex;align-items:center;justify-content:space-between;margin:2px auto 6px;width:97%;max-width:385px;gap:1px}
+.hatSwatches strong{display:block;font:700 12px system-ui;letter-spacing:normal;min-width:42px;text-align:left}
+.hatSwatches button{border:0;background:none;padding:5px 0;margin:0;box-shadow:none;min-width:0;flex:1;display:grid;gap:5px;place-items:center;touch-action:manipulation;font:700 11px/1.2 system-ui;font-variant-numeric:tabular-nums;color:#ffda55}
+.hatSwatches button[aria-pressed=true]{color:#72ffdd}
+.hatSwatches button:before{content:"";background:var(--shade);width:clamp(20px,5vw,29px);aspect-ratio:1;border-radius:50%;border:1px solid #ffffff80;box-shadow:inset 0 3px 5px #ffffff33}
+.hatSwatches button[aria-pressed=true]:before{outline:2px solid #72ffdd;outline-offset:2px}
 #garments .product{display:flex;align-items:center;text-align:left;gap:7px;width:97%;border:1px solid #ffffff32;padding:12px 8px;margin:4px auto;font-size:13px;border-radius:12px;background:#31264a}
 #garments .product:before{content:"";width:20px;height:20px;flex-shrink:0;border-radius:50%;background:var(--tint);box-shadow:inset 0 2px 3px #ffffff4d}
 #garments .product span{margin-left:auto;white-space:nowrap;color:#ffda55}
+#garments .product.tiered{padding:7px 10px;gap:10px;line-height:1.16}
+#garments .tiered b{display:grid;gap:3px;min-width:0;white-space:normal}
+#garments .tiered em{display:flex;align-items:center;gap:5px;font:800 10px/1.1 system-ui;letter-spacing:1px;color:var(--tier);text-transform:uppercase}
+#garments .tiered em:before{content:"";width:6px;height:6px;transform:rotate(45deg);background:currentColor}
+#garments .tiered span{font-variant-numeric:tabular-nums}
+@media(max-width:365px),(max-height:415px){#garments .product.tiered{padding:6px;gap:6px;font-size:12px}}
 #garments .product[aria-pressed=true]{border-color:#72ffdd;background:#334154}
 @media(max-height:510px){.cityPlan{height:170px}.atlas #summary{margin:4px;font-size:12px}.cityPlan button{min-height:34px;font-size:12px}.atlas .blocks button{padding:5px 0;writing-mode:horizontal-tb;transform:none;font-size:10px}}
 .fluxChat{display:grid;gap:5px;margin:8px 0 14px}

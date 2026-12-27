@@ -48,9 +48,45 @@ test('Pacific days, repeat players, peak hours, conversion, retention, pass rate
  assert.equal(r.levels[0].finished,2)
  assert.equal(r.levels[0].passes,1)
  assert.equal(r.items[0].spent,25)
+ const sales=api.grooveReport([row('2026-12-01',{counters:{shop0:2,shop1:3,buy10:1,buyV2_10:1,buy7:1,buyV2_7:1}})],'2026-12-03','2026-12-01',1)
+ assert.deepEqual(sales.shops.find(s=>s.name==='Above the Belt'),{name:'Above the Belt',visits:2})
+ assert.deepEqual(sales.shops.find(s=>s.name==='Fancy Footwork'),{name:'Fancy Footwork',visits:3})
+ assert.equal(sales.items.find(i=>i.name==='Felt derby').spent,1060)
+ assert.deepEqual(sales.items.find(i=>i.name==='Purple Sprague loafers'),{name:'Purple Sprague loafers',quantity:2,spent:5075})
  assert.equal(r.studios[0].name,'Running Man')
  assert.equal(r.opponents[0].name,'Dead Fool')
  assert(!JSON.stringify(r).includes('guest-browser'))
+})
+
+test('Below the Belt reports visits and coin sales separately from tops, shoes and hats',()=>{
+ const row={person:'account',visit:'one',guest:false,active_ms:30000,label:'Gold',started:'2026-12-01T08:05:00Z',updated:'2026-12-01T08:05:30Z',
+  counters:{shop0:1,shop1:2,shop2:3,shop3:4,buyV2_11:1,buyV2_12:1,buyV2_13:1,buyV2_14:1}}
+ const report=api.grooveReport([row],'2026-12-03','2026-12-01',1)
+ assert.deepEqual(report.shops.map(s=>[s.name,s.visits]),[['Above the Belt',1],['Fancy Footwork',2],['Off The Top',3],['Below the Belt',4]])
+ assert.deepEqual(report.items.filter(i=>i.quantity).map(i=>[i.name,i.spent]),[
+  ['Harbor denim jeans',45],['Varsity shorts',60],['Olive cargo pants',120],['Violet track pants',160]
+ ])
+})
+
+test('Off The Top counts each color independently and preserves past bundles and all Tinsley prices',()=>{
+ const row={person:'account',visit:'one',guest:false,active_ms:30000,label:'Gold',started:'2026-12-01T08:05:00Z',updated:'2026-12-01T08:05:30Z'}
+ const counters={buy7:1,buy8:1,buy9:1,buyV2_7:1,buyV2_8:1,buyV2_9:1,buyV3_9:1}
+ const variants=[
+  ['Felt derby · Black',1000],['Felt derby · White',1100],['Felt derby · Brown',1200],['Felt derby · Purple',1300],
+  ['Classic top hat · Black',1500],['Classic top hat · White',1600],['Classic top hat · Brown',1700],
+  ['Classic top hat · Purple',2000],['Classic top hat · Blue',1900]
+ ]
+ for(let i=0;i<variants.length;i++)counters['buyV2_'+(15+i)]=1
+ const report=api.grooveReport([{...row,counters},{...row,person:'second',visit:'two',counters:{buyV2_22:1,buyV3_9:1}}],'2026-12-03','2026-12-01',1)
+ const sold=report.items.filter(i=>i.quantity)
+ for(const [name,price] of variants){
+  const quantity=name==='Classic top hat · Purple'?2:1
+  assert.deepEqual(sold.find(i=>i.name===name),{name,quantity,spent:quantity*price})
+ }
+ assert.equal(sold.length,variants.length+3)
+ assert.deepEqual(sold.find(i=>i.name==='Felt derby'),{name:'Felt derby',quantity:2,spent:1060})
+ assert.deepEqual(sold.find(i=>i.name==='Classic top hat'),{name:'Classic top hat',quantity:2,spent:1575})
+ assert.deepEqual(sold.find(i=>i.name==='Tinsley Wingtip Oxford'),{name:'Tinsley Wingtip Oxford',quantity:4,spent:10375})
 })
 
 test('the report authorizes before reading, isolates staging, paginates, and exposes no raw account IDs',async()=>{

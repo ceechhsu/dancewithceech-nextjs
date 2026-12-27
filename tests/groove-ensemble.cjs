@@ -81,3 +81,36 @@ test('Nova and Rio cycle all six studio dances without mirroring or jumping betw
   }
  }
 })
+
+test('Blender garment meshes map to valid runtime fabric slots',()=>{
+ for(let id=1;id<=12;id++){
+  const mesh=library.parts.get(0xd7c10000+id)
+  assert.ok(mesh&&mesh.n>50)
+  assert.equal(mesh.hip,0)
+  assert.ok(mesh.dye.every(k=>k<=(id===1||id===10?6:5)))
+  assert.ok(mesh.idx.every(i=>i<mesh.n))
+ }
+})
+
+test('all four bottoms preserve every Blender waist seam and bend into the matching shin',async()=>{
+ const T=await import('../district/three.js')
+ const cut=Function('T','dyesFor',slice('const bottomCuts=','function bindEnsemble(')+';return tailoredLeg')(T,s=>s.split(' ').map(h=>new T.Color('#'+h)))
+ for(const raw of library.parts.values()){
+  if(!raw.hip)continue
+  // The exported hip uses 32 vertices per ring, ordered from the waist down.
+  assert.ok(raw.dye.every((k,j)=>k===j))
+  const seam=11*32
+  for(let style=1;style<=4;style++){
+   const part=cut(raw,style)
+   assert.equal(cut(raw,style),part)
+   assert.deepEqual(part.p.subarray(0,seam*3),raw.p.subarray(0,seam*3))
+   assert.deepEqual(part.w.subarray(0,seam),raw.w.subarray(0,seam))
+   assert.ok(part.p.every(Number.isFinite)&&part.normal.every(Number.isFinite))
+   assert.ok(part.idx.length<2500*3&&part.idx.every(i=>i<part.n))
+   assert.ok(part.second.every(j=>j===1||j===raw.hip+1))
+   assert.ok(part.w.some((w,j)=>part.second[j]===raw.hip+1&&w>0&&w<255))
+   assert.ok(part.dye.every(k=>k<=5))
+   assert.equal(part.dye.includes(5),style===2,'only the shorts expose skin')
+  }
+ }
+})

@@ -10,10 +10,21 @@ export const localDay=(iso:string)=>date.format(new Date(iso))
 export const shift=(day:string,offset:number)=>new Date(Date.parse(day+'T12:00Z')+offset*86400000).toISOString().slice(0,10)
 export const studios=['Two-Step','Roger Rabbit','Running Man','Twirl & Lock','Leo Walk','Skeeter Rabbit → Scooby Doo']
 const opponents=['Nova','Rio','Multiplayer','Backpack Kid','Dead Fool']
-const catalog=[
- ['Sunset tour jacket',25],['Electric violet suit',55],['Lime varsity jacket',85],
- ['Cobalt runners',25],['Solar high-tops',60],['Cherry snapback',20],['Lagoon bucket hat',45]
-] as const
+// Each sale counter retains its price at purchase. Original hat bundles
+// stay separate from individually purchased colors in historical reports.
+const catalog:[name:string,prices:Record<string,number>][]=[
+ ['Sunset tour jacket',{buy0:25}],['Electric violet suit',{buy1:55}],['Lime varsity jacket',{buy2:85}],
+ ['Cobalt runners',{buy3:25}],['Solar high-tops',{buy4:60}],['Cherry snapback',{buy5:20}],['Lagoon bucket hat',{buy6:45}],
+ ['Felt derby',{buy7:60,buyV2_7:1000}],['Classic top hat',{buy8:75,buyV2_8:1500}],
+ ['Tinsley Wingtip Oxford',{buy9:75,buyV2_9:2500,buyV3_9:3900}],['Purple Sprague loafers',{buy10:75,buyV2_10:5000}],
+ ['Harbor denim jeans',{buyV2_11:45}],['Varsity shorts',{buyV2_12:60}],
+ ['Olive cargo pants',{buyV2_13:120}],['Violet track pants',{buyV2_14:160}],
+ ['Felt derby · Black',{buyV2_15:1000}],['Felt derby · White',{buyV2_16:1100}],
+ ['Felt derby · Brown',{buyV2_17:1200}],['Felt derby · Purple',{buyV2_18:1300}],
+ ['Classic top hat · Black',{buyV2_19:1500}],['Classic top hat · White',{buyV2_20:1600}],
+ ['Classic top hat · Brown',{buyV2_21:1700}],['Classic top hat · Purple',{buyV2_22:2000}],
+ ['Classic top hat · Blue',{buyV2_23:1900}]
+]
 const tally=()=>({guests:new Set<string>(),accounts:new Set<string>(),converted:new Set<string>(),sessions:new Set<string>(),ms:0})
 function count(bin:ReturnType<typeof tally>,r:Activity) {
   bin[r.guest?'guests':'accounts'].add(r.person)
@@ -76,8 +87,16 @@ export function grooveReport(rows:Activity[],today:string,end:string,length:numb
  const levels=Array.from({length:24},(_,i)=>({
   level:i+1,studio:studios[Math.floor(i/4)],attempts:amount('start'+i),passes:amount('pass'+i),finished:amount('pass'+i)+amount('fail'+i)
  }))
- const shops=['Streetwear','Sneakers','Hats'].map((name,i)=>({name,visits:amount('shop'+i)}))
- const items=catalog.map(([name,price],i)=>({name,quantity:amount('buy'+i),spent:price*amount('buy'+i)})).sort((a,b)=>b.quantity-a.quantity)
+ const shops=['Above the Belt','Fancy Footwork','Off The Top','Below the Belt'].map((name,i)=>({name,visits:amount('shop'+i)}))
+ const items=catalog.map(([name,prices])=>{
+   let quantity=0,spent=0
+   for(const [key,price] of Object.entries(prices)){
+     const sold=amount(key)
+     quantity+=sold
+     spent+=price*sold
+   }
+   return {name,quantity,spent}
+ }).sort((a,b)=>b.quantity-a.quantity)
  return {days,first,end,today,people,totals:totals(all),daily:days.map(day=>({day,...totals(daily.get(day)!)})),
   hours,retention,levels,shops,items,
   studios:studios.map((name,i)=>({name,visits:amount('studio'+i)})).sort((a,b)=>b.visits-a.visits),

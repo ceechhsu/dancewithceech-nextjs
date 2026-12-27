@@ -5,8 +5,8 @@ import {ownerAccess} from '@/lib/owner-dashboard/access'
 import {beatFirstStagingDatabase,isBeatFirstStaging,productionDatabaseHost,beatFirstStudioEnabled} from '@/lib/beatfirst-engagement-config'
 import {battleScore} from '@/lib/groove-score'
 import {resolveStudioDatabaseConfig,studioClient} from '@/lib/beatfirst-studio-store'
-import {empty,valid} from '@/lib/district'
-import {createHash} from 'node:crypto'
+import {empty,valid,purchaseTotal} from '@/lib/district'
+import {createHash,randomUUID} from 'node:crypto'
 import {readFile} from 'node:fs/promises'
 import path from 'node:path'
 export const dynamic='force-dynamic'
@@ -16,20 +16,24 @@ type Context={params:Promise<{file?:string[]}>}
 function publicLabels(source:string){
  return source.replaceAll('PRIVATE PREVIEW','BETA').replaceAll('Private preview','Beta').replace('approved Google','Google')
 }
+// Production beta and the isolated homepage preview use the same gift flow.
+const welcomeActive=(beta:boolean)=>beta||process.env.GROOVE_HOME_PREVIEW==='1'
+const compressedMeshes=new Set(['ensemble.bin','sprague.bin','town.bin','derby.bin','tophat.bin','tinsley.bin'])
 async function asset(file:string,req:Request,beta:boolean,guest=false){
  if(!beta&&req.method==='GET'&&/^hall-preview\/(lockers\.webp|(?:rock-steady-crew|electric-boogaloos|elite-force-crew)\.jpg)$/.test(file)){
   const photo=await readFile(path.join(process.cwd(),'district',file)).catch(()=>null)
   return photo?new Response(new Uint8Array(photo),{headers:{...headers,'Content-Type':file.endsWith('.webp')?'image/webp':'image/jpeg'}}):error(404)
  }
- if(req.method!=='GET'||! /^(index\.html|city\.js|activity\.js|deal\.bin|ensemble\.bin|town\.bin|(?:streets|facades)\.webp|three\.js|three-license\.txt|music\/[\w-]+\.mp3)$/.test(file))return error(404)
+ if(req.method!=='GET'||(!compressedMeshes.has(file)&&! /^(index\.html|city\.js|activity\.js|deal\.bin|(?:streets|facades)\.webp|three\.js|three-license\.txt|music\/[\w-]+\.mp3)$/.test(file)))return error(404)
  const data=await readFile(path.join(process.cwd(),'district',file)).catch(()=>null)
  if(!data)return error(404)
  if(file.endsWith('.webp'))return new Response(new Uint8Array(data),{headers:{...headers,'Content-Type':'image/webp'}})
- if(file==='ensemble.bin'||file==='town.bin')return new Response(new Uint8Array(data),{headers:{...headers,'Content-Type':'application/octet-stream','Content-Encoding':'gzip'}})
+ if(compressedMeshes.has(file))return new Response(new Uint8Array(data),{headers:{...headers,'Content-Type':'application/octet-stream','Content-Encoding':'gzip'}})
  const type=file==='deal.bin'?'application/octet-stream':file.endsWith('.mp3')?'audio/mpeg':file.endsWith('.js')?'text/javascript':file.endsWith('.txt')?'text/plain':'text/html'
  if(file==='index.html'||file==='city.js'){
   let source=data.toString('utf8')
   if(!beta&&file==='index.html')source=source.replace('<meta charset','<meta name="groove-test-shop"><meta charset')
+  if(welcomeActive(beta)&&file==='index.html')source=source.replace('<meta charset','<meta name="groove-welcome"><meta charset')
   if(guest)source=source.replaceAll('/groove/music/','/groove/guest/music/').replace('/groove/city.js','/groove/guest/city.js')
   return new Response(beta?publicLabels(source):source,{headers:{...headers,'Content-Type':type}})
  }
@@ -40,12 +44,17 @@ async function handle(req:Request,ctx:Context){
  const beta=process.env.VERCEL_ENV==='production'&&process.env.GROOVE_BETA_ENABLED==='1'&&beatFirstStudioEnabled()
  if(!preview&&!beta)return error(404)
  const file=(await ctx.params).file?.join('/')||'index.html'
+ const welcomeEnabled=welcomeActive(beta)
+ const welcomeRequest=welcomeEnabled&&(file==='welcome'||file==='guest/welcome')&&req.method==='POST'
+ const receipt=req.headers.get('cookie')?.match(/(?:^|;\s*)__Host-groove-intro=([a-f0-9-]{36})(?:;|$)/)?.[1]
+ const hashReceipt=(value:string)=>createHash('sha256').update('welcome:'+value).digest('hex')
+ const ticket=receipt?hashReceipt(receipt):null
  const gift=(file==='guest/gifts'||file==='gifts')&&req.method==='POST'
  const crewVisitsEnabled=false
  const legends=crewVisitsEnabled&&preview&&(file==='guest/legends'||file==='legends')&&req.method==='POST'
  const tracking=(file==='activity'||file==='guest/activity')&&req.method==='POST'
  const guestMeet=(tracking&&file==='guest/activity')||(legends&&file==='guest/legends')||(file==='guest/meet'&&req.method==='POST')||(gift&&file==='guest/gifts')
- if(!guestMeet&&(file==='guest'||file.startsWith('guest/')))return asset(file.slice(6)||'index.html',req,beta,true)
+ if(!guestMeet&&!welcomeRequest&&(file==='guest'||file.startsWith('guest/')))return asset(file.slice(6)||'index.html',req,beta,true)
  const config=beta?resolveStudioDatabaseConfig(process.env):beatFirstStagingDatabase()
  if(!config||new URL(config.url).origin!=='https://'+(beta?productionDatabaseHost:'rpqzxwqylxoewhckcknp.supabase.co'))return error(503)
  const table=()=>studioClient().from('groove_preview_saves')
@@ -58,16 +67,50 @@ async function handle(req:Request,ctx:Context){
  if(guests.error)return error(502)
  const gifts=await studioClient().from('groove_gifts').select('slot',{head:true}).limit(1)
  if(gifts.error)return error(502)
- for(const name of ['three.js','city.js','index.html','ensemble.bin','deal.bin','town.bin','streets.webp','facades.webp'])if(!(await readFile(path.join(process.cwd(),'district',name))).length)return error(500)
+ if(welcomeEnabled){
+  const [prizes,visitors]=await Promise.all([
+   studioClient().from('groove_welcome_gifts').select('prize',{head:true}).limit(1),
+   studioClient().from('groove_welcome_visitors').select('touched',{head:true}).limit(1)
+  ])
+  if(prizes.error||visitors.error)return error(502)
+ }
+ for(const name of ['three.js','city.js','index.html','deal.bin',...compressedMeshes,'streets.webp','facades.webp'])if(!(await readFile(path.join(process.cwd(),'district',name))).length)return error(500)
  return error(check.error?502:204)
  }
- const session=guestMeet?null:await auth()
+ const session=guestMeet||file==='guest/welcome'?null:await auth()
  const access=ownerAccess(session)
  if(file==='index.html'&&(access===401||new URL(req.url).searchParams.get('switch')==='1'))return new Response(beta?publicLabels(guestLogin):guestLogin,{headers:{...headers,'Content-Type':'text/html; charset=utf-8'}})
  const user=session?.user as {googleSub?:string,googleEmailVerified?:boolean,email?:string}|undefined
  const invited=new Set(['2264e1ab0477489a4bb9bddcb9e9714b3ebe1abd7cf39e94cb990938dfb39df2', 'c8768b6a9bf27f910b7e45bb0beafa2a6085ce61ac1172f1532dfcb13abc00b0', 'b1acc12b19df25ef18da5d75ff073c41992cc24b149dad47f3de7c8ce610f0b3'])
  const verified=user?.googleEmailVerified===true&&typeof user.googleSub==='string'&&/^[a-zA-Z0-9_-]{1,255}$/.test(user.googleSub)&&!!user.email?.trim()
  const allowed=beta||invited.has(createHash('sha256').update(user?.email?.trim().toLowerCase()||'').digest('hex'))
+ if(welcomeRequest){
+  if(req.headers.get('origin')!=='https://'+req.headers.get('host')||req.headers.get('content-type')!=='application/json')return error(403)
+  const raw=await req.text()
+  if(raw.length>300)return error(413)
+  const {action,ownerKey}=JSON.parse(raw)||{}
+  if(!['status','open','wear','hide','claim'].includes(action))return error(400)
+  const signed=file==='welcome'&&(access===200||(verified&&allowed))
+  const who=signed?createHash('sha256').update('groove:'+user!.googleSub).digest('hex'):null
+  const tab=req.headers.get('x-groove-tab')||''
+  if(action==='claim'&&!who)return error(403)
+  if((ownerKey!==undefined||who&&['wear','hide'].includes(action))&&ownerKey!==who)return error(409)
+  if(!ticket&&!who&&action!=='status')return error(428)
+  if(file==='guest/welcome'&&!ticket&&action==='status')return Response.json({signed:false},{headers})
+  const fresh=!receipt&&!who?randomUUID():null
+  const ownTicket=hashReceipt('account:'+who)
+  const key=ticket||(fresh?hashReceipt(fresh):ownTicket)
+  const device=who&&tab?createHash('sha256').update(who+tab).digest('hex'):null
+  if(fresh&&action==='status'){
+   return Response.json({signed:false},{headers:{...headers,'Set-Cookie':'__Host-groove-intro='+fresh+'; Secure; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000'}})
+  }
+  const operation=(ticket:string)=>studioClient().rpc('groove_welcome',{ticket,who,action,device})
+  let result=await operation(key)
+  if(result.data?.used&&who&&action==='open')result=await operation(ownTicket)
+  if(result.error||!result.data)return error(503)
+  if(result.data.paused)return error(423)
+  return Response.json({...result.data,signed},{headers})
+ }
  if(!guestMeet&&access!==200&&!(verified&&allowed))return error(access)
  const tabHeader=req.headers.get('x-groove-tab')||''
  if(guestMeet&&!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(tabHeader))return error(403)
@@ -86,7 +129,7 @@ async function handle(req:Request,ctx:Context){
   if(!uuid(visit)||!uuid(bucket)||!Number.isInteger(seq)||seq<1||seq>10000||
      !Number.isInteger(ms)||ms<0||ms>3600000||!counters||typeof counters!=='object'||Array.isArray(counters))return error(400)
   for(const [key,n] of Object.entries(counters)){
-   if(!/^(?:(?:start|fail|pass)(?:[0-9]|1[0-9]|2[0-3])|studio[0-5]|shop[0-2]|buy[0-6]|(?:battle|round)[1-5])$/.test(key)||
+   if(!/^(?:(?:start|fail|pass)(?:[0-9]|1[0-9]|2[0-3])|studio[0-5]|shop[0-3]|buy(?:[0-9]|10|V2_(?:[7-9]|1[0-9]|2[0-3])|V3_9)|(?:battle|round)[1-5])$/.test(key)||
     typeof n!=='number'||!Number.isInteger(n)||n<1||n>10000||(key.startsWith('buy')&&(guestMeet||n!==1)))return error(400)
   }
   const {error:failure}=await studioClient().rpc('groove_track',{who:id,device:token,
@@ -122,10 +165,21 @@ async function handle(req:Request,ctx:Context){
  }
  async function device(op:string,args:Record<string,unknown>){
   if(!/^[a-f0-9-]{36}$/.test(tabHeader))return error(423)
-  const {data,error:e}=await studioClient().rpc(guestMeet?'groove_guest':'groove_device',{who:id,device:token,op,args})
+  const {data,error:e}=welcomeEnabled&&op==='meet'
+    ?await studioClient().rpc('groove_welcome_meet',{who:id,device:token,args,ticket:guestMeet?ticket:null})
+    :await studioClient().rpc(guestMeet?'groove_guest':'groove_device',{who:id,device:token,op,args})
   if(e)return error(e.message==='unavailable'?409:503)
   if(data?.paused)return error(423)
   if(data?.stale)return error(409)
+  // Older tabs index a shorter model list. Only downgrade their view of other players.
+  if(op==='meet'&&req.headers.get('x-groove-wardrobe')!=='2'){
+   for(const peer of [...(data?.peers??[]),data?.duel]){
+    const look=peer?.outfit
+    if(!look)continue
+    peer.outfit={...look,hat:look.hat>6?1:look.hat,shoes:look.shoes>5?0:look.shoes,
+     hair:look.hair>7?0:look.hair,outfit:look.outfit>21?0:look.outfit}
+   }
+  }
   return Response.json(data,{headers})
  }
  if(file==='checkout'&&preview){
@@ -175,18 +229,37 @@ async function handle(req:Request,ctx:Context){
  if(req.headers.get('origin')!=='https://'+req.headers.get('host')||req.headers.get('content-type')!=='application/json')return error(403)
  const raw=await req.text()
  if(raw.length>4096)return error(413)
- const {revision,state,ownerKey}=JSON.parse(raw)||{}
+ const {revision,state,ownerKey,importWelcome}=JSON.parse(raw)||{}
  if(ownerKey!==id)return error(409)
- const rewards=(state?.style?.hat===6||state?.style?.outfit>=20||state?.owned?.length)?await daily():null
+ if(!Number.isSafeInteger(revision)||revision<0)return error(400)
+ let previous=empty
+ if(revision>0){
+  const {data,error:e}=await table().select('revision,state').eq('player_id',id).maybeSingle()
+  if(e)return error(503)
+  if(!data||data.revision!==revision)return error(409)
+  previous=data.state
+ }
+ const rewards=(state?.style?.hat===6||state?.style?.outfit===20||state?.style?.outfit===21||state?.owned?.length)?await daily():null
  if(rewards?.paused)return error(423)
- if(!Number.isSafeInteger(revision)||revision<0||!valid(state,preview&&(state?.style?.outfit===10||state?.style?.chain===3)?(await storeStatus(id)).rare:[],rewards?.wear,rewards?.coins))return error(400)
+ const rare=preview&&(state?.style?.outfit===10||state?.style?.chain===3)?(await storeStatus(id)).rare:[]
+ // Older tabs must reload before buying a repriced item.
+ if(Array.isArray(state?.owned)&&state.owned.every(Number.isInteger)){
+  const added=state.owned.filter((i:number)=>!previous.owned?.includes(i))
+  if(added.includes(7)||added.includes(8))return error(409)
+  if(state.shopSpent===undefined&&added.some((i:number)=>i===9||i===10))return error(409)
+  if(added.includes(9)&&state.shopSpent===purchaseTotal(state.owned,previous)-(3900-2500))return error(409)
+ }
+ if(!valid(state,rare,rewards?.wear,rewards?.coins,previous))return error(400)
+ if(state.owned?.length)state.shopSpent=purchaseTotal(state.owned,previous)
  // Preserve previously earned, out-of-order passes without allowing new gaps.
  const passes=new Set<number>(state.passes)
  const gaps=state.passes.filter((i:number)=>Array.from({length:i},(_,n)=>n).some(n=>!passes.has(n)))
- if(gaps.length){
-  const {data,error:e}=await table().select('revision,state').eq('player_id',id).maybeSingle()
-  if(e)return error(503)
-  if(gaps.some((i:number)=>!data?.state.passes.includes(i)))return error(400)
+ if(gaps.some((i:number)=>!previous.passes.includes(i)))return error(400)
+ if(importWelcome===true){
+  if(!welcomeEnabled||!ticket||!/^[a-f0-9-]{36}$/.test(tabHeader))return error(409)
+  const {data,error:e}=await studioClient().rpc('groove_welcome_import',{who:id,device:token,ticket,args:{revision,state}})
+  if(e||!data)return error(503)
+  return data.paused?error(423):data.stale?error(409):Response.json(data,{headers})
  }
  return device('save',{revision,state})
 }

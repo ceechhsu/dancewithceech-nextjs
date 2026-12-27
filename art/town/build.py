@@ -155,7 +155,8 @@ def facade(width,height,style,hue,sign,display,shop=False):
  span=(width-2.12)/2-.38
  for side in [-1,1]:
   x=side*(1.06+span/2)
-  panel(x,1.72,.128,span-.08,2.67,display,'e4ebff')
+  glass=lower_windows[int(side>0)] if sign==lower_sign else display
+  panel(x,1.72,.128,span-.08,2.67,glass,'e4ebff')
   box(x,.24,.226,span,.42,.34,steel)
   box(x,.424,.279,span,.049,.27,'79646a')
   box(x,.483,.25,span,.027,.032,hue,True)
@@ -184,10 +185,11 @@ def facade(width,height,style,hue,sign,display,shop=False):
  box(0,height+.146,.01,width+.095,.16,.42,steel)
  for x in [-width*.39,width*.39]:box(x,3.02,.2,.094,.26,.43,black)
  if shop:
+  awning=lower_awning if sign==lower_sign else 51 if sign==8 else 52
   for side in [-1,1]:
    x=side*(1.06+span/2)
-   face([(x-span/2,2.7,.86),(x+span/2,2.7,.86),(x+span/2,3.16,.23),(x-span/2,3.16,.23)],white,51 if sign==8 else 52)
-   panel(x,2.626,.86,span,.16,51 if sign==8 else 52,'af98ae')
+   face([(x-span/2,2.7,.86),(x+span/2,2.7,.86),(x+span/2,3.16,.23),(x-span/2,3.16,.23)],white,awning)
+   panel(x,2.626,.86,span,.16,awning,'af98ae')
 def roof(x,z,w,h,tank):
  origin(x,z)
  box(0,h-.045,0,w+.18,.27,6.28,steel)
@@ -253,7 +255,7 @@ for i,(x,title,hue) in enumerate(studios):
 for j,z in enumerate([15,32]):
  for k,(l,r) in enumerate(lots):
   i=j*5+k;w=r-l;x=(l+r)/2
-  name,hue=market[i]
+  name,hue=signs[7+i]
   h=7.28+2.35*([1,0,1,0,1,0,1,1,0,0][i])
   start(name,2,i)
   origin(x,z+3);box(0,h/2,0,w-.01,h,5.99,steel)
@@ -275,7 +277,7 @@ for j,z in enumerate([15,32]):
     for side in [-1,1]:
      pole(px+side*.78,.025,1.13,.09,.48,steel)
      pole(px+side*.78,.505,1.13,.236,.118,'aa6843')
-  origin(x,z,pi);facade(w,h,i+3,'ffcb79' if i==1 else hue,17 if i==1 else 18 if j==0 else 7+i,41 if j==0 else view)
+  origin(x,z,pi);facade(w,h,i+3,'ffcb79' if i==1 else hue,17 if i==1 else 18 if j==0 else 7+i,41 if j==0 else view,shop=i==lower_shop)
   for side in [-1,1]:
    origin(x+side*w/2,z+3,side*pi/2);endwall(h,i)
   roof(x,z+3,w,h,i==9)

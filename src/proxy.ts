@@ -96,6 +96,11 @@ export function proxy(request: NextRequest) {
   }
   if (isBeatFirstStaging()) {
     if (pathname === '/groove' || pathname.startsWith('/groove/')) return NextResponse.next({ headers: studioHeaders(true) });
+    if (process.env.GROOVE_HOME_PREVIEW === '1' && process.env.VERCEL_ENV === 'preview' &&
+        (['/', '/hero-mobile.mp4', '/hero-mobile-poster.jpg', '/api/teaching-lessons'].includes(pathname) ||
+          pathname.startsWith('/groove-home/') || pathname.startsWith('/winter/'))) {
+      return NextResponse.next({headers:{'X-Robots-Tag':'noindex, nofollow'}})
+    }
     if (pathname === '/') return NextResponse.redirect(new URL('/beat-first', request.url));
     const headers = { 'X-Robots-Tag': 'noindex, nofollow', 'Cache-Control': 'private, no-store' };
     if (!beatFirstStagingPathAllowed(pathname, beatFirstAccountsEnabled())) return new Response('Not found.', { status: 404, headers });

@@ -18,7 +18,7 @@ function clearGuest(){
  sessionStorage.removeItem(guestNameKey)
 }
 const intentKey='groove.transfer.v1'
-// Item IDs are durable save keys. Prices are fixed for this preview.
+// Item IDs are durable save keys. Keep the order in sync with the save validator and shop reports.
 const goods=[
  ['Sunset tour jacket','outfit',17,25,'#ff643c'],
  ['Electric violet suit','outfit',18,55,'#ab77ff'],
@@ -27,24 +27,60 @@ const goods=[
  ['Solar high-tops','shoes',5,60,'#f8b737'],
  ['Cherry snapback','hat',4,20,'#ff3563'],
  ['Lagoon bucket hat','hat',5,45,'#00eac3'],
- ['Midnight Zoot Suit','outfit',10,0,'#a799ff','zoot'],
- ['Diamond Rope Chain','chain',3,0,'#e5ffff','rope']
+ ['Felt derby','hat',7,1000,'#242329'],
+ ['Classic top hat','hat',11,1500,'#242329'],
+ ['Tinsley Wingtip Oxford','shoes',6,3900,'#efece7'],
+ ['Purple Sprague loafers','shoes',7,5000,'#722591'],
+ ['Harbor denim jeans','bottom',1,45,'#4277ac'],
+ ['Varsity shorts','bottom',2,60,'#cf3548'],
+ ['Olive cargo pants','bottom',3,120,'#728048'],
+ ['Violet track pants','bottom',4,160,'#8051d3']
 ]
+// Cards 7 and 8 remain the original all-color entitlements. Each new
+// purchase uses the selected color's own inventory ID (15–18 or 19–23).
+const hatColors=['Black','White','Brown','Purple','Blue']
+const hatProduct=hat=>hat>=11?8:hat>=7?7:-1
+const hatItems=new Map()
+for(const [group,extras] of [[7,[1100,1200,1300]],[8,[1600,1700,2000,1900]]]){
+ const [name,field,first,black]=goods[group]
+ const items=[black,...extras].map((price,i)=>goods.push([name+' · '+hatColors[i],field,first+i,price])-1)
+ hatItems.set(group,items)
+}
+// Checkout items use their own string keys and never enter the coin inventory.
+goods.push(['Midnight Zoot Suit','outfit',10,0,'#a799ff','zoot'],['Diamond Rope Chain','chain',3,0,'#e5ffff','rope'])
+const hatVariants=id=>hatColors.slice(0,hatItems.get(id)?.length??0)
+const itemGroup=id=>goods[id]?.[1]==='hat'?hatProduct(goods[id][2]):-1
+const ownsItem=(data,id)=>data.owned?.includes(id)||data.owned?.includes(itemGroup(id))
+const purchaseCounter=id=>id===9?'buyV3_9':(id>=7?'buyV2_':'buy')+id
+const coinText=n=>n.toLocaleString('en-US')
+const shopTiers=[
+ [10000,'Mythic','#ff808b'],[3000,'Legendary','#ffad52'],[1000,'Epic','#d2a0ff'],
+ [500,'Rare','#78bcff'],[100,'Uncommon','#72e497'],[0,'Common','#dae0ee']
+]
+const shopTier=price=>shopTiers.find(([minimum])=>price>=minimum)
+function spentCoins(data){
+ // Saves from before the price change use the prices paid at that time.
+ return data.shopSpent??(data.owned||[]).reduce((sum,i)=>sum+([60,75,75,75][i-7]??goods[i][3]),0)
+}
 function coinBalance(data){
- return data.passes.length*25+data.points-(data.owned||[]).reduce((sum,i)=>sum+goods[i][3],0)
+ return data.passes.length*25+data.points-spentCoins(data)
 }
 function buyItem(data,id,bonus=0){
  if(guest)return false
  const item=goods[id]
- if(!item||item[5]||data.owned?.includes(id)||coinBalance(data)+bonus<item[3])return false
+ if(!item||item[5]||hatItems.has(id)||ownsItem(data,id)||coinBalance(data)+bonus<item[3])return false
+ data.shopSpent=spentCoins(data)+item[3]
  data.owned=[...(data.owned||[]),id]
  return true
 }
 function mergeGuest(account,local,outfit){
  const combine=k=>[...new Set([...account[k],...local[k]])]
- const merged={passes:combine('passes'),stars:combine('stars'),points:Math.max(account.points,local.points),style:outfit?local.style:account.style}
+ const merged={passes:combine('passes'),stars:combine('stars'),points:Math.max(account.points,local.points),style:outfit?{...local.style}:account.style}
+ // Importing a new guest's basics must not take legacy clothes out of an existing closet.
+ if(outfit&&!account.style.baseKit)delete merged.style.baseKit
  if(account.energy||local.energy)merged.energy=account.energy||local.energy
  if(account.owned)merged.owned=[...account.owned]
+ if(account.shopSpent!==undefined)merged.shopSpent=account.shopSpent
  return merged
 }
 function signInGuest(){
@@ -84,7 +120,10 @@ async function gameTab(owner){
  return id
 }
 async function start(){
- const fresh={passes:[],stars:[],points:0,style:{look:0,skin:2,height:1,build:1,hair:0,hat:0,outfit:0,shoes:0,chain:1}}
+ // Only new dancers start in the basics. Old saves and NPCs keep their original numeric clothing IDs.
+ const basics={hat:1,outfit:22,bottom:5,shoes:8,chain:0,kitTone:0}
+ const starterStyle={look:0,skin:2,height:1,build:1,heightInches:72,weightLb:165,hair:0,hairTone:0,face:0,baseKit:1,...basics}
+ const fresh={passes:[],stars:[],points:0,style:starterStyle}
  let initial=guest?{revision:0,state:JSON.parse(sessionStorage.getItem(guestKey)||'null')||fresh}:await readSave()
  if(guest){
   delete initial.state.owned
@@ -93,7 +132,7 @@ async function start(){
   window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
  }
  const tabId=await gameTab(guest?'guest':initial.ownerKey)
- const gameHeaders={'Content-Type':'application/json','x-groove-tab':tabId}
+ const gameHeaders={'Content-Type':'application/json','x-groove-tab':tabId,'x-groove-wardrobe':'2'}
  let paused=false,signingOut=false
  function gate(title,detail,button){
   const modal=document.createElement('dialog')
@@ -112,17 +151,29 @@ async function start(){
   if(!res.ok)throw Error()
   return res.json()
  }
+ const rewardNames={neon:'Neon Sneakers',cap:'Starlight Cap',fire:'Fire Trail',diamond:'Diamond Chain',gold:'Golden Outfit'}
+ const welcomeEnabled=!!document.querySelector?.('meta[name="groove-welcome"]')
+ async function giftAction(action){
+  const res=await fetch(guest?'/groove/guest/welcome':'/groove/welcome',{method:'POST',headers:gameHeaders,body:JSON.stringify({action,ownerKey:initial.ownerKey}),signal:AbortSignal.timeout(action==="status"?10000:18000)})
+  if(!res.ok)throw Error('Gift unavailable')
+  return res.json()
+ }
  const entry=guest?{active:true}:await claim('open')
  if(entry.conflict){
   await gate('Already playing elsewhere','Switch to this device? Your other game will pause. Only saved progress carries over.','Switch to this device')
   if(!(await claim('switch')).active)throw Error()
   initial=await readSave()
  }else if(!entry.active)throw Error()
+ let welcomeGift=welcomeEnabled?await giftAction('status').catch(()=>({unavailable:true})):{}
+ const wearingGift=()=>welcomeGift.wearing&&(guest||welcomeGift.saved)?welcomeGift.item:null
  if(!guest&&sessionStorage.getItem(intentKey)&&sessionStorage.getItem(guestKey)){
   const local=JSON.parse(sessionStorage.getItem(guestKey))
   const modal=document.createElement('dialog')
   modal.innerHTML='<h2>Keep your guest progress?</h2><p style="overflow-wrap:anywhere"></p><p>Combine cleared lessons and stars, and keep the higher battle point total. Your dancer name stays the same.</p><label><input type="checkbox"> Use my guest outfit and appearance</label><br><button class="gold">Save to account</button><button>Skip import</button><p role="status"></p>'
   modal.querySelector('p').textContent=local.passes.length+' lessons · '+local.stars.length+' perfect · '+local.points+' battle points → '+initial.email
+  const importWelcome=!!welcomeGift.item&&!welcomeGift.saved
+  if(importWelcome)modal.querySelector('p').textContent+=' · Includes your '+rewardNames[welcomeGift.item]
+  if(welcomeGift.saved)modal.querySelector('p').textContent+=' · Keeping your saved '+rewardNames[welcomeGift.item]
   const outfit=modal.querySelector('input')
   outfit.checked=!initial.revision
   const [accept,skip]=modal.querySelectorAll('button')
@@ -135,9 +186,11 @@ async function start(){
     accept.disabled=skip.disabled=true
     try{
      const state=mergeGuest(initial.state,local,outfit.checked)
-     const res=await fetch(endpoint,{method:'POST',headers:gameHeaders,body:JSON.stringify({state,revision:initial.revision,ownerKey:initial.ownerKey}),signal:AbortSignal.timeout(12000)})
+     const res=await fetch(endpoint,{method:'POST',headers:gameHeaders,body:JSON.stringify({state,revision:initial.revision,ownerKey:initial.ownerKey,importWelcome}),signal:AbortSignal.timeout(12000)})
      if(!res.ok)throw Error()
-     initial.revision=(await res.json()).revision
+     const result=await res.json()
+     if(result.welcome)welcomeGift=result.welcome
+     initial.revision=result.revision
      initial.state=state
      clearGuest()
      sessionStorage.removeItem(intentKey)
@@ -181,18 +234,19 @@ const nameReady=dancerName('init').then(data=>{
  document.body.append(welcome)
  }
 }).catch(()=>{})
-function editName(){
+function editName(panel,showAppearance){
  if(guest){
   const label=document.createElement('div')
   label.textContent=myName+' · Sign in to edit your dancer name.'
-  $('garments').prepend(label)
+  label.className='guestIdentity'
+  panel.prepend(label)
   return
  }
  document.getElementById('nameWelcome')?.remove()
  const group=document.createElement('div')
  group.id='nameEdit'
  group.innerHTML='<label>Dancer name<input autocomplete="off" maxlength="20" placeholder="Your nickname"></label><div role="status">Visible to other dancers. Save with your outfit.</div><div></div>'
- $('garments').prepend(group)
+ panel.prepend(group)
  const field=group.querySelector('input'),note=group.children[1],choices=group.children[2]
  const save=$('save'),apply=save.onclick
  field.value=myName
@@ -227,12 +281,19 @@ function editName(){
  save.disabled=field.disabled=true
  try{
  const r=await dancerName('save',field.value)
- if(r.name){myName=r.name;if(save.isConnected&&box.open)apply();return}
+ if(r.name){myName=r.name;changed=false;if(save.isConnected&&box.open)await apply();return}
  render(r)
  }catch{note.textContent='Couldn’t save the name. Try again.'}
  finally{field.disabled=false;save.disabled=!!restriction(draft)}
+ if(!group.isConnected||!box.open)return
+ showAppearance()
  group.scrollIntoView({block:'nearest'})
- field.focus()
+ requestAnimationFrame(()=>{if(group.isConnected&&box.open)field.focus()})
+ }
+ return ()=>{
+  ++seq;clearTimeout(timer);changed=false;field.value=myName
+  note.textContent='Visible to other dancers. Save with your outfit.'
+  choices.replaceChildren()
  }
 }
 
@@ -259,7 +320,7 @@ function editName(){
  if(res.status===409){blocked=true;dirty=true;message('Newer save elsewhere · Tap to reload');return}
  if(!res.ok)throw Error()
  revision=(await res.json()).revision
- for(const id of purchased){confirmedGoods.add(id);activity?.count('buy'+id)}
+ for(const id of purchased){confirmedGoods.add(id);activity?.count(purchaseCounter(id))}
  }
  message('Saved to cloud ✓')
  }catch{dirty=true;message('Unsaved · Tap to retry')}
@@ -449,8 +510,11 @@ function readExhibit(i){
 }
 
 const rows=[[15,21],[32,38]], lots=[[-29,-20],[-13,-4],[4,13],[17,24],[31,39]]
-const blocks=[], venues=['Groove Café','Streetwear Store','Sneaker Shop','Hat Shop']
-const marketColors=['#ffc074','#58ffe1','#ff86bf','#b99bff']
+const blocks=[], venues=['Groove Café','Above the Belt','Fancy Footwork','Off The Top','Below the Belt']
+// Shop order matches saved activity counters and gift locations.
+const shopFields=['outfit','shoes','hat','bottom']
+const marketStops=[[-8.5,22.8],[8.5,22.8],[20.5,22.8],[35,22.8],[20.5,30.3]]
+const marketColors=['#ffc074','#58ffe1','#ff86bf','#b99bff','#6fcaff']
 for(const [z0,z1] of rows)for(const [x0,x1] of lots){
  blocks.push({x0:x0-.63,x1:x1+.63,z0:z0-.65,z1:z1+.65,meshes:[]})
 }
@@ -635,8 +699,7 @@ function refit(mesh,k,region){
  const y=p.getY(j)
  let factor=cutAt(y,k)
  if(region==='face'){
- const jaw=T.MathUtils.smoothstep(-y,.025,.161)
- factor=k===1?1.015+.28*jaw:1-.20*jaw
+ factor=jawWidth(y,k)
  }else if(region==='leg'){
  const thigh=T.MathUtils.smoothstep(y,-.47,-.08)
  factor=k===1?1.045: .81+.35*thigh
@@ -646,6 +709,58 @@ function refit(mesh,k,region){
  g.computeVertexNormals();g.computeBoundingSphere();cache.set(id,g)
  }
  mesh.geometry=cache.get(id)
+}
+function jawWidth(y,k){
+ const jaw=T.MathUtils.smoothstep(-y,.025,.161)
+ return k===1?1.015+.28*jaw:k===2?1-.20*jaw:1
+}
+// Widths follow the face from the temple to the chin. Keep the crown
+// unchanged so every hair style, cap and brim fits all six contours.
+const faceProfiles=[
+ {shape:[1,1,1,1,1],length:1,eye:[1,1,0],nose:[1,1],mouth:[1,1],iris:'#392335'}, // Classic
+ {shape:[1,1.07,1.075,1.17,1.19],length:.909,eye:[1.045,1.11,-.065],nose:[1.07,.91],mouth:[1.10,1.12],iris:'#583527'}, // Round
+ {shape:[1.025,1.015,1.135,1.36,1.76],length:1,eye:[1,.93,-.031],nose:[1.17,1.04],mouth:[1.13,.92],iris:'#314347'}, // Square
+ {shape:[1.04,1.054,.98,.889,.771],length:.974,eye:[1.048,1.044,.01],nose:[.90,.93],mouth:[.95,1.15],iris:'#623e24'}, // Heart
+ {shape:[.976,.967,.982,1.03,1.055],length:1.092,eye:[.97,1.02,-.067],nose:[.94,1.11],mouth:[.99,.98],iris:'#443022'}, // Oval
+ {shape:[.961,1.097,1.01,.92,.813],length:1.045,eye:[1.02,.98,.042],nose:[1.04,.985],mouth:[1.08,1.12],iris:'#355044'} // Diamond
+]
+const faceCuts=new WeakMap()
+function contourFace(src,id,look){
+ if(!Number.isInteger(id)||!id||!faceProfiles[id])return src
+ const profile=faceProfiles[id]
+ // Each source already has its body-specific jaw fitted by setLook.
+ if(!faceCuts.has(src))faceCuts.set(src,[])
+ const cache=faceCuts.get(src)
+ if(cache[id])return cache[id]
+ // The rig uses the reduced Blender vertices. Fit the original mesh as
+ // well for the unbatched fallback while the rig is loading.
+ const g=src.isBufferGeometry?src.clone():new T.BufferGeometry()
+ if(!src.isBufferGeometry){
+  g.setAttribute('position',new T.BufferAttribute(src.p.slice(),3))
+  g.setIndex(new T.BufferAttribute(src.idx,1))
+ }
+ const p=g.attributes.position,heights=[.088,.008,-.039,-.097,-.139,-.166]
+ const widths=[1,...profile.shape]
+ for(let j=0;j<p.count;j++){
+  const y=p.getY(j),x=p.getX(j)
+  if(y>=heights[0])continue
+  let i=1
+  while(i<heights.length-1&&y<heights[i])i++
+  const t=T.MathUtils.smoothstep(y,heights[i],heights[i-1])
+  // Retain part of the base jaw variation without multiplying two
+  // strong jaw contours together on masculine and feminine builds.
+  const base=jawWidth(y,look)
+  p.setX(j,x*T.MathUtils.lerp(widths[i],widths[i-1],t)*T.MathUtils.lerp(1,1/base,.65))
+  if(y<0)p.setY(j,y*profile.length)
+ }
+ g.computeVertexNormals()
+ if(src.isBufferGeometry){
+  g.computeBoundingSphere()
+  // BufferGeometry.clone shares userData. Keep each jaw’s Blender key private.
+  g.userData={faceKey:partKey(src)}
+  return cache[id]=g
+ }
+ return cache[id]={...src,p:p.array,normal:g.attributes.normal.array}
 }
 function setLook(actor,k){
  const {head,jacketFit,limbs,neck,face,brows,lips}=actor
@@ -734,10 +849,545 @@ const wardrobeMaterial=new T.MeshStandardMaterial({vertexColors:true,roughness:.
 const pipingMaterial=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
 // The fit controls still own colour, visibility and attachments. Only the batched
 // Blender skin is drawn. Rebind at a wardrobe change, never in the frame loop.
+// Mesh IDs are shared with art/ensemble/wardrobe.py. Each garment uses the
+// existing bone palette and draw groups. One mesh serves every fabric colour.
+const clothID=0xd7c10000
+const dyesFor=s=>s.split(' ').map(h=>new T.Color('#'+h))
+const felt=[
+ '242329 121217 45424a 100f14 76727a 303037 fff5d8',
+ 'f8f4e9 cec8ba fffef9 928779 e6dfcf fffffb 342d2d',
+ '80442a 42201b b67747 29150f e5ac68 68311d fff1cc',
+ '7631b6 351455 bc85ea 230d3b e3baff 501881 fff2de',
+ '1645b8 121e59 6687ff 070b22 e7eeff 163482 ffffff'
+].map(dyesFor)
+const formal= felt.map(colors=>colors.map((c,i)=>i===6?new T.Color('#ec3225'):i===4?new T.Color('#fff9ed'):c))
+const loaferLeather=dyesFor('592382 300835 ffe19a 15131a 491459 9151aa fffafa')
+const oxfordLeather=dyesFor('18171d 333037 fffaf3 0e0c12 b9a89b 777581 ffffff')
+const leatherMaterial=new T.MeshStandardMaterial({vertexColors:true,roughness:.32,side:T.DoubleSide})
+const fittedShell=new WeakMap()
+function fittedPart(part,o){
+ if(!fittedShell.has(part))fittedShell.set(part,new Map())
+ const cache=fittedShell.get(part),key=(o.look||0)+(o.build===3?3:0)
+ if(!cache.has(key)){
+  const mesh={geometry:new T.BufferGeometry(),userData:{}}
+  mesh.geometry.setAttribute('position',new T.BufferAttribute(part.p,3))
+  mesh.geometry.setIndex(new T.BufferAttribute(part.idx,1))
+  refit(mesh,o.look||0,'coat')
+  if(o.build===3)mesh.geometry=curvedCut(mesh.geometry,false)
+  const {position,normal}=mesh.geometry.attributes
+  cache.set(key,{...part,p:position.array,normal:normal?.array||part.normal})
+ }
+ return cache.get(key)
+}
+// Each style has a single lazy request and shared geometry. The mirror uses
+// the close-up mesh. Every other dancer wears the lighter street mesh.
+const wearables=new Map()
+function loadWearable(name){
+ if(wearables.has(name))return wearables.get(name)
+ const record={materials:new Map()}
+ wearables.set(name,record)
+ record.ready=(async()=>{
+  const res=await fetch((guest?'/groove/guest/':'/groove/')+name+'.bin')
+  if(!res.ok)throw Error('Missing accessory')
+  let buffer=await res.arrayBuffer()
+  if(new Uint8Array(buffer)[0]===31){
+   buffer=await new Response(new Blob([buffer]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+  }
+  record.meshes=decodeWearable(buffer)
+  return record
+ })().catch(error=>{
+  wearables.delete(name)
+  console.warn('Using standard wardrobe part for '+name,error)
+  return null
+ })
+ return record
+}
+function clearWearable(a,slot){
+ a[slot]?.pieces.forEach(m=>m.removeFromParent())
+ a[slot]=null
+}
+function fitWearable(a,slot,name,shade=0){
+ const old=a[slot]
+ if(old&&old.name===name&&old.shade===shade)return
+ clearWearable(a,slot)
+ if(!name)return
+ const asset=loadWearable(name)
+ const fit=a[slot]={name,shade,pieces:[]}
+ if(!asset.meshes){
+  // The previous garment stays in the rig until the download succeeds.
+  // A late response must never change a more recent selection.
+  asset.ready.then(loaded=>{
+   if(a[slot]!==fit)return
+   a[slot]=null
+   if(loaded&&a.rig)bindEnsemble(a)
+  })
+  return
+ }
+ if(!asset.materials.has(shade)){
+  const mat=name==='sprague'?spragueFinish():name==='tinsley'?oxfordFinish():millineryFinish(shade)
+  asset.materials.set(shade,mat)
+ }
+ const mount=node=>{
+  const m=new T.Mesh(a===model?asset.meshes.fitting:asset.meshes.street,asset.materials.get(shade))
+  if(slot==='headwear')m.position.y=.015
+  m.userData.accessory=true
+  node.add(m)
+  fit.pieces.push(m)
+ }
+ if(slot==='headwear')mount(a.head)
+ else for(const {foot} of a.limbs)mount(foot)
+}
+function fitWearables(a){
+ const {shoes,hat}=a.tailoring?.o||{}
+ const pair=a.welcome==='gold'||a.welcome==='neon'?null:shoes===7?'sprague':shoes===6?'tinsley':null
+ const hatName=a.welcome==='cap'?null:hat>=11&&hat<=15?'tophat':hat>=7&&hat<=10?'derby':null
+ fitWearable(a,'footwear',pair)
+ fitWearable(a,'headwear',hatName,hatName?hat-(hatName==='derby'?7:11):0)
+}
+function decodeWearable(bytes){
+ const data=new DataView(bytes)
+ if(data.getUint32(0)!==0x53505231)throw Error('Unknown accessory mesh')
+ let offset=4
+ function geometry(){
+  const n=data.getUint32(offset,true),length=data.getUint32(offset+4,true)
+  offset+=8
+  if(!n||n>65536||!length||length%3||offset+10*n+2*length>data.byteLength)throw Error('Invalid accessory mesh')
+  const pos=new Float32Array(3*n),normal=new Int8Array(3*n),finish=new Uint8Array(n)
+  for(let j=0;j<n;j++,offset+=10){
+   for(let k=0;k<3;k++){
+    pos[j*3+k]=data.getInt16(offset+k*2,true)/50000
+    normal[j*3+k]=data.getInt8(offset+6+k)
+   }
+   finish[j]=data.getUint8(offset+9)
+  }
+  const geo=new T.BufferGeometry()
+  geo.setAttribute('position',new T.BufferAttribute(pos,3))
+  geo.setAttribute('normal',new T.BufferAttribute(normal,3,true))
+  geo.setAttribute('finish',new T.BufferAttribute(finish,1))
+  const index=new Uint16Array(bytes,offset,length)
+  offset+=length*2
+  geo.setIndex(new T.BufferAttribute(index,1))
+  return geo
+ }
+ const fitting=geometry(),street=geometry()
+ if(offset!==bytes.byteLength)throw Error('Unexpected accessory data')
+ return {fitting,street}
+}
+
+// Finish IDs follow the Blender material slots. Material colours are in
+// display space, as in the existing Sprague material. Local grain moves
+// with the garment, while soft reflections respond to the fitting camera.
+const tailoringVertex=`
+ attribute float finish;
+ varying float surface;
+ varying vec3 localP,eye,norm;
+ void main(){
+  vec4 p=modelViewMatrix*vec4(position,1.);
+  eye=-p.xyz;
+  norm=normalMatrix*normal;
+  localP=position*1000.;
+  surface=finish;
+  gl_Position=projectionMatrix*p;
+ }`
+const tailoringLight=`
+ varying vec3 localP,eye,norm;
+ varying float surface;
+ float softbox(float a,float pos,float halfWidth,float penumbra){
+  return 1.-smoothstep(halfWidth,halfWidth+penumbra,abs(a-pos));
+ }
+ float grain(vec3 p){
+  p=fract(floor(p)*vec3(.1031,.103,.0973));
+  p+=dot(p,p.yzx+33.33);
+  return fract((p.x+p.y)*p.z)-.5;
+ }`
+function oxfordFinish(){
+ return new T.ShaderMaterial({
+  side:T.DoubleSide,vertexShader:tailoringVertex,
+  fragmentShader:tailoringLight+`
+  void main(){
+   vec3 N=normalize(norm)*(gl_FrontFacing?1.:-1.);
+   vec3 V=normalize(eye),R=reflect(-V,N);
+   vec3 p=localP+vec3(0.,132.,130.);
+   float rim=1.-clamp(dot(N,V),0.,1.);
+   float diffuse=clamp(.46+.37*N.y+.24*dot(N,vec3(-.61,.46,.59)),.08,1.);
+   float graininess=grain(p*1.65);
+   float strip=softbox(R.y+.22*R.x,.41,.065,.154);
+   float key=softbox(R.x-.19*R.y,-.62,.135,.2)*smoothstep(-.4,.45,R.y);
+   float fill=softbox(R.x+.17*R.y,.61,.05,.14)*smoothstep(-.53,.59,R.y);
+   float glint=softbox(R.y,.77,.017,.06);
+   float floorLight=softbox(R.y,-.43,.135,.22);
+   float shine=(.36*strip+.46*key+.39*fill+.22*glint+.2*floorLight);
+   vec3 c;
+   if(surface<.5||abs(surface-10.)<.5){
+    float polish=shine*(.42+.58*smoothstep(27.,79.,p.y))*(1.+graininess*.13);
+    c=vec3(.018,.018,.025)+vec3(.083,.079,.087)*diffuse+vec3(.99,.98,1.)*polish;
+    c+=.17*rim*rim+.018*graininess;
+    c*=1.-.34*softbox(p.x,0.,33.,14.)*softbox(p.z,204.,39.,9.);
+   }else if(surface<1.5){
+    c=vec3(.974,.961,.932)*(.69+.31*diffuse)+.016*graininess+.09*shine;
+    c*=1.-.24*softbox(p.x,0.,35.,11.)*softbox(p.z,205.,39.,12.);
+   }else if(surface<2.5){
+    float braid=.018*sin(3.5*p.x+p.z+1.38*p.y);
+    c=vec3(.054,.051,.067)+.154*diffuse+.126*shine+braid;
+   }else if(surface<3.5){
+    c=vec3(.044,.043,.05)+.101*diffuse+.19*shine;
+   }else if(surface<4.5){
+    c=vec3(.056,.049,.054)+.064*diffuse+.025*graininess;
+   }else if(surface<5.5){
+    c=vec3(.074,.073,.086)+.28*diffuse+.43*shine;
+   }else if(surface<6.5){
+    c=vec3(.92,.91,.89)*(.83+.17*diffuse);
+   }else if(surface<7.5){
+    c=vec3(.066,.061,.067)+.087*diffuse+.11*shine+.018*sin(2.72*p.y);
+   }else if(surface<8.5){
+    float tread=sin((p.z+p.x)*1.56)*sin((p.z-p.x)*1.56);
+    c=vec3(.117,.112,.119)+.028*tread+.017*graininess;
+   }else if(abs(surface-11.)<.5){
+    c=vec3(.34,.329,.321)+.21*diffuse;
+   }else{
+    c=vec3(.028,.025,.034)+.015*diffuse;
+   }
+   gl_FragColor=vec4(c,1.);
+  }`
+ })
+}
+function millineryFinish(shade){
+ const cloth=[
+  '242328 15161a 28282c 0e0c10 49484e 1a1a1d',
+  'f8f4e9 ddd6c9 fffef9 8c8075 e7e4de ede6de',
+  '80442a 4b241d 683422 2a150f a96b43 5a2e1d',
+  '7631b6 421861 672898 230d3b 9657c6 572079',
+  '1645b8 131e59 244495 090e27 4a72d3 192971'
+ ]
+ const dyes=dyesFor(cloth[shade]+' 141418 fff6e1 de301f b8612a 343439 92160e f9f5ef')
+ return new T.ShaderMaterial({
+  side:T.DoubleSide,vertexShader:tailoringVertex,
+  uniforms:{dyes:{value:dyes.map(t=>t.convertLinearToSRGB())}},
+  fragmentShader:tailoringLight+`
+  uniform vec3 dyes[13];
+  void main(){
+   vec3 N=normalize(norm)*(gl_FrontFacing?1.:-1.);
+   vec3 V=normalize(eye),R=reflect(-V,N);
+   float rim=1.-clamp(dot(N,V),0.,1.);
+   float diff=.68+.2*N.y+.28*dot(N,vec3(-.58,.43,.69));
+   float graininess=grain(localP*1.85);
+   vec3 p=localP;
+   vec3 tone=dyes[int(clamp(floor(surface+.5),0.,12.))];
+   float satin=softbox(R.x-.26*R.y,-.54,.14,.45)+.61*softbox(R.x,.63,.067,.48);
+   vec3 c=tone*diff;
+   if(surface<.5){
+    float side=smoothstep(163.,183.,length(p.xz*vec2(1.,.86)));
+    float shadow=1.-.36*side*(1.-smoothstep(163.,205.,length(p.xz*vec2(1.,.86))));
+    float nap=.034*graininess+.016*grain(p*.45);
+    c+=.092*pow(rim,1.9)+nap+.022*max(0.,N.y);
+    c*=shadow;
+   }else if(surface<5.5){
+    float weave=abs(surface-5.)<.5?p.y:atan(p.z,p.x)*165.;
+    float ribs=sin(weave*3.75)*.018*(1.-smoothstep(.38,1.85,fwidth(weave)));
+    c+=ribs+.018*graininess+.048*rim+.115*satin*(.92+.3*N.y);
+    if(abs(surface-3.)<.5)c*=.54;
+   }else if(surface>11.5){
+    c+=.22*satin;
+   }else{
+    float barb=sin(.97*p.y-.67*abs(p.z+19.))*(1.-smoothstep(.5,2.1,fwidth(p.y)));
+    c=tone*max(.78,diff)+.055*graininess+.082*rim+.03*barb;
+   }
+   gl_FragColor=vec4(c,1.);
+  }`
+ })
+}
+// Analytic studio reflections follow the view in both renderers. Pattern
+// coordinates are anchored to the last so the stitching never slides in motion.
+function spragueFinish(){
+ return new T.ShaderMaterial({
+  side:T.DoubleSide,
+  vertexShader:`
+   attribute float finish;
+   varying float surface;
+   varying vec3 localP, eye, norm;
+   void main(){
+    vec4 p=modelViewMatrix*vec4(position,1.);
+    eye=-p.xyz;
+    norm=normalMatrix*normal;
+    localP=position*1000.+vec3(0.,132.,130.);
+    surface=finish;
+    gl_Position=projectionMatrix*p;
+   }`,
+  fragmentShader:`
+   varying float surface;
+   varying vec3 localP, eye, norm;
+   float band(float v,float mid,float width,float feather){
+    return 1.-smoothstep(width,width+feather,abs(v-mid));
+   }
+   float noiseAt(vec2 p){
+    vec3 a=fract(p.xyx*vec3(.1031,.1030,.0973));
+    a+=dot(a,a.yzx+33.33);
+    return fract((a.x+a.y)*a.z);
+   }
+   vec3 velvet(vec2 p,float light,float rim){
+    // Point-up, offset hexagonal rows. Fade stitches below the pixel footprint.
+    vec2 cell=vec2(1.,1.732051);
+    vec2 a=mod(p+.5*cell,cell)-.5*cell,b=mod(p,cell)-.5*cell;
+    vec2 v=dot(a,a)<dot(b,b)?a:b;
+    vec2 d=abs(v);
+    float side=dot(d,vec2(.5,.8660254));
+    float edge=.5-max(d.x,side);
+    float along=d.x>side?d.y:dot(d,vec2(.8660254,-.5));
+    float aa=max(.004,.65*max(fwidth(p.x),fwidth(p.y)));
+    float resolved=1.-smoothstep(.115,.30,aa);
+    float seam=band(edge,0.,.012,aa+.021);
+    float dash=band(fract(along*8.66025),.5,.255,.098);
+    float fibre=noiseAt(floor(p*65.))-.5;
+    float roll=smoothstep(.0,.17,edge);
+    float nap=.5+.5*sin(3.9*p.y-1.8*p.x+fibre*.2);
+    float lip=(1.-roll)*(.65+.43*nap-.48*v.x-.27*v.y);
+    vec3 grape=vec3(.207,.039,.243)+vec3(.135,.021,.143)*light;
+    vec3 col=grape*(.83+.22*nap-.35*v.y-.16*v.x)+.087*fibre;
+    col+=vec3(.36,.139,.29)*lip+.035*nap;
+    col+=vec3(.11,.031,.11)*pow(rim,1.4);
+    col*=1.-.59*seam;
+    col+=vec3(.84,.51,.39)*dash*band(edge,0.,.008,.007+aa*.45);
+    return mix(grape*1.21,col,resolved);
+   }
+   void main(){
+    vec3 N=normalize(norm)*(gl_FrontFacing?1.:-1.);
+    vec3 V=normalize(eye),R=reflect(-V,N);
+    float fres=1.-clamp(dot(N,V),0.,1.);
+    float key=clamp(dot(N,normalize(vec3(-.44,.77,.51))),0.,1.);
+    float light=.27+.44*key+.29*max(N.y,0.);
+    vec3 p=localP;
+    float strip=band(R.y+.115*R.x,.365,.142,.119);
+    float window=band(R.x-.14*R.y,-.63,.105,.135)*smoothstep(-.47,.19,R.y);
+    float edge=band(R.x+.14*R.y,.68,.04,.095)*smoothstep(-.65,.4,R.y);
+    float ground=band(R.y,-.28,.027,.065);
+    vec3 c;
+    if(surface<.5||abs(surface-10.)<.5){
+     float socket=1.-.44*smoothstep(87.,135.,p.y)*(1.-smoothstep(155.,231.,p.z));
+     float arc=.28+.65*smoothstep(34.,88.,p.y);
+     float reflection=strip*(.45+.31*smoothstep(.22,.87,abs(R.x)))+.27*window+.25*edge+.11*ground;
+     reflection+=.17*band(R.y,-.51,.18,.25)+.09*band(R.y,.54,.17,.16);
+     c=vec3(.061,.026,.077)+vec3(.215,.059,.236)*light;
+     c+=vec3(.07,.029,.082)*max(0.,R.y)+vec3(.13,.076,.151)*fres;
+     c+=vec3(.68,.60,.74)*reflection*arc;
+     float tongue=band(p.x,0.,49.,22.)*band(p.z,290.,91.,24.);
+     c*=socket*(surface>9.5?.88:1.-.22*tongue);
+    }else if(surface<1.5){
+     c=velvet((p.xz-vec2(0.,181.))/30.,light,fres);
+     c*=1.-.52*band(p.z,266.,3.,15.)*band(p.x,0.,60.,10.);
+     c*=1.-.4*(1.-smoothstep(174.,226.,p.z));
+    }else if(surface<2.5){
+     float spec=clamp(.85*strip+window+edge+.58*ground,0.,1.);
+     c=mix(vec3(.24,.11,.046),vec3(1.,.81,.46),smoothstep(-.32,.23,R.y));
+     c+=vec3(.54,.45,.28)*band(R.y,-.62,.23,.15);
+     c=mix(c,vec3(1.,.982,.82),max(spec,.84*smoothstep(.66,.94,R.y)));
+     c*=1.-.48*band(R.y,-.115,.049,.092);
+    }else if(surface<3.5){
+     c=vec3(.031,.025,.039)+.099*light+.11*strip+.066*fres;
+    }else if(surface<4.5){
+     c=vec3(.061,.052,.065)+.087*light;
+     float cushion=1.-smoothstep(42.,53.,abs(p.x));
+     c+=cushion*(.05+.026*noiseAt(floor(p.xz*3.)));
+     c-=.065*band(abs(p.x),43.,.63,1.1)*step(.34,fract(p.z*.2));
+    }else if(surface<5.5){
+     c=vec3(.19,.03,.22)+vec3(.24,.059,.21)*light+.16*strip;
+    }else if(surface<6.5){
+     c=vec3(.8,.47,.36)*light;
+    }else if(surface<7.5){
+     c=vec3(.09,.071,.091)*(.66+light)+.024*sin(p.y*3.)+.052*strip;
+    }else if(surface<8.5){
+     c=vec3(.088,.083,.095)+.009*noiseAt(floor(p.xz*2.));
+     float tread=sin((p.x+p.z)*2.1)*sin((p.x-p.z)*2.1);
+     c+=.034*tread*smoothstep(153.,202.,p.z)*(1.-smoothstep(359.,398.,p.z));
+    }else if(surface<9.5){
+     c=vec3(.086,.014,.094)+.042*light;
+    }else{
+     c=vec3(.29,.095,.26)*(.74+light)+.058*strip;
+    }
+    gl_FragColor=vec4(c,1.);
+   }`
+ })
+}
+function wardrobeFor(a,add){
+ const skip=new Set(),fit=a.tailoring
+ if(!fit||!ensemble.parts.has(clothID+12))return skip
+ const {o,col,kit,brim,coat,stripe}=fit
+ const {head,hats,limbs,jacketFit,body}=a
+ const gala=o.outfit===21||o.outfit===10
+ const goldLook=a.welcome==='gold'
+ const ink=new T.Color('#161b2b'),ivory=new T.Color('#fff7e8')
+ const tone=new T.Color(goldLook?'#ffb619':col)
+ const fabric=[tone,ink,ivory,ink,ivory,tone.clone().multiplyScalar(.57)]
+ if(gala){
+  fabric[1]=new T.Color(goldLook?'#753612':'#15102f')
+  fabric[2]=new T.Color('#ffdc80')
+ }
+ for(const h of hats)skip.add(h)
+ skip.add(brim)
+ const hat=o.hat
+ if(hat>=11){if(!a.headwear?.pieces.length)add(10,head,head,formal[hat-11])}
+ else if(hat>=7){if(!a.headwear?.pieces.length)add(1,head,head,felt[hat-7])}
+ else if(hat!==1||gala){
+  const bucket=hat===2||hat===5||(gala&&hat===1)
+  const c=hats[0].material.color
+  add(bucket?3:2,head,head,[c,ink,a.welcome==='cap'?new T.Color('#f4caff'):ivory,ink,ivory,c.clone().multiplyScalar(.57)])
+ }
+ // Older cached wardrobes use the existing neutral garment until refreshed.
+ const basic=o.outfit===22
+ const tee=basic&&[13,14,15].every(id=>ensemble.parts.has(clothID+id))
+ const sandals=o.shoes===8&&!goldLook&&ensemble.parts.has(clothID+16)
+ const cotton=basic?[tone,ivory,new T.Color('#f6f5f1'),a.face.material.color,ivory,tone]:fabric
+ const shoe=new T.Color(goldLook?'#ffe87e':['#fff6ef','#242234','#ff437f','#39dfce',goods[3][4],goods[4][4],'#17171c','#592382','#262b37'][o.shoes])
+ const kicks=[shoe,ink,ivory,ink,shoe.clone().lerp(ivory,.32),shoe.clone().multiplyScalar(.52)]
+ if(a.welcome==='neon'){kicks[0]=ink;kicks[1]=shoe;kicks[4]=new T.Color('#33fff2')}
+ const jacket=o.outfit!==14
+ if(jacket){
+  for(const m of jacketFit.children)if(m.isMesh&&!a.jewels.includes(m))skip.add(m)
+  for(const parent of [coat,stripe])for(const m of parent.children)skip.add(m)
+  add(tee?13:6,jacketFit,body,cotton)
+  if(gala)add(9,jacketFit,body,fabric)
+ }
+ const sleeves=kit?[new T.Color(kit.sleeve),...fabric.slice(1)]:cotton
+ const rubber=sandals?[...dyesFor('1d2738 646c78 26354b'),a.face.material.color]:null
+ for(const {foot,arm,low,leg,shin,i} of limbs){
+  if(o.bottom){
+   // The tailored mesh includes the calf and any pockets.
+   skip.add(shin.children[0])
+   for(const m of leg.children)if(m.isMesh)skip.add(m)
+  }
+  for(const m of foot.children)if(m.isMesh)skip.add(m)
+  if(sandals)add(16,foot,foot,rubber,i<0)
+  else if(o.shoes===7&&!goldLook){if(!a.footwear?.pieces.length)add(12,foot,foot,loaferLeather)}
+  else if(o.shoes===6&&!goldLook){if(!a.footwear?.pieces.length)add(11,foot,foot,oxfordLeather)}
+  else add(4,foot,foot,kicks)
+  if(o.shoes===5&&jacket)add(5,foot,foot,kicks)
+  if(jacket){
+   for(const m of arm.children)if(m.isMesh)skip.add(m)
+   skip.add(low.children[0]);skip.add(low.children[1])
+   add(tee?14:7,arm,arm,sleeves);add(tee?15:8,low,low,sleeves)
+  }
+ }
+ return skip
+}
+// Keep the Blender waist and its spine weights. Extend each leg down to the
+// shoe in the same skin so seams and trim bend with the knee in every clip.
+const bottomCuts=new WeakMap()
+const bottomColors=[null,
+ dyesFor('4277ac 204568 669ac7 f7c175 e0af65'),  // washed denim and thread
+ dyesFor('cf3548 781832 942142 fff8e5 ffc854'),  // varsity piping
+ dyesFor('728048 41492c 97a661 202b21 e2ca86'),  // twill, flaps and snaps
+ dyesFor('8051d3 362262 6333b3 f1ecff 9affec'),  // side stripes
+ dyesFor('305685 29496d 345d8f 264776 2a4b78')   // starter denim
+]
+function tailoredLeg(raw,style){
+ if(!bottomCuts.has(raw))bottomCuts.set(raw,[])
+ const cache=bottomCuts.get(raw)
+ if(cache[style])return cache[style]
+ const side=raw.hip===5?-1:1,steps=32,join=10,top=steps*(join+1)
+ const p=Array.from(raw.p.subarray(0,top*3)),idx=Array.from(raw.idx.subarray(0,join*steps*6))
+ const dye=Array(top).fill(0),w=Array.from(raw.w.subarray(0,top)),second=Array(top).fill(1)
+ const axis=side*p[3*join*steps],width=side*p[3*(join*steps+8)]-axis
+ const fit=T.MathUtils.clamp(width/.132,.9,1.1)
+ // Y, width and depth in thousandths of a world unit, palette index, forward offset.
+ // Rings shared at the knee blend from thigh to shin over its full bend.
+ const shorts=style===2,cargo=style===3,track=style===4,plain=style===5
+ const shape=shorts?[
+  [930,135,144],[866,137,142],[839,139,141],[837,139,141,3],[823,139,141,3],
+  [821,139,141,1],[809,139,141,1],[806,138,140,3],[800,138,140,3],
+  [799,100,102,1],[798,99,101,5],[748,91,96,5],[695,88,94,5,4],[651,85,88,5],
+  [552,91,98,5,-12],[483,83,87,5,-10],[378,64,69,5,-4],
+  [377,69,74,3,-4],[350,70,75,3,-4],[348,70,75,0,-4],[337,70,75,0,-4],
+  [335,70,75,3,-4],[326,70,75,3,-4],[324,70,75,0,-4],[314,70,75,0,-4],
+  [312,70,75,3,-4],[207,65,68,3],[140,64,68,3]
+ ]:plain?[
+  [926,127,136],[883,125,132],[817,119,125],[741,113,119,0,3],[699,111,117,0,7],
+  [680,109,113,0,8],[656,112,114,0,3],[621,107,113,0,-3],[555,109,113,0,-10],
+  [427,97,101,0,-7],[318,92,95,0,-3],[257,92,92],[228,94,93],[190,89,90],
+  [169,89,88,1],[166,88,87,1],[166,57,60,1]
+ ]:[
+  [926,127,136],[883,125,132],[817,121,128],[769,118,124],[735,117,121,0,4],
+  [699,113,118,0,7],[680,109,113,0,8],[655,116,117,0,3],[627,110,115,0,-3],
+  [549,110,117,0,-10],[424,93,99,0,-7],[366,88,91],[331,93,96],[302,86,89],
+  [274,95,98],[246,89,92],[231,94,95],[218,90,91,1],[214,89,90,2],
+  [184,89,90,2],[181,81,82,1],[148,77,79,1]
+ ]
+ function quad(a,b,c,d){
+  if(side===1)idx.push(a,c,b,b,c,d)
+  else idx.push(a,b,c,b,d,c)
+ }
+ for(const [y,rx,rz,tint=0,z=0] of shape){
+  const first=dye.length,bulk=shorts?1:cargo?1.096:track&&y>=246?1.036:1
+  const knee=Math.round(255*T.MathUtils.smoothstep(y,583,777))
+  for(let n=0;n<steps;n++){
+   const a=n*Math.PI/16,s=Math.sin(a),c=Math.cos(a)
+   const fold=shorts?1:1+.019*Math.cos(7*a+y*.04)+.011*Math.sin(13*a-y*.06)
+   const x=s*rx*fit*bulk*fold/1000
+   p.push(side*(axis+Math.max(.002-axis,x)),y/1000,(z+c*rz*bulk*fold)/1000)
+   dye.push(tint);w.push(knee);second.push(raw.hip+1)
+   const i=first+n,j=first+(n+1)%steps
+   quad(i-steps,j-steps,i,j)
+  }
+ }
+ // Anchor panels to the actual rings instead of floating rigid accessories.
+ // Ribbons use the same skin influences as the cloth directly beneath them.
+ function panel(rows,cols,offset,depth=0){
+  for(let j=0;j<rows.length;j++){
+   const [row,tint,height,shift=0]=rows[j],base=dye.length
+   for(let k=0;k<cols.length;k++){
+    const u=cols[k]+shift,v=row*steps+Math.floor(u),f=u%1
+    const lift=(height+offset(k,j))/1000
+    for(let d=0;d<3;d++){
+     const a=v*3+d
+     const normal=depth?(d===2?depth:0):(d===0?side:0)
+     p.push(p[a]+(p[a+3]-p[a])*f+normal*lift)
+    }
+    dye.push(tint);w.push(w[v]);second.push(second[v])
+    if(j&&k)quad(base+k-cols.length-1,base+k-cols.length,base+k-1,base+k)
+   }
+  }
+ }
+ function piping(lo,hi,tint,from,to,lift=2){
+  const rows=[]
+  for(let j=from;j<=to;j++)rows.push([j,tint,lift])
+  panel(rows,[lo,hi],()=>0)
+ }
+ if(shorts||track){
+  const end=shorts?13:27
+  piping(6.3,7.25,3,0,end,3)
+  piping(7.65,8.2,4,0,end,3)
+ }else if(cargo){
+  // Box pleat and padded flap. Two rivets hold the top fold.
+  const cols=[4.6,4.9,5.9,7.5,8,8.5,10.1,11.1,11.4]
+  panel([[10,1,-2],[11,2,17],[12,0,18],[13,0,19],[14,0,18],[15,1,-2]],cols,
+   k=>k===0||k===8?-22:k===4?-9:0)
+  panel([[9,1,-2],[10,2,20],[11,2,29],[12,2,30],[12,1,7]],cols,k=>k===0||k===8?-32:0)
+  for(const col of [5.7,9.9])piping(col,col+.68,4,11,12,33)
+ }else if(plain){
+  piping(7.65,8,1,0,24)
+ }else{
+  piping(7.3,7.95,1,0,28)
+  for(let j=4;j<27;j+=2)piping(7.47,7.72,3,j,j+1,3)
+  // Slant pockets at the front and stitched patch pockets at the back.
+  const opening=[[2,1,3,1.3],[3,1,3,2.4],[4,1,3,3.3],[5,1,3,4.1],[6,1,3,4.7],[7,1,3,5.1],[8,1,3,5.5]]
+  panel(opening,[0,.38],()=>0,1)
+  panel(opening.map(([r,,h,u])=>[r,4,h+1,u]),[0,.1],()=>0,1)
+  const pocket=[[4,1,2],[5,2,6],[6,0,7],[7,0,7],[8,0,6],[9,0,5],[10,1,-1]]
+  panel(pocket,[12.1,12.4,13,14,15,16,16.4,16.7],k=>k===0||k===7?-9:0,-1)
+  for(const u of [12.55,16])panel(pocket.slice(1,6).map(([r,,h])=>[r,4,h+1]),[u,u+.1],()=>0,-1)
+ }
+ const mesh=new T.BufferGeometry()
+ mesh.setAttribute('position',new T.Float32BufferAttribute(p,3))
+ mesh.setIndex(idx)
+ mesh.computeVertexNormals()
+ // Retain the continuous normals at the shared pelvis seam.
+ mesh.attributes.normal.array.set(raw.normal.subarray(0,join*steps*3))
+ return cache[style]={hip:raw.hip,n:dye.length,p:mesh.attributes.position.array,
+  normal:mesh.attributes.normal.array,idx:mesh.index.array,dye:Uint8Array.from(dye),
+  w:Uint8Array.from(w),second:Uint8Array.from(second)}
+}
 function bindEnsemble(a){
  const nodes=jointsOf(a),root=nodes[0],base=a.base,wasVisible=base.visible
  const old=a.rig,pose=nodes.map(n=>[n.position.clone(),n.quaternion.clone()])
- const parts=[],source=[],indices=[[],[],[]]
+ const parts=[],source=[],indices=[[],[],[],[]]
  let total=0,cloth=null
  try{
   base.visible=true;resetMove(a)
@@ -746,6 +1396,24 @@ function bindEnsemble(a){
   const inverse=new T.Matrix4().copy(base.matrixWorld).invert()
   const binds=nodes.map(n=>inverse.clone().multiply(n.matrixWorld).invert())
   const rest=nodes.map(n=>n.position.clone())
+  fitWearables(a)
+  const bottom=a.tailoring?.o.bottom
+  const legDyes=bottom?[...bottomColors[bottom],a.face.material.color]:null
+  const skip=wardrobeFor(a,(id,m,node,palette,mirror=false)=>{
+   const raw=ensemble.parts.get(clothID+id)
+   const part=(id===6||id===9||id===13)?fittedPart(raw,a.tailoring.o):raw
+   const local=inverse.clone().multiply(m.matrixWorld)
+   if(mirror){
+    // One asymmetric flip-flop becomes a pair with the big toes inside.
+    local.scale(new V(-1,1,1))
+    for(let j=0;j<part.idx.length;j+=3)indices[0].push(total+part.idx[j],total+part.idx[j+2],total+part.idx[j+1])
+   }else for(const k of part.idx){
+    const leather=id===11||(id===12&&(part.dye[k]===0||part.dye[k]===2))
+    indices[leather?3:0].push(total+k)
+   }
+   parts.push({m,part,joint:nodes.indexOf(node),local,palette})
+   total+=part.n
+  })
   root.traverse(m=>{
    if(!m.isMesh)return
    let p=m,visible=true
@@ -754,16 +1422,19 @@ function bindEnsemble(a){
     visible=visible&&p.visible;p=p.parent
    }
    source.push(m)
-   if(!visible)return
+   if(!visible||skip.has(m))return
    p=m.parent
    while(!nodes.includes(p))p=p.parent
-   const g=m.geometry,key=partKey(g),part=ensemble.parts.get(key)
-   if(!part)throw Error('Unmapped clothing part '+key)
-   const mat=m.material,slot=part.hip&&mat.map?2:mat.isMeshBasicMaterial?1:0
+   const g=m.geometry,raw=g.userData.hairPart??ensemble.parts.get(g.userData.faceKey??partKey(g))
+   if(!raw)throw Error('Unmapped clothing part '+partKey(g))
+   const tailored=raw.hip&&bottom
+   const portrait=m===a.face?a.tailoring?.o:null
+   const part=tailored?tailoredLeg(raw,bottom):portrait?.face?contourFace(raw,portrait.face,portrait.look):raw
+   const mat=m.material,slot=part.hip&&mat.map&&!tailored?2:mat.isMeshBasicMaterial?1:0
    if(slot===2)cloth=mat
    const list=indices[slot]
    for(const k of part.idx)list.push(total+k)
-   parts.push({m,part,joint:nodes.indexOf(p),local:inverse.clone().multiply(m.matrixWorld)})
+   parts.push({m,part,joint:nodes.indexOf(p),local:inverse.clone().multiply(m.matrixWorld),palette:tailored?legDyes:null})
    total+=part.n
   })
   const geo=new T.BufferGeometry()
@@ -776,30 +1447,32 @@ function bindEnsemble(a){
   const bone=attribute('skinIndex',Uint8Array,4),weights=attribute('skinWeight',Uint8Array,4,true)
   const vec=new V(),nm=new T.Matrix3()
   let v=0
-  for(const {m,part,joint,local} of parts){
-   const attrs=m.geometry.attributes,baseColor=m.material.color
+  for(const {m,part,joint,local,palette} of parts){
+   const attrs=m.geometry?.attributes,baseColor=m.material?.color
    nm.getNormalMatrix(local)
    for(let j=0;j<part.n;j++,v++){
     const k=part.dye[j]
     vec.fromArray(part.p,j*3).applyMatrix4(local).toArray(xyz,v*3)
     vec.fromArray(part.normal,j*3).applyNormalMatrix(nm).multiplyScalar(127).toArray(normal,v*3)
-    baseColor.toArray(color,3*v)
-    if(attrs.color&&m.material.vertexColors)for(let n=0;n<3;n++)color[3*v+n]*=attrs.color.array[k*3+n]
+    ;(palette?palette[k]:baseColor).toArray(color,3*v)
+    if(attrs?.color&&m.material.vertexColors)for(let n=0;n<3;n++)color[3*v+n]*=attrs.color.array[k*3+n]
     if(uv&&part.hip){uv[v*2]=attrs.uv.getX(k);uv[v*2+1]=.5}
     bone[v*4]=part.hip||joint;weights[v*4]=part.w[j]
-    if(part.hip){bone[v*4+1]=1;weights[v*4+1]=255-part.w[j]}
+    if(part.hip){bone[v*4+1]=part.second?.[j]??1;weights[v*4+1]=255-part.w[j]}
    }
   }
   geo.setIndex(indices.flat())
   let start=0
   indices.forEach((list,i)=>{if(list.length)geo.addGroup(start,list.length,i);start+=list.length})
-  const mesh=new T.SkinnedMesh(geo,[wardrobeMaterial,pipingMaterial,cloth])
+  const mesh=new T.SkinnedMesh(geo,[wardrobeMaterial,pipingMaterial,cloth,leatherMaterial])
   mesh.boundingSphere=new T.Sphere(new V(0,1.23,0),2.25)
   mesh.bind(new T.Skeleton(nodes,binds),new T.Matrix4())
   base.add(mesh)
   for(const m of source)m.layers.disable(0)
   a.rig={nodes,mesh,rest}
  }catch(error){
+  clearWearable(a,'headwear')
+  clearWearable(a,'footwear')
   console.warn('Using fallback wardrobe',error)
   root.traverse(m=>{if(m.isMesh)m.layers.enable(0)})
   a.rig=null
@@ -858,7 +1531,7 @@ function dancer(x,z,c,skin,hair){
  const face=tailor(head,skin,[[-.174,0,0,.08],[-.166,.047,.054,.08],[-.139,.081,.102,.041],[-.097,.113,.137,.017],[-.039,.13,.154,.002],[.008,.128,.156],[.042,.13,.161],[.094,.125,.152],[.138,.104,.127],[.17,.063,.08],[.185,0,0]])
  const scalp=tailor(head,hair,[[.056,.131,.151,-.017],[.093,.138,.164,-.009],[.14,.12,.153,-.007],[.186,.078,.101],[.2,0,0]],.014)
  S(head,hair,0,.022,-.099,.239,.266,.152)
- tailor(head,skin,[[-.066,0,0,.151],[-.058,.026,.02,.157],[-.045,.022,.026,.161],[.022,.013,.012,.152],[.034,0,0,.148]])
+ const nose=tailor(head,skin,[[-.066,0,0,.151],[-.058,.026,.02,.157],[-.045,.022,.026,.161],[.022,.013,.012,.152],[.034,0,0,.148]])
  // Build cheek planes and shallow eye sockets into the head.
  face.geometry=face.geometry.clone()
  const vertices=face.geometry.attributes.position
@@ -871,32 +1544,36 @@ function dancer(x,z,c,skin,hair){
  face.geometry.computeVertexNormals()
  const detail=group(head),waist=group(jacketFit)
  detail.visible=waist.visible=false
- S(detail,'#a14355',0,-.102,.153,.069,.015,.011)
+ const eyes=[],earrings=[],mouth=group(head),lipTint=group(detail)
+ S(lipTint,'#a14355',0,-.102,.153,.069,.015,.011)
  for(const i of [-1,1]){
- seam(detail,hair,.0065,[[i*.024,.027,.159],[i*.06,.039,.144],[i*.089,.027,.118]])
- seam(detail,ink,.004,[[i*.024,-.005,.155],[i*.052,.007,.151],[i*.079,.002,.131],[i*.092,.01,.118]])
- S(detail,thread,i*.049,-.002,.154,.006,.006,.005,true)
- shape(detail,new T.TorusGeometry(.039,.005,7,24),'#ffd57e',i*.15,-.099,.034,1,1.21,1,true)
- S(detail,'#ffdb85',i*.147,-.056,.032,.016,.017,.018,true)
+ const liner=group(detail)
+ eyes.push({i,liner,eye:group(head)})
+ seam(liner,hair,.0065,[[i*.024,.027,.159],[i*.06,.039,.144],[i*.089,.027,.118]])
+ seam(liner,ink,.004,[[i*.024,-.005,.155],[i*.052,.007,.151],[i*.079,.002,.131],[i*.092,.01,.118]])
+ S(liner,thread,i*.049,-.002,.154,.006,.006,.005,true)
+ earrings.push(shape(detail,new T.TorusGeometry(.039,.005,7,24),'#ffd57e',i*.15,-.099,.034,1,1.21,1,true),
+ S(detail,'#ffdb85',i*.147,-.056,.032,.016,.017,.018,true))
  }
  tailor(waist,ink,[[.167,.216,.172],[.198,.205,.17],[.224,.198,.163]])
  tailor(waist,thread,[[.187,.213,.173],[.194,.21,.172]])
- const brows=[],lips=seam(head,'#633535',.005,[[-.045,-.092,.145],[0,-.098,.154],[.045,-.091,.145]])
+ const brows=[],lips=seam(mouth,'#633535',.005,[[-.045,-.092,.145],[0,-.098,.154],[.045,-.091,.145]])
  lips.material=lips.material.clone()
- S(head,'#8b5047',0,-.101,.153,.065,.01,.008)
- seam(head,'#562d32',.0025,[[-.041,-.093,.148],[0,-.096,.16],[.041,-.093,.148]])
+ S(mouth,'#8b5047',0,-.101,.153,.065,.01,.008)
+ seam(mouth,'#562d32',.0025,[[-.041,-.093,.148],[0,-.096,.16],[.041,-.093,.148]])
  const hats=[C(head,c,0,.103,-.003,.31,.107,.371),S(head,c,0,.157,-.003,.309,.146,.37),S(head,c,0,.06,.186,.301,.024,.218)]
  hats[2].rotation.x=.1
  const jewels=[C(jacketFit,gold,0,.418,.2,.054,.013,.054,true)]
  jewels[0].rotation.x=pi/2
- for(const i of [-1,1]){
+ for(const features of eyes){
+ const {i,eye}=features
  S(head,skin,i*.128,-.028,-.005,.046,.093,.057)
- S(head,thread,i*.053,-.006,.143,.061,.025,.014).rotation.y=i*.29
- S(head,'#392335',i*.052,-.006,.15,.023,.024,.011)
- S(head,'#151323',i*.052,-.006,.155,.013,.016,.006)
- S(head,'#fffbed',i*.052-.004,-.001,.16,.006,.006,.004,true)
- brows.push(seam(head,hair,.009,[[i*.019,.024,.166],[i*.064,.04,.153],[i*.094,.026,.115]]))
- seam(head,ink,.003,[[i*.028,-.004,.153],[i*.054,.004,.149],[i*.08,-.003,.125]])
+ S(eye,thread,i*.053,-.006,.143,.061,.025,.014).rotation.y=i*.29
+ features.iris=S(eye,'#392335',i*.052,-.006,.15,.023,.024,.011)
+ S(eye,'#151323',i*.052,-.006,.155,.013,.016,.006)
+ S(eye,'#fffbed',i*.052-.004,-.001,.16,.006,.006,.004,true)
+ brows.push(seam(eye,hair,.009,[[i*.019,.024,.166],[i*.064,.04,.153],[i*.094,.026,.115]]))
+ seam(eye,ink,.003,[[i*.028,-.004,.153],[i*.054,.004,.149],[i*.08,-.003,.125]])
  jewels.push(seam(jacketFit,gold,.005,[[i*.116,.705,.073],[i*.085,.565,.16],[0,.434,.201]]))
  seam(jacketFit,ink,.008,[[i*.12,.085,.161],[i*.166,.15,.135],[i*.201,.216,.104]])
  const arm=group(body,i*.278,.58),low=group(arm,0,-.387),leg=group(person,i*.123,1.15),shin=group(leg,0,-.55)
@@ -969,13 +1646,14 @@ function dancer(x,z,c,skin,hair){
  }
  function retroFit(on,o){
  retro.visible=on
- for(const {boot} of danceParts)boot.visible=on
+ for(const {boot} of danceParts)boot.visible=on&&o.shoes<6&&!o.bottom
  for(const h of hoops){h.material.color.set(on?coral:'#ffd57e');h.scale.set(on?1.15:1,on?1.38:1.21,1);h.position.z=on?.182:.034;h.position.x=Math.sign(h.position.x)*(on?.169:.15)}
  headband.visible=on&&o.hat===1
  for(const obj of jacketFit.children)if(obj.isMesh)obj.visible=!on
  waist.visible=!on&&o.look===2
  for(const {arm,low,leg,shin,sleeve,fore,calf,thigh} of danceParts){
- sleeve.visible=fore.visible=calf.visible=thigh.visible=on
+ sleeve.visible=fore.visible=on
+ calf.visible=thigh.visible=on&&!o.bottom
  arm.children.forEach(m=>{if(m.isMesh)m.visible=!on})
  low.children.forEach(m=>{if(m.isMesh&&m===low.children[0]||m.isMesh&&m.geometry===tube)m.visible=!on})
  leg.children.forEach(m=>{if(m.isMesh)m.visible=!on&&(m.geometry!==cube||o.look!==2)})
@@ -1116,7 +1794,27 @@ function dancer(x,z,c,skin,hair){
  }
  for(const cloth of fronts)cloth.rehearsal.map=cutPalette.get(hue)
  }
- return actor={base,body,limbs,retroFit,tintRetro,head,hats,jewels,scalp,jacketFit,face,neck,brows,lips,detail,waist,twoStep(u){
+ function fitFace(o){
+  const id=Number.isInteger(o.face)?o.face:0,profile=faceProfiles[id]||faceProfiles[0]
+  const [sx,sy,tilt]=profile.eye,[width,fullness]=profile.mouth
+  face.geometry=contourFace(face.geometry,id,o.look)
+  nose.scale.set(...profile.nose,1)
+  for(const {eye,liner,i,iris} of eyes){
+   // The lid, pupil and catchlight share the same pivot.
+   iris.material.color.set(profile.iris)
+   for(const part of [eye,liner]){
+    part.scale.set(sx,sy,1)
+    part.rotation.z=i*tilt
+    part.position.set(0,-.052*tilt,0)
+   }
+  }
+  for(const part of [mouth,lipTint]){
+   part.scale.set(width,fullness,1)
+   part.position.y=.097*(fullness-profile.length)
+  }
+  for(const piece of earrings)piece.visible=o.outfit!==22
+ }
+ return actor={base,body,limbs,retroFit,tintRetro,fitFace,head,hats,jewels,scalp,jacketFit,face,neck,brows,lips,detail,waist,twoStep(u){
  if(actor.rig)return playAction(actor,0,u)
  const k=Math.floor(u),f=u-k,j=((k%4)+4)%4,w=f*f*(3-2*f)
  const path=[[-.16,-.38],[.38,-.38],[.38,.16],[.38,-.38]]
@@ -1178,7 +1876,7 @@ C(cup,navy,0,.125,0,.19,.025,.19)
 cup.visible=false
 const points=[[-5,-3.45,'Enter studio'],[-3.5,1,'Nova · Battle'],[3.55,.6,'Rio · Battle'],[90,-1,'Studio lessons'],[5,-3.45,'Enter club'],[-40,-1.9,'Put on headphones']]
 xs.slice(1).forEach(x=>points.push([x,-3.45,"Studio"]))
-points.push([-8.5,13.5,'Changing room'],[-8.5,22.8,venues[0]],[8.5,22.8,venues[1]],[20.5,22.8,venues[2]],[35,22.8,venues[3]])
+points.push([-8.5,13.5,'Changing room'],...marketStops.map(([x,z],i)=>[x,z,venues[i]]))
 const spots=[[-11,6],[10,7],[15,18],[-16.5,28],[27.5,26],[0,35],[15,35],[7,41],[-10,29],[23,41]]
 const hallEntry=points.length
 points.push([8.5,30.3,hallName])
@@ -1219,6 +1917,8 @@ async function giftRequest(slot=null){
  const data=await response.json()
  if(data.boxes?.length!==3)throw Error()
  updateBoxes(data)
+ // A returning shopper can reach the counter before the daily balance arrives.
+ if(slot===null&&box.open)$('wallet')?.dispatchEvent(new Event('balancechange'))
  return data.reward
 }
 let loadingGifts=false
@@ -1296,7 +1996,7 @@ async function openGift(slot,button){
   }else if(item==='snack'){
    state.energy=energy;revision=newRev;drawEnergy()
   }
-  if($('wallet'))$('wallet').textContent='◉ '+coins()+' Groove Coins'
+  if($('wallet'))$('wallet').textContent='◉ '+coinText(coins())+' Groove Coins'
   el.style.setProperty('--rarity',tiers[tier])
   el.innerHTML='<small></small><div class="unbox">✦ 🎁 ✦</div><h2></h2><p></p>'
   el.querySelector('small').textContent=tier.toUpperCase()+' · '+gifts.boxes.filter(b=>b.done).length+' / 3'
@@ -1380,7 +2080,7 @@ function interact(i,teach=false){
  if(entries.includes(i))return door(entries.indexOf(i),teach)
  if(i===11)return wardrobe()
  if(i===12)return cafe()
- if(i===13||i===14||i===15)return shop(i-13)
+ if(i>=13&&i<hallEntry)return shop(i-13)
  if(i===4)return change(2)
  if(i===5)return records()
  if(i===3)return lessons()
@@ -1529,8 +2229,9 @@ function navigate(target,guided=false){
  }
  next()
 }
-const stops=[...xs.map(x=>[x,-3.45]),[5,-3.45],[-8.5,13.5],[-8.5,22.8],[8.5,22.8],[20.5,22.8],[35,22.8],[8.5,30.3]]
+const stops=[...xs.map(x=>[x,-3.45]),[5,-3.45],[-8.5,13.5],...marketStops,[8.5,30.3]]
 const names=[...moves,'Vinyl Club','Changing room',...venues,hallName]
+const hallStop=names.length-1
 function guide(){
  dest=null;keys={};stick=[0,0]
  const atlas=document.createElement('dialog')
@@ -1605,7 +2306,7 @@ function guide(){
   const locked=j<6&&!unlocked(j)
   const k=locked?moves.findIndex((_,n)=>count(n)<4):j
   const [x,z]=stops[k]
-  const details=j<6?(locked?'Earn the '+moves[j-1]+' pass to enter':'Levels '+(4*j+1)+'–'+(4*j+4)+' · '+count(j)+'/4 cleared'+starSummary(j)):['DJ listening station','Edit your avatar','Free fruit bowl · +40 stamina','Try on jackets and suits','Try on sneakers','Try on hats','Six crew galleries · Under construction'][j-6]
+  const details=j<6?(locked?'Earn the '+moves[j-1]+' pass to enter':'Levels '+(4*j+1)+'–'+(4*j+4)+' · '+count(j)+'/4 cleared'+starSummary(j)):['DJ listening station','Edit your avatar','Free fruit bowl · +40 stamina','Try on tops and jackets','Try on shoes','Try on hats','Try on pants and shorts','Six crew galleries · Under construction'][j-6]
   buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===j)))
   atlas.querySelector('#routeLine').setAttribute('d',[origin,...pathTo(origin,{x,z})].map((p,i)=>(i?'L':'M')+X(p.x)+' '+Z(p.z)).join(' '))
   atlas.querySelector('#summary').textContent=names[j]+(j<6?' Studio':'')+' · '+details
@@ -1617,18 +2318,25 @@ function guide(){
    goalStudio=null
    if(club&&k===6)return
    if(room)change(false)
-   navigate({x,z,arrive:()=>{yaw=k===7?pi:0;interact(k===6?4:k+4)}},true)
+   navigate({x,z,arrive:()=>{yaw=k===7||k>=hallStop-1?pi:0;interact(k===6?4:k+4)}},true)
   }
  }
- for(const j of [2,1,0,6,3,4,5,7,8,9,10,11,12]){
+ for(const j of [2,1,0,6,3,4,5,7,8,9,10,11,12,hallStop]){
   const b=j===7?atlas.querySelector('#closetRoute'):document.createElement('button')
   b.textContent=(j<6?(unlocked(j)?count(j)===4?'✓ ':'':'🔒 '):'')+names[j]
   b.onclick=()=>pick(j);buttons[j]=b
   if(j<7)atlas.querySelector('.blocks').append(b)
-  if(j===12){b.style.cssText='left:55%;top:79%;width:46%;border-color:#ffcd62';atlas.querySelector('.cityPlan').append(b)}
-  else if(j>=8){b.style.left=[13,38,63,87][j-8]+'%';b.style.borderColor=marketColors[j-8];atlas.querySelector('.cityPlan').append(b)}
+  if(j>=8){
+   if(j===hallStop)b.style.cssText='left:43%;top:78%;width:32%;border-color:#ffcd62'
+   else{
+    b.style.left=[13,38,63,87,74][j-8]+'%'
+    b.style.borderColor=marketColors[j-8]
+    if(j===hallStop-1){b.style.top='78%';b.style.width='27%'}
+   }
+   atlas.querySelector('.cityPlan').append(b)
+  }
  }
- pick(inHall?12:room?club?6:studio:goalStudio??8)
+ pick(inHall?hallStop:room?club?6:studio:goalStudio??8)
  atlas.showModal()
 }
 $('map').onclick=guide
@@ -1667,54 +2375,69 @@ const starters=[
  ['Zara','80s Aerobics',2,5,2,3,7,1,0,0,'#ff347d','#21e4d6','#432272'],
  ['Imani','Sunburst',2,0,1,2,5,1,0,1,'#ff7840','#962655','#391d45'],
  ['Jade','Night run',2,4,0,0,6,1,2,0,'#34224d','#027e84','#171729']
-].map(([name,kit,look,skin,height,build,hair,hat,shoes,chain,color,sleeve,pant],j)=>({name,kit,color,sleeve,pant,style:{hairTone:[1,4,2,0,2,6][j],kitTone:0,look,skin,height,build,hair,hat,shoes,chain,outfit:11+j}}))
-const portraits=[]
-function starterPicker(refresh){
- const area=document.createElement('section')
- area.id='starters'
- area.innerHTML='<div class="starterHeading">Starting looks<button type="button">Reset edits</button></div><div class="lineup"></div><div class="editHeading">Customize your dancer</div>'
- const cards=area.querySelector('.lineup'),selectors=[...$('garments').querySelectorAll('select')]
- function apply(style){
- draft={...style}
- selectors.forEach(el=>el.value=draft[el.dataset.field])
- refresh()
- }
- area.querySelector('button').onclick=()=>apply(saved)
- if(!portraits.length){
- const camera=new T.PerspectiveCamera(28,1.25,.1,10)
- view.setSize(240,192,false)
- starters.forEach(({style},j)=>{
- dress(style);resetMove(model);model.animate(0,false,false)
- model.base.rotation.y=j%2?.29:-.29
- const y=(style.hair===7?1.91:1.82)*model.base.scale.y
- camera.position.set(0,y+.04,2.61*model.base.scale.y);camera.lookAt(0,y,0)
- const backdrop=mirror.background
- mirror.background=new T.Color(starters[j].color).multiplyScalar(.28)
- view.render(mirror,camera);mirror.background=backdrop
- portraits.push(view.domElement.toDataURL())
- })
- view.domElement.style.width=''
- }
- starters.forEach(({name,kit,style,color},j)=>{
- const card=document.createElement('button')
- card.type='button';card.style.setProperty('--accent',color)
- card.setAttribute('aria-label',name+', '+(style.look===1?'male':'female')+', '+kit)
- card.innerHTML='<img alt="" src="'+portraits[j]+'"><b>'+name+'</b><small>'+kit+'</small>'
- card.onclick=()=>apply(style)
- cards.append(card)
- })
- $('garments').prepend(area)
-}
-
+].map(([name,kit,look,skin,height,build,hair,hat,shoes,chain,color,sleeve,pant],j)=>({name,kit,color,sleeve,pant,style:{hairTone:[1,4,2,0,2,6][j],kitTone:0,look,skin,height,build,hair,hat,shoes,chain,bottom:0,outfit:11+j}}))
 const freeFits=['Street gold','70s funk','90s hip-hop','Modern mint']
 const suits=[...freeFits,...moves.map(m=>m+' edition'),'Midnight zoot suit',...starters.map(p=>p.kit)]
 const shades=[gold,'#f4562a','#5758bc',mint,'#ec487b','#33b4ff','#8cfb6e','#ff9855','#b687ff','#e8f7ff','#292350',...starters.map(p=>p.color)]
 suits.push(...goods.slice(0,3).map(g=>g[0]))
 shades.push(...goods.slice(0,3).map(g=>g[4]))
-suits.push(giftNames.jacket,giftNames.suit)
-shades.push('#ec47b3','#ffad26')
+suits.push(giftNames.jacket,giftNames.suit,'White T-shirt')
+shades.push('#ec47b3','#ffad26','#f9f9f8')
 const fields={
- look:['Neutral','Masculine','Feminine'],skin:['Cocoa','Umber','Caramel','Honey','Tan','Peach'],height:['Short','Medium','Tall'],build:['Slim','Regular','Broad','Curvy'],hair:['Crop','Curls','Long','Buzz','Waves','High puff','Ponytail','Blonde rocker'],hairTone:['Original','Midnight','Chestnut','Honey','Silver','Cherry','Lagoon','Orchid','Rose'],hat:['Cap','Bare','Bucket','Star cap',goods[5][0],goods[6][0],giftNames.cap],outfit:suits,kitTone:['Original','Ink','Crimson','Gold','Mint','Violet','Hot pink','Cloud','Blue'],shoes:['Cream','Black','Pink','Aqua',goods[3][0],goods[4][0]],chain:['None','Gold','Star pendant','Diamond rope']}
+ face:['Classic','Round','Square','Heart','Oval','Diamond'],
+ look:['Neutral','Masculine','Feminine'],skin:['Cocoa','Umber','Caramel','Honey','Tan','Peach'],
+ build:['Slim','Regular','Broad','Curvy'],
+ hair:['Crop','Curls','Long','Buzz','Waves','High puff','Ponytail','Rocker','Mohawk','Mullet','Jerry Curl','Gumby'],
+ hairTone:['Natural','Midnight','Chestnut','Honey','Silver','Cherry','Lagoon','Orchid','Rose'],
+ hat:['Cap','No hat','Bucket','Star cap',goods[5][0],goods[6][0],giftNames.cap,...[7,8].flatMap(id=>hatVariants(id).map(name=>goods[id][0]+' · '+name))],
+ outfit:suits,bottom:['Match outfit',...goods.filter(g=>g[1]==='bottom').map(g=>g[0]),'Blue jeans'],
+ kitTone:['Original','Ink','Crimson','Gold','Mint','Violet','Hot pink','Cloud','Blue'],
+ shoes:['Cream','Black','Pink','Aqua',goods[3][0],goods[4][0],goods[9][0],goods[10][0],'Flip-flops'],
+ chain:['None','Gold chain','Star pendant','Diamond rope']
+}
+const skinPalette=['#52322a','#774035','#af6349','#d58b58','#e9ab77','#ffceae']
+const hairPalette=[null,'#16121d','#77391f','#efb94e','#deddeb','#db304c','#35d1d6','#9562ee','#fd76b8']
+const topPalette=[null,'#101628','#fa485d','#ffc34c','#22dfc7','#9249f3','#f63c95','#f2f6ff','#2278e9']
+const appearanceKeys=['face','look','skin','build','hair','hairTone']
+const measures={
+ heightInches:{name:'Height',min:60,max:84,read:o=>o.heightInches??[64,72,78][o.height],
+  format:n=>Math.floor(n/12)+'′ '+n%12+'″',spoken:n=>Math.floor(n/12)+' feet '+n%12+(n%12===1?' inch':' inches')},
+ weightLb:{name:'Weight',min:90,max:300,read:o=>o.weightLb??165,format:n=>n+' lb',spoken:n=>n+' pounds'}
+}
+function setMeasure(o,key,value){
+ const {min,max}=measures[key]
+ o[key]=Math.max(min,Math.min(max,Math.round(value)))
+ // Older clients still need the closest height preset.
+ if(key==='heightInches')o.height=o[key]<68?0:o[key]>75?2:1
+}
+function applyMeasurements(actor,o){
+ // Keep the original scales until a returning dancer changes height.
+ const y=o.heightInches===undefined?[.89,1,1.085][o.height]:o.heightInches/72
+ const mass=measures.weightLb.read(o)/165,width=mass**.4,depth=mass**.45
+ actor.base.scale.set([.89,1,1.12,1.025][o.build]*width,y,depth)
+ // Always start from the fitted face so dragging never compounds the scale.
+ const shape=actor.headShape,stretch=o.heightInches===undefined?1:y
+ // Let head size vary gently with height while preserving the face and hat proportions.
+ const headSize=stretch**.35
+ actor.head.scale.set(shape.x*headSize/width,shape.y*headSize/stretch,shape.z*headSize/depth)
+ for(const {foot} of actor.limbs)foot.scale.set(width**-.7,1,depth**-.7)
+}
+function randomizeAppearance(style){
+ for(const key of appearanceKeys)style[key]=Math.floor(Math.random()*fields[key].length)
+ for(const [key,{min,max}] of Object.entries(measures))setMeasure(style,key,min+Math.floor(Math.random()*(max-min+1)))
+}
+// Free items formerly bundled with presets remain available to returning dancers.
+function wardrobeChoices(style,key){
+ return fields[key].flatMap((label,i)=>{
+  if(style[key]!==i){
+   if(key==='bottom'&&i===0&&style.outfit===basics.outfit)return []
+   if(style.baseKit&&((key==='outfit'&&(i<4||i>=11&&i<=16))||
+     (key==='hat'&&(i===0||i===2))||(key==='shoes'&&i<4)||(key==='chain'&&i===1)))return []
+   if(restriction({...basics,[key]:i}))return []
+  }
+  return [[i,label]]
+ })
+}
 let battlePoints=Number(vault.getItem('districtBattle1'))||0
 const giftCoins=()=>guest?0:gifts?.coins||0
 const coins=()=>coinBalance(state)+giftCoins()
@@ -1724,15 +2447,16 @@ function reward(n){
  try{vault.setItem('districtBattle1',battlePoints)}catch{}
  return ' +'+n+' Groove Coins · '+coins()+' available'+(before<50&&balance()>=50?' · Star cap unlocked!':before<100&&balance()>=100?' · Star pendant unlocked!':'')
 }
-const defaults={hairTone:0,kitTone:0,look:0,skin:2,height:1,build:1,hair:0,hat:0,outfit:0,shoes:0,chain:1}
+const defaults={face:0,hairTone:0,kitTone:0,bottom:0,look:0,skin:2,height:1,build:1,hair:0,hat:0,outfit:0,shoes:0,chain:1}
 let saved={...defaults,...JSON.parse(vault.getItem('districtStyle1')||'{}')},draft,pose=0,moveStart=0
 const mirror=new T.Scene(),glass=new T.PerspectiveCamera(39,1,.1,25)
 mirror.background=new T.Color('#30234b')
 mirror.add(new T.HemisphereLight(0xfff7ff,0xffbcbd,2))
 const keyLight=new T.DirectionalLight(0xffeccc,2.2);keyLight.position.set(3,5,4);mirror.add(keyLight)
 const model=dancer(0,0,gold,'#af6349',navy);mirror.add(model.base)
-C(mirror,'#554274',0,-.055,0,6,.1,6)
-C(mirror,'#2c1f42',0,.009,0,2.75,.04,2.75)
+// The animation library plants soles at zero. Keep the entire sandal visible.
+C(mirror,'#554274',0,-.072,0,6,.1,6)
+C(mirror,'#2c1f42',0,-.02,0,2.75,.04,2.75)
 const vanity=group(mirror)
 for(let i of [-1,1])for(let j=0;j<8;j++)S(vanity,cream,1.36*i,.1+j*.41,-.5,.113,.113,.113,true)
 const view=new T.WebGLRenderer({antialias:true});view.setPixelRatio(Math.min(2.5,Math.max(1.5,devicePixelRatio)))
@@ -1791,6 +2515,105 @@ function rockerHair(parent){
  parent.add(hairMesh);return hairMesh
 }
 
+// These cuts are built once in head space, from millimetres. A single sculpt
+// feeds both the fallback renderer and the head joint of the batched skin.
+const hairCuts=new Map()
+function hairGeometry(style,covered){
+ const key=style*2+Number(covered)
+ if(hairCuts.has(key))return hairCuts.get(key)
+ const xyz=[],rgb=[],idx=[]
+ function rings(rows,sides,point){
+  for(let j=0;j<=rows;j++){
+   const start=xyz.length/3
+   for(let k=0;k<sides;k++){
+    const [x,y,z,l]=point(j,2*pi*k/sides,j/rows)
+    xyz.push(x/1000,y/1000,z/1000);rgb.push(l,l,l)
+    const i=start+k,b=start+(k+1)%sides
+    if(j<rows)idx.push(i,b,i+sides,b,b+sides,i+sides)
+   }
+  }
+ }
+ function lock(path,width,light=1,steps=6,sides=7){
+  const curve=new T.CatmullRomCurve3(path.map(p=>new V(...p)))
+  const frames=curve.computeFrenetFrames(steps,false),centers=curve.getSpacedPoints(steps)
+  rings(steps,sides,(j,u,t)=>{
+   const radius=width*(.82+.24*Math.sin(pi*t))*(1-.985*t**3)
+   const v=centers[j].clone().addScaledVector(frames.normals[j],radius*Math.cos(u)).addScaledVector(frames.binormals[j],radius*Math.sin(u))
+   return [v.x,v.y,v.z,light*(.6+.55*Math.sin(t*2.4))*(.94+.1*Math.sin(u*3))]
+  })
+ }
+ if(style===8){
+  // Narrow, continuous ridge of swept tufts from the hairline to the nape.
+  lock([[0,68,133],[0,105,152],[0,183,73],[0,187,-62],[0,71,-159],[0,-96,-140]],34,.76,18)
+  for(let i=0;i<=14;i++){
+   const a=.53+i*.212,y=166*Math.sin(a),z=149*Math.cos(a)
+   const sweep=56+87*Math.sin(a*.97),dy=sweep*Math.sin(a),dz=.6*sweep*Math.cos(a)-50
+   lock([[0,y,z],[0,y+dy*.5,z+dz*.28],[8*Math.sin(i*2),y+dy+13*Math.sin(i*2.6),z+dz]],42-12*i/14,1+.2*Math.cos(i))
+   for(const d of [-1,1])lock([[d*22,y,z],[d*34,y+dy*.36,z+dz*.33],[d*24,y+dy*.78,z+dz]],16,.8+.27*Math.sin(i*3+d),4,5)
+  }
+ }else if(style===9){
+  // Short brushed-back quiff and cropped temples above a long feathered tail.
+  if(!covered){
+   for(let i=-4;i<=4;i++){
+    const u=i*.28
+    lock([[i*17,177,-63],[128*Math.sin(u),123,-160*Math.cos(u)],[142*Math.sin(u),32,-196*Math.cos(u)],[142*Math.sin(u),-51,-188*Math.cos(u)]],30,.86+.17*Math.sin(i*2))
+    const x=i*26,y=224-.004*x*x
+    lock([[x*.86,104,108],[x,150-4*Math.abs(i),148-3*i*i],[x+8,y,96],[x-9,y+4,12],[x*.96,y-73,-133]],34,1+.16*Math.sin(i*2),9)
+   }
+   for(const d of [-1,1])for(let i=0;i<4;i++)
+    lock([[d*94,90+i*14,71],[d*129,65+i*22,-26],[d*112,24+i*14,-140]],25,.9+i*.08)
+  }
+  for(let i=-7;i<=7;i++){
+   const a=i*.204,x=Math.sin(a),z=Math.cos(a),tip=-214-112*z-21*Math.sin(i*2)
+   lock([[105*x,covered?8:97,-122*z],[133*x,-43,-163*z],[110*x,-132,-157*z-18],[133*x,-178,-145*z-57],[173*x,tip,-115*z-120+18*Math.cos(i)]],34,.95+.18*Math.cos(i*2),8)
+   lock([[115*x,covered?6:65,-131*z],[150*x,-68,-179*z-8],[143*x,-135,-142*z-57],[175*x,tip*.76,-122*z-93]],22,1+.2*Math.sin(i*3))
+  }
+ }else if(style===10){
+  // Interlocking glossy ringlets. Keep the forehead clear and tuck the roots
+  // below the brim when a hat is on.
+  function curl(a,x,y,z,length,r,phase){
+   const path=[[x*.76,y,z*.78]]
+   for(let i=0;i<=9;i++){
+    const u=i*1.03+phase,dx=r*.64*Math.sin(u),out=r*.61*Math.cos(u)
+    path.push([x+dx*Math.cos(a)+out*Math.sin(a),y-i*length/9,z-dx*Math.sin(a)+out*Math.cos(a)])
+   }
+   lock(path,r,1.03+.23*Math.sin(phase*7),10,6)
+  }
+  if(!covered){
+   for(let i=0;i<19;i++){
+    const a=i*2*pi/19,c=Math.cos(a)
+    curl(a,128*Math.sin(a),159+8*Math.cos(i*2),149*c,142-56*c,24,i)
+   }
+   for(let i=0;i<13;i++){
+    const a=i*2*pi/13
+    curl(a,81*Math.sin(a),201+14*Math.sin(i*2),94*Math.cos(a),82,28,i+.3)
+   }
+   for(let i=0;i<5;i++)curl(i,26*Math.sin(i*1.26),222,31*Math.cos(i*1.26),72,26,i)
+  }
+  for(let i=-7;i<=7;i++){
+   const a=i*.252,c=Math.cos(a)
+   curl(pi-a,131*Math.sin(a),covered?18:52,-155*c,(covered?128:108)+92*c+21*Math.sin(i*2),23,i)
+  }
+ }else if(style===11){
+  // Gumby fade with squared corners and a slanted, bevelled crown.
+  const levels=[[129,168,66,0,.27],[140,167,103,0,.72],[141,154,137,13,.9],[140,151,254,62,1],[135,145,267,63,1.1],[115,129,270,53,1],[66,78,270,29,1],[1,1,270,0,1]]
+  const box=x=>Math.sign(x)*Math.abs(x)**.56
+  rings(levels.length-1,48,(j,u)=>{
+   const [w,d,h,rise,shade]=levels[j],x=box(Math.sin(u)),grain=Math.sin(21*u+j*1.75)
+   return [x*(w+grain),h+rise*x+grain,(d+grain)*box(Math.cos(u))-9,shade*(1+.12*grain)]
+  })
+ }
+ const g=new T.BufferGeometry()
+ g.setAttribute('position',new T.Float32BufferAttribute(xyz,3))
+ g.setAttribute('color',new T.Float32BufferAttribute(rgb,3))
+ g.setIndex(idx);g.computeVertexNormals()
+ const n=g.attributes.position.count
+ g.userData.hairPart={n,p:g.attributes.position.array,normal:g.attributes.normal.array,idx:g.index.array,
+  dye:Uint16Array.from({length:n},(_,i)=>i),w:new Uint8Array(n).fill(255),hip:0}
+ hairCuts.set(key,g)
+ return g
+}
+
 const curveCache=new WeakMap()
 function curvedCut(geo,leg){
  if(curveCache.has(geo))return curveCache.get(geo)
@@ -1824,6 +2647,110 @@ function fitCurves(actor){
  return ()=>{for(const [m,geo] of original)m.geometry=geo}
 }
 
+// Welcome pieces sit on the existing bones. The selected base outfit is never rewritten.
+const welcomeEffects=new Map()
+const welcomeGem=new T.OctahedronGeometry(1)
+const welcomeStar=new T.Shape()
+for(let k=0;k<10;k++){
+ const angle=pi/2+k*pi/5,size=k%2?.46:1
+ welcomeStar[k?'lineTo':'moveTo'](size*Math.cos(angle),size*Math.sin(angle))
+}
+welcomeStar.closePath()
+const welcomeBadge=new T.ShapeGeometry(welcomeStar)
+const glowCanvas=document.createElement('canvas')
+glowCanvas.width=glowCanvas.height=64
+const paintGlow=glowCanvas.getContext('2d')
+const fade=paintGlow.createRadialGradient(32,32,0,32,32,32)
+fade.addColorStop(0,'white');fade.addColorStop(.25,'rgba(255,255,255,.55)');fade.addColorStop(1,'rgba(255,255,255,0)')
+paintGlow.fillStyle=fade;paintGlow.fillRect(0,0,64,64)
+const glowMap=new T.CanvasTexture(glowCanvas)
+const motionSafe=matchMedia('(prefers-reduced-motion: reduce)')
+function welcomeFit(actor,item){
+ if(actor.welcome===item)return
+ welcomeEffects.get(actor)?.remove()
+ welcomeEffects.delete(actor)
+ actor.welcome=item
+ if(!item)return
+ const nodes=[],lights=[],tick=[]
+ function attach(parent,x=0,y=0,z=0){
+  const node=group(parent,x,y,z)
+  node.userData.accessory=true
+  nodes.push(node)
+  return node
+ }
+ function glow(parent,color,size,x=0,y=0,z=0){
+  const m=new T.SpriteMaterial({map:glowMap,color,blending:T.AdditiveBlending,depthWrite:false})
+  const sprite=new T.Sprite(m)
+  lights.push(m);sprite.scale.set(size,size,1);sprite.position.set(x,y,z);parent.add(sprite)
+  return sprite
+ }
+ if(item==='neon'||item==='fire'){
+  const fire=item==='fire',hue=fire?'#ff6431':'#32fff0'
+  for(const {foot,i} of actor.limbs){
+   const base=attach(foot,0,-.103,.07)
+   S(base,hue,0,0,0,.221,.055,.417,true)
+   B(base,hue,0,.044,-.179,.115,.067,.03,true)
+   const light=glow(base,hue,.62,0,.02,-.04)
+   tick.push(t=>{light.material.opacity=.62+.28*Math.cos(t*7+i*1.57)})
+  }
+  if(fire){
+   // Pool the embers in a single points draw. Store old steps in scene coordinates.
+   const cloud=attach(actor.base.parent),n=32,positions=new Float32Array(n*3)
+   const geo=new T.BufferGeometry(),coords=new T.BufferAttribute(positions,3)
+   geo.setAttribute('position',coords)
+   const sparks=new T.Points(geo,new T.PointsMaterial({map:glowMap,color:'#ff6b15',size:.52,blending:T.AdditiveBlending,transparent:true,depthWrite:false}))
+   sparks.frustumCulled=false;cloud.add(sparks)
+   const ages=new Float32Array(n).fill(2),v=new V()
+   let previous=0,cursor=0
+   tick.push(t=>{
+    cloud.visible=actor.base.visible
+    if(!cloud.visible)return
+    const delta=t-previous;previous=t
+    for(let j=0;j<n;j++){
+     const age=ages[j]+=delta
+     if(age>.56)coords.setY(j,-100)
+     else coords.setY(j,.07+age*(.27+.07*(j%7)))
+    }
+    for(const {foot} of actor.limbs){
+     foot.getWorldPosition(v)
+     const k=cursor++%n
+     coords.setXYZ(k,v.x+.08*Math.sin(k),v.y,v.z+.08*Math.cos(k));ages[k]=0
+    }
+    coords.needsUpdate=true
+   })
+   lights.push(geo,sparks.material)
+  }
+ }else if(item==='cap'){
+  const trim=attach(actor.head,0,.071,-.004)
+  C(trim,'#f4caff',0,0,0,.33,.026,.395,true)
+  for(const i of [1,-1]){
+   const badge=shape(trim,welcomeBadge,'#fff9ac',0,.065,i*.196,.065,.065,.065,true)
+   badge.rotation.y=i===1?0:pi
+   glow(trim,'#d693ff',.29,0,.06,i*.20)
+  }
+ }else if(item==='diamond'){
+  const setting=attach(actor.jacketFit,0,.4,.237)
+  shape(setting,welcomeGem,'#8eeaff',0,0,0,.075,.095,.042,true)
+  const shine=shape(setting,welcomeBadge,'#ffffff',.04,.05,.052,.043,.043,.043,true)
+  glow(setting,'#8ddfff',.36,0,0,.05)
+  tick.push(t=>{shine.rotation.z=t;shine.scale.setScalar(.023+.044*Math.pow(Math.cos(t*2),8))})
+ }else if(item==='gold'){
+  const halo=attach(actor.base)
+  for(let j=0;j<6;j++){
+   const gem=shape(halo,welcomeGem,'#ffde5d',0,0,0,.025,.05,.025,true)
+   glow(gem,'#ffd835',6)
+   tick.push(t=>{
+    const a=t*1.8+j*2.4,h=(t*.52+j*.39)%2.4
+    gem.position.set(.6*Math.cos(a),h,.44*Math.sin(a))
+    gem.scale.set(.03,.056,.03).multiplyScalar(Math.sin(pi*h/2.4))
+   })
+  }
+ }
+ welcomeEffects.set(actor,{frame(t){for(const fn of tick)fn(t)},remove(){
+  for(const node of nodes)node.removeFromParent()
+  for(const resource of lights)resource.dispose()
+ }})
+}
 function customize(a){
  let undoCut=null
  const mane=rockerHair(a.head)
@@ -1862,20 +2789,22 @@ function customize(a){
  lock(pony,'#1b1826',.019,[[.119*i,.089,.081],[.124*i,.002,.094],[.151*i,-.091,.083],[.135*i,-.165,.097]])
  }
  S(pony,'#191621',0,.116,-.029,.308,.212,.339)
- S(pony,'#06c9bb',0,.187,-.145,.132,.093,.131)
- lock(pony,'#191621',.075,[[0,.194,-.14],[0,.241,-.248],[.014,.177,-.324],[.07,.006,-.305],[.099,-.213,-.307],[.184,-.312,-.327]])
- lock(pony,'#3c2c45',.016,[[.05,.22,-.135],[.067,.254,-.23],[.09,.17,-.298],[.139,-.062,-.291],[.154,-.242,-.296]])
+ const tie=group(pony)
+ S(tie,'#06c9bb',0,.187,-.145,.132,.093,.131)
+ lock(tie,'#191621',.075,[[0,.194,-.14],[0,.241,-.248],[.014,.177,-.324],[.07,.006,-.305],[.099,-.213,-.307],[.184,-.312,-.327]])
+ lock(tie,'#3c2c45',.016,[[.05,.22,-.135],[.067,.254,-.23],[.09,.17,-.298],[.139,-.062,-.291],[.154,-.242,-.296]])
  const brim=C(head,navy,0,.056,0,.425,.033,.456)
  const mark=S(head,cream,0,.107,.183,.059,.059,.017,true)
  const jewel=S(jacketFit,mint,0,.418,.215,.066,.071,.019,true)
  const coat=group(jacketFit);coat.scale.set(.59,.94,.51);C(coat,'#25234a',0,.02,0,.98,.74,.75)
+ coat.children[0].material=coat.children[0].material.clone()
  for(let i of [-1,1])B(coat,cream,.105*i,.55,.327,.067,.48,.04,true).rotation.z=-i*.41
  const stripe=group(jacketFit);stripe.scale.set(.68,1,.55)
  for(let i of [-1,1])B(stripe,cream,i*.233,.32,.266,.067,.44,.057,true)
- const dyes=[null,'#101628','#fa485d','#ffc34c','#22dfc7','#9249f3','#f63c95','#f2f6ff','#2278e9']
- const pigments=[null,'#16121d','#77391f','#efb94e','#deddeb','#db304c','#35d1d6','#9562ee','#fd76b8']
- const fibers=[]
- for(const h of [scalp,head.children[2],curls,long,waves,puff,pony]){
+ const dyes=topPalette
+ const pigments=hairPalette
+ const nape=head.children[2],fibers=[]
+ for(const h of [scalp,nape,curls,long,waves,puff,pony]){
  h.traverse(m=>{
  if(!m.isMesh||m.material.color.getHexString()==='06c9bb')return
  m.material=m.material.clone();fibers.push([m,m.material.color.clone()])
@@ -1927,6 +2856,26 @@ function customize(a){
  trims(night,aqua,.011,[[d*.218,.571,.088],[d*.106,.41,.184],[d*.18,.153,.127]])
  }
  const tintMaps=new Map()
+ let haircut=null
+ function fitHair(o,covered){
+  const id=o.hair,tone=pigments[o.hairTone]||'#3c262c'
+  scalp.visible=nape.visible=id!==8||covered
+  if(id>=8){
+   scalp.material.color.set(tone);nape.material.color.set(tone)
+  }
+  if(!(id>=8&&id<=11)||covered&&(id===8||id===11)){
+   if(haircut)haircut.visible=false
+   return
+  }
+  const geometry=hairGeometry(id,covered)
+  if(!haircut){
+   haircut=new T.Mesh(geometry,new T.MeshStandardMaterial({vertexColors:true,roughness:.63,side:T.DoubleSide}))
+   head.add(haircut)
+  }
+  haircut.geometry=geometry
+  haircut.visible=true
+  haircut.material.color.set(tone)
+ }
  function styleDetails(o,hue){
  const id=({17:2,18:5,19:0,20:3,21:1})[o.outfit]??o.outfit-11
  kits.forEach((m,j)=>m.visible=j===id)
@@ -1952,21 +2901,27 @@ function customize(a){
  }
 
  return o=>{
+ const gift=a.welcome
+ if(gift==='neon')o={...o,shoes:3}
+ if(gift==='cap')o={...o,hat:0}
+ if(gift==='diamond')o={...o,chain:2}
+ if(gift==='gold')o={...o,outfit:21,kitTone:0,bottom:0}
  undoCut?.();undoCut=null
- const suit=o.outfit===10||o.outfit===21,col=dyes[o.kitTone]||shades[o.outfit],kit=starters[o.outfit-11]
- base.scale.set([.89,1,1.12,1.025][o.build], [.89,1,1.085][o.height],1)
- setLook(a,o.look||0);a.retroFit(o.outfit===14,o)
+ const suit=o.outfit===10||o.outfit===21,col=o.outfit===22?'#fffefb':dyes[o.kitTone]||shades[o.outfit],kit=starters[o.outfit-11]
+ setLook(a,o.look||0);a.fitFace(o);a.retroFit(o.outfit===14,o)
  if(o.build===3)undoCut=fitCurves(a)
+ a.headShape=head.scale.clone()
+ applyMeasurements(a,o)
  clothes.forEach(m=>m.material.color.set(col))
  for(const {arm,leg,shin} of limbs){
  arm.traverse(m=>{if(clothes.includes(m))m.material.color.set(kit?.sleeve||col)})
  shin.children[0].material.color.set(kit?.pant||'#242939')
  leg.getObjectByName('trouser').material.color.set(kit?.pant||(o.outfit===1?'#654034':navy))
  }
- skin.forEach(m=>m.material.color.set(['#52322a','#774035','#af6349','#d58b58','#e9ab77','#ffceae'][o.skin]))
- shoes.forEach(m=>m.material.color.set(['#fff6ef','#242234',pink,mint,goods[3][4],goods[4][4]][o.shoes]))
- hats.forEach((m,i)=>{m.visible=o.hat!==1&&(i!==2||o.hat!==2&&o.hat!==5&&!suit);m.material.color.set(o.hat===6?'#4efcee':o.hat>=4?goods[o.hat+1][4]:o.hat===3?navy:col)})
- brim.visible=o.hat===2||o.hat===5||suit;mark.visible=o.hat===3
+ skin.forEach(m=>m.material.color.set(skinPalette[o.skin]))
+ shoes.forEach(m=>m.material.color.set(['#fff6ef','#242234',pink,mint,goods[3][4],goods[4][4],'#17171c','#592382','#262b37'][o.shoes]))
+ hats.forEach((m,i)=>{m.visible=o.hat!==1&&(i!==2||o.hat<7&&o.hat!==2&&o.hat!==5&&!suit);m.material.color.set(o.hat>=7?felt[o.hat-goods[hatProduct(o.hat)][2]][0]:o.hat===6?'#4efcee':o.hat>=4?goods[o.hat+1][4]:o.hat===3?navy:col)})
+ brim.visible=o.hat>=7||o.hat===2||o.hat===5||suit;mark.visible=o.hat===3
  waves.visible=o.hair===4;puff.visible=o.hair===5;pony.visible=o.hair===6
  const covered=o.hat!==1||suit
  mane.visible=o.hair===7
@@ -1979,13 +2934,40 @@ function customize(a){
  puff.position.set(0,covered?-.162:0,covered?-.156:0)
  pony.position.y=covered?-.082:0
  pony.position.z=covered?-.038:0
+ // Wear a low ponytail below the full brim, leaving the scalp and bangs in place.
+ tie.position.y=o.hat>=7?-.155:0
+ tie.scale.y=o.hat>=7?.78:1
  styleDetails(o,col)
  curls.visible=o.hair===1;long.visible=o.hair===2
+ curls.position.y=covered?.003:.123
+ curls.scale.setScalar(covered?.292:.345)
+ if(o.hat>=7){
+  headset.visible=false
+  waves.scale.set(.84,.85,.96);waves.position.y=-.065
+  if(o.hair===7){mane.scale.y=.43;mane.position.y=-.103}
+ }
  scalp.scale.y=o.hair===3?.78:1
+ fitHair(o,covered)
  jewels.forEach(m=>{m.visible=o.chain!==0;m.material.color.set(o.chain===3?cream:gold)})
  jewel.visible=o.chain>=2;jewel.material.color.set(o.chain===3?'#f7ffff':mint)
- stripe.scale.x=[.68,.76,.58][o.look||0];coat.visible=suit;stripe.visible=kit?[12,16].includes(o.outfit):o.outfit>0&&!suit
+ if(o.outfit===22)a.waist.visible=false
+ stripe.scale.x=[.68,.76,.58][o.look||0];coat.visible=suit;stripe.visible=kit?[12,16].includes(o.outfit):o.outfit>0&&o.outfit!==22&&!suit
  limbs.forEach(({leg,shin})=>{shin.children[0].scale.x=o.outfit===1?1.12:1})
+ if(gift==='cap'){
+  hats.forEach((piece,j)=>{piece.visible=true;piece.material.color.set(j===2?'#d796ff':'#7031c4')})
+  brim.visible=false
+ }
+ if(gift==='diamond')jewels.forEach(piece=>piece.material.color.set('#c1efff'))
+ coat.children[0].material.color.set(gift==='gold'?'#d08628':'#25234a')
+ if(gift==='gold'){
+  clothes.forEach(piece=>piece.material.color.set('#ffb619'))
+  shoes.forEach(piece=>piece.material.color.set('#ffe87e'))
+  for(const {leg,shin} of limbs){
+   leg.getObjectByName('trouser').material.color.set('#ce7920')
+   shin.children[0].material.color.set('#ce7920')
+  }
+ }
+ a.tailoring={o,col,kit,brim,coat,stripe}
  if(ensemble)bindEnsemble(a)
  }}
 const dress=customize(model),walkDress=customize(you),battleDress=customize(cast[0])
@@ -2023,15 +3005,30 @@ function refreshStars(targets=jackets,lessons=perfectLessons){
  }
 }
 refreshStars()
-function applyStyle(){walkDress(saved);battleDress(saved)}
+function coversSlot(key,gift=wearingGift()){
+ return gift==='cap'&&key==='hat'||gift==='neon'&&key==='shoes'||
+  gift==='gold'&&(key==='outfit'||key==='bottom'||key==='shoes')||gift==='diamond'&&key==='chain'
+}
+async function putAwayGift(button){
+ const info=$('info')
+ button.disabled=true
+ try{welcomeGift=await giftAction('hide')}
+ catch{info.textContent='Could not remove the welcome item. Try again.';button.disabled=false;return false}
+ applyStyle()
+ return button.isConnected&&box.open&&!blocked
+}
+function applyStyle(){
+ for(const actor of [you,cast[0]])welcomeFit(actor,wearingGift())
+ walkDress(saved);battleDress(saved)
+}
 applyStyle()
 function restriction(o){
  const exclusive=(o.hat===6&&!gifts?.wear.includes("cap"))||(o.outfit===20&&!gifts?.wear.includes("jacket"))||(o.outfit===21&&!gifts?.wear.includes("suit"))
  if(exclusive)return 'Gift exclusive · Find daily boxes to unlock'
 
- const need=goods.findIndex((g,i)=>!g[5]&&o[g[1]]===g[2]&&!state.owned?.includes(i))
- if(need>=0)return 'Visit '+venues[need<3?1:need<5?2:3]+' · '+goods[need][3]+' coins'
- if(o.chain===3&&!initial.rare?.includes('rope')||o.outfit===10&&!initial.rare?.includes('zoot'))return 'Rare · Visit the Streetwear Store'
+ const need=goods.findIndex((g,i)=>!g[5]&&!hatItems.has(i)&&o[g[1]]===g[2]&&!ownsItem(state,i))
+ if(need>=0)return 'Visit '+venues[1+shopFields.indexOf(goods[need][1])]+' · '+coinText(goods[need][3])+' coins'
+ if(o.chain===3&&!initial.rare?.includes('rope')||o.outfit===10&&!initial.rare?.includes('zoot'))return 'Rare · Visit '+venues[1]
  if(o.hat===3&&balance()<50)return 'Star cap · Earn 50 points'
  if(o.chain===2&&balance()<100)return 'Star pendant · Earn 100 points'
  if(o.outfit>=4&&o.outfit<10&&count(o.outfit-4)<4)return 'Clear '+moves[o.outfit-4]+' Studio to earn this look.'
@@ -2088,7 +3085,7 @@ function mountMirror(controls,rack,product){
 function shop(which){
  activity?.count('shop'+which)
  dest=null;keys={};stick=[0,0];pose=-1;resetMove(model)
- const category=['outfit','shoes','hat'][which]
+ const category=shopFields[which]
  const orbit=mountMirror(
   '<button type=button id=itemView></button><button type=button id=spinFit>Turn around</button>',
   '<section id="rack"><div class="top"><small></small><button id="cancel" aria-label="Leave shop">×</button></div><div class="shopTools"><strong id="wallet"></strong></div><div id="garments"></div><div id="info" role="status"></div><button id="save" class="gold"></button></section>',category)
@@ -2098,21 +3095,87 @@ function shop(which){
  $('orbitReset').onclick=()=>orbit.reset()
  $('cancel').onclick=()=>box.close()
  const cards=new Map()
- const owns=id=>goods[id][5]?initial.rare?.includes(goods[id][5]):state.owned?.includes(id)
- let selected,checking=false
- function select(id){
-  selected=id
+ const owns=id=>goods[id][5]?initial.rare?.includes(goods[id][5]):ownsItem(state,id)
+ const swatches=document.createElement('div')
+ swatches.className='hatSwatches'
+ swatches.hidden=true
+ $('garments').before(swatches)
+ const chosenShades=new Map()
+ let selected,itemId,checking=false
+ // The two clothing shops face Market Street. Follow the normal walking
+ // route between them without committing an unpurchased try-on.
+ if(category==='outfit'||category==='bottom'){
+  const next=category==='outfit'?'bottom':'outfit'
+  const whichNext=shopFields.indexOf(next)
+  const link=document.createElement('button')
+  link.type='button'
+  link.id='pairedShop'
+  link.textContent=(next==='bottom'?'Shop bottoms':'Shop tops')+' →'
+  link.title='Walk to '+venues[whichNext+1]
+  link.onclick=()=>{
+   if(checking)return
+   box.close()
+   goalStudio=null
+   if(room)change(false)
+   const [x,z]=marketStops[whichNext+1]
+   navigate({x,z,arrive:()=>{yaw=next==='bottom'?pi:0;shop(whichNext)}},true)
+  }
+  $('wallet').after(link)
+ }
+ function select(id,variant){
   if(checking)return
-  const [,field,value,cost,,rare]=goods[id]
+  if(selected!==id){
+   if(which===1)orbit.formalPair(id===9||id===10)
+   if(which===2)orbit.formalHat(id===7||id===8)
+   if(id>=7&&id<=10)orbit.inspect(id>=9?-.81:.81)
+   if(which===3&&selected===undefined)orbit.inspect(-.36)
+  }
+  selected=id
+  const variants=hatVariants(id)
+  const shade=variant??chosenShades.get(id)??(hatProduct(saved.hat)===id?saved.hat-goods[id][2]:0)
+  itemId=hatItems.get(id)?.[shade]??id
+  const [,field,value,cost,,rare]=goods[itemId]
+  swatches.hidden=!variants.length
+  if(variants.length){
+   chosenShades.set(id,shade)
+   if(swatches.dataset.product!==String(id)){
+    swatches.dataset.product=id
+    swatches.replaceChildren(document.createElement('strong'))
+    variants.forEach((name,j)=>{
+     const b=document.createElement('button')
+     b.type='button';b.title=name
+     b.setAttribute('aria-label',goods[id][0]+' in '+name)
+     b.style.setProperty('--shade','#'+felt[j][0].getHexString())
+     b.onclick=()=>select(id,j)
+     swatches.append(b)
+    })
+   }
+   swatches.firstChild.textContent=variants[shade]
+   swatches.querySelectorAll('button').forEach((b,i)=>{
+    const colorId=hatItems.get(id)[i],owned=owns(colorId),price=coinText(goods[colorId][3])
+    b.setAttribute('aria-pressed',String(i===shade))
+    b.textContent=owned?'✓':price
+    b.setAttribute('aria-description',owned?'Owned':price+' Groove Coins')
+   })
+  }
   draft={...saved,[field]:value}
   if(field==='outfit')draft.kitTone=0
-  dress(draft)
-  $('wallet').textContent='◉ '+coins()+' Groove Coins'
+  welcomeFit(model,coversSlot(field)?null:wearingGift());dress(draft)
+  $('wallet').textContent='◉ '+coinText(coins())+' Groove Coins'
   for(const [i,b] of cards){
    b.setAttribute('aria-pressed',String(id===i))
-   b.querySelector('span').textContent=owns(i)?'Owned':goods[i][5]?'Rare · $1':'◉ '+goods[i][3]
+   const price=b.querySelector('span'),colors=hatItems.get(i)
+   if(colors&&i!==id){
+    const n=colors.filter(owns).length
+    price.textContent=n===colors.length?'Owned':n?n+'/'+colors.length+' owned':'From '+coinText(goods[i][3])
+   }else{
+    const item=i===id?itemId:i
+    price.textContent=owns(item)?'Owned':goods[item][5]?'Rare · $1':'◉ '+coinText(goods[item][3])
+   }
+   if(colors)b.style.setProperty('--tint','#'+felt[i===id?shade:0][0].getHexString())
   }
-  const owned=owns(id)
+  if(variants.length&&box.open)cards.get(id).scrollIntoView({block:'nearest'})
+  const owned=owns(itemId)
   if(guest){
    $('info').textContent='Try on any item. Sign in to buy and keep it.'
    $('save').textContent='Sign in to shop'
@@ -2126,23 +3189,31 @@ function shop(which){
    return
   }
   const short=cost-coins()
-  $('info').textContent=owned?'Yours to wear anytime.':short>0?'Earn '+short+' more coins. New lesson +25 · Street battle +10 · Win +15 extra.':'Try it on for free. Buy once and keep it in Edit Avatar.'
-  $('save').textContent=owned?'Wear it':short>0?'Need '+short+' more':'Buy & wear · '+cost+' coins'
+  $('info').textContent=owned?'Yours to wear anytime.':short>0?'Earn '+coinText(short)+' more coins. New lesson +25 · Street battle +10 · Win +15 extra.':'Try it on for free. Buy once and keep it in Edit Avatar.'
+  if(variants.length)$('info').textContent=owned?variants[shade]+' is yours to wear.':
+   short>0?'Earn '+coinText(short)+' more coins for '+variants[shade]+'.':'Each color is sold separately.'
+  $('save').textContent=owned?'Wear it':short>0?'Need '+coinText(short)+' more':'Buy & wear · '+coinText(cost)+' coins'
   $('save').disabled=blocked||(!owned&&short>0)
  }
- goods.forEach(([name,field,,,tint],id)=>{
+ goods.forEach(([name,field,,price,tint],id)=>{
+  if(itemGroup(id)>=0&&!hatItems.has(id))return
   if(goods[id][5]&&!testShop)return
-  if((field==='hat'?2:field==='shoes'?1:0)!==which)return
+  if((field==='chain'?'outfit':field)!==category)return
   const b=document.createElement('button')
   b.className='product';b.style.setProperty('--tint',tint)
-  b.innerHTML='<b>'+name+'</b><span></span>'
+  if(field==='hat'||field==='shoes'||field==='bottom'){
+   const [,tier,color]=shopTier(price)
+   b.style.setProperty('--tier',color)
+   b.classList.add('tiered')
+   b.innerHTML='<b>'+name+'<em>'+tier+'</em></b><span></span>'
+  }else b.innerHTML='<b>'+name+'</b><span></span>'
   b.onclick=()=>select(id)
   cards.set(id,b);$('garments').append(b)
  })
  $('save').onclick=async()=>{
   if(guest){sessionStorage.setItem('groove.returnShop',String(which));return signInGuest()}
-  const sku=goods[selected][5]
-  if(sku&&!owns(selected)){
+  const sku=goods[itemId][5]
+  if(sku&&!owns(itemId)){
    if(checking||pending||dirty||blocked||!initial.checkoutReady)return
    checking=true
    const button=$('save')
@@ -2161,12 +3232,19 @@ function shop(which){
    }
    return
   }
-  if(blocked||(!owns(selected)&&!buyItem(state,selected,giftCoins())))return
+  if(blocked||checking)return
+  if(coversSlot(goods[itemId][1])){
+   checking=true
+   const ready=await putAwayGift($('save'))
+   checking=false
+   if(!ready)return
+  }
+  if(!owns(itemId)&&!buyItem(state,itemId,giftCoins()))return
   saved={...draft}
   vault.setItem('districtStyle1',JSON.stringify(saved))
   applyStyle()
   select(selected)
-  $('info').textContent=goods[selected][0]+' equipped.'
+  $('info').textContent=goods[itemId][0]+' equipped.'
   $('save').disabled=true
   $('save').textContent='Wearing ✓'
  }
@@ -2176,17 +3254,21 @@ function shop(which){
   gift.onclick=async()=>{await openGift(2,gift);if(box.open&&$('wallet'))select(selected)}
   $('garments').prepend(gift)
  }
- select(cards.keys().next().value)
+ const equipped=which===2?hatProduct(saved.hat):which===3?goods.findIndex(g=>g[1]==='bottom'&&g[2]===saved.bottom):-1
+ $('wallet').addEventListener('balancechange',()=>select(selected))
+ select(cards.has(equipped)?equipped:cards.keys().next().value)
  box.showModal()
+ if(hatItems.has(selected))cards.get(selected).scrollIntoView({block:'nearest'})
 }
 function avatarOrbit(stage,product){
  const fingers=new Map()
  const home=1.27
- let yaw=0,zoom=1,focus=home
+ let yaw=0,zoom=1,focus=home,formalPair=false,formalHat=false,autoFit=false
  const distance=()=>Math.max(4.24,2.68*stage.clientHeight/stage.clientWidth)
  const span=()=>2*distance()*Math.tan(glass.fov*pi/360)/zoom
- const detail=product==='hat'?{zoom:2.38,y:2.03,tilt:.18}:
-              product==='shoes'?{zoom:2.35,y:.25,tilt:.29}:
+ const detail=product==='hat'?{zoom:2.65,y:2.17,tilt:.18}:
+              product==='shoes'?{zoom:2.69,y:.21,tilt:.29}:
+              product==='bottom'?{zoom:1.83,y:.70,tilt:.105}:
               {zoom:1.75,y:1.5,tilt:0}
  const itemButton=product&&$('itemView')
  function label(){
@@ -2195,13 +3277,14 @@ function avatarOrbit(stage,product){
  }
  function setDetail(close){
   fingers.clear()
+  autoFit=close&&(formalPair||formalHat)
   zoom=close?detail.zoom:1
-  focus=close?detail.y:home
+  focus=close?(formalPair?.134:formalHat?2.22:detail.y):home
   label()
  }
  function reset(back=false){
   yaw=back?pi:0
-  setDetail(product==='hat'||product==='shoes')
+  setDetail(product==='hat'||product==='shoes'||product==='bottom')
   if(back){zoom=1.85;focus=1.56}
  }
  reset()
@@ -2209,14 +3292,16 @@ function avatarOrbit(stage,product){
   const limit=(zoom-1)*span()/2
   // Include floor space below the soles even as the user starts dragging.
   const floor=product==='shoes'?.32*Math.min(1,zoom-1):0
-  focus=clamp(next,home-limit-floor,home+limit)
+  const crown=product==='hat'?.19*Math.min(1,zoom-1):0
+  focus=clamp(next,home-limit-floor,home+limit+crown)
  }
  // Keep the point between the fingers at the same height as the pinch changes.
  function magnify(factor,from,to=from){
   const rect=stage.getBoundingClientRect()
   const y=clientY=>.5-(clientY-rect.top)/rect.height
   const anchor=focus+y(from)*span()
-  zoom=clamp(zoom*factor,1,3.5)
+  autoFit=false
+  zoom=clamp(zoom*factor,1,formalPair||formalHat?6:3.5)
   shift(anchor-y(to)*span())
   label()
  }
@@ -2257,61 +3342,287 @@ function avatarOrbit(stage,product){
   }else return
   e.preventDefault()
  }
- return {reset,turn(){yaw+=pi},toggleDetail(){setDetail(zoom===1)},frame(scale){
+ return {reset,inspect(angle){yaw=angle},turn(){yaw+=pi},toggleDetail(){setDetail(zoom===1)},
+  portrait(){yaw=0;zoom=3.4;focus=2.11},
+  formalPair(active){
+   if(formalPair===active)return
+   formalPair=active
+   if(active||zoom>1)setDetail(true)
+  },
+  formalHat(active){
+   if(formalHat===active)return
+   formalHat=active
+   if(active||zoom>1)setDetail(true)
+  },
+  frame(scale,editing=false){
+  // Use one camera height for the full-length editor so the height slider
+  // actually moves the dancer's head. Close-ups still track the selected height.
+  if(editing)scale=T.MathUtils.lerp(1.13,scale,clamp((zoom-1)*2,0,1))
+  // Keep the selected accessory in frame if the device rotates while
+  // the dialog is open. A pinch takes control back from automatic framing.
+  if(autoFit){
+   const aspect=stage.clientWidth/stage.clientHeight
+   const viewWidth=2*Math.tan(glass.fov*pi/360)*aspect
+   zoom=clamp(distance()*scale/Math.max(formalHat?1.05:.82,(formalHat?.85:.84)/viewWidth),1,6)
+  }
   const d=distance()*scale/zoom,y=focus*scale
   // A small downward angle reveals the crown of a hat and the tops of shoes.
-  const tilt=detail.tilt*Math.min(1,zoom-1)
-  glass.position.set(Math.sin(yaw)*d,y+tilt*d,Math.cos(yaw)*d)
-  glass.lookAt(0,y,0)
+  const tilt=(formalPair?.44:detail.tilt)*Math.min(1,zoom-1)
+  const center=formalPair?.087*Math.min(1,zoom-1):0
+  glass.position.set(Math.sin(yaw)*d,y+tilt*d,Math.cos(yaw)*d+center)
+  glass.lookAt(0,y,center)
   vanity.rotation.y=yaw
  }}
 }
+// Small outlined faces keep the choices legible at phone size. The mirror
+// shows the actual model and its selected skin, features and hairstyle.
+const faceIcons=[
+ 'M4 10 Q4 2 12 2 T20 10 L19 17 Q12 27 5 17Z',
+ 'M2.5 12a9.5 10 0 1 0 19 0a9.5 10 0 1 0-19 0',
+ 'M3 7Q3 3 7 3H17Q21 3 21 7V17Q21 21 17 21H7Q3 21 3 17Z',
+ 'M12 22Q2 15 2 8Q2 0 12 4Q22 0 22 8Q22 15 12 22Z',
+ 'M4.5 12a7.5 10.7 0 1 0 15 0a7.5 10.7 0 1 0-15 0',
+ 'M7 3H17L22 11L15 21H9L2 11Z'
+]
 function wardrobe(){
- dest=null;keys={};stick=[0,0];draft={...saved};pose=0;moveStart=time;resetMove(model)
+ dest=null;keys={};stick=[0,0];draft={...saved};pose=-1;moveStart=time;resetMove(model)
+ const icon=path=>'<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round"><path d="'+path+'"/></svg>'
  const orbit=mountMirror(
-  '<select id=pose aria-label="Preview dance"></select><button type=button id=viewStars>View stars</button>',
-  '<section id=rack><div class=top><small>Changing room · '+coins()+' coins</small><button id=cancel aria-label="Close changing room">×</button></div><div id=garments></div><div id=info></div><button class=gold id=save>Save look</button></section>')
- const turn=$('viewStars')
- const picker=$('pose')
- moves.forEach((name,i)=>picker.add(new Option(name,i)))
+  '<select id=pose aria-label="Preview dance"></select><button type=button id=faceView>Face view</button><button type=button id=viewStars>View stars</button>',
+  `<section id="rack" class="editor">
+    <div class="top">
+     <h2>Edit Avatar</h2>
+     <button id="randomLook">${icon('M3 6h3c5 0 7 12 12 12h3m-3-3 3 3-3 3M3 18h3q2 0 4-3m4-6q2-3 4-3h3m-3-3 3 3-3 3')}Randomize</button>
+     <button id="basicLook" hidden>Starter outfit</button>
+     <button id="cancel" aria-label="Close changing room">×</button>
+    </div>
+    <div class="editTabs" role="tablist" aria-label="Edit avatar">
+     <button role="tab" id="bodyTab" aria-controls="appearance">${icon('M7 8a5 5 0 1 0 10 0a5 5 0 1 0-10 0M3 21c0-9 18-9 18 0')}Appearance</button>
+     <button role="tab" id="clothesTab" aria-controls="wardrobe">${icon('M8 3a4 4 0 0 0 8 0l6 3-2 5-3-1v11H7V10l-3 1-2-5Z')}Wardrobe</button>
+    </div>
+    <div id="garments">
+     <div role="tabpanel" id="appearance" aria-labelledby="bodyTab"></div>
+     <div role="tabpanel" id="wardrobe" aria-labelledby="clothesTab" hidden></div>
+    </div>
+    <div id="info" role="status"></div>
+    <div class="editActions"><button id="undoLook">Reset edits</button><button id="save" class="gold">Save look</button></div>
+   </section>`)
+ const turn=$('viewStars'),faceView=$('faceView'),picker=$('pose')
  picker.add(new Option('Stand still',-1))
- function previewMove(){
-  if(pose===-2)orbit.reset()
+ moves.forEach((name,i)=>picker.add(new Option(name,i)))
+ function front(){
+  orbit.reset()
   resetMove(model)
   pose=Number(picker.value)
   moveStart=time
   turn.textContent='View stars'
+  faceView.textContent='Face view'
  }
- picker.onchange=previewMove
+ picker.onchange=front
  turn.onclick=()=>{
-  if(pose===-2)return previewMove()
-  pose=-2
-  orbit.reset(true)
-  turn.textContent='Front view'
+  if(pose===-2)return front()
+  front();pose=-2;orbit.reset(true);turn.textContent='Front view'
  }
- $('orbitReset').onclick=()=>{orbit.reset();if(pose===-2)previewMove()}
+ faceView.onclick=()=>{
+  if(pose===-3)return front()
+  front();pose=-3;orbit.portrait();faceView.textContent='Full look'
+ }
+ $('orbitReset').onclick=front
+ const body=$('appearance'),clothes=$('wardrobe'),tabs=[$('bodyTab'),$('clothesTab')]
+ const save=$('save'),rack=$('rack'),info=$('info')
+ const wardrobeIcons={
+  outfit:'M8 3a4 4 0 0 0 8 0l6 3-2 5-3-1v11H7V10l-3 1-2-5Z',
+  bottom:'M5 3h14l1 18h-6l-2-12-2 12H4L5 3Zm0 3h14',
+  shoes:'M2 6h5c1 4 5 2 6 1l3 5q1 1 4 1t2 5H2Zm0 9h19m-8-5-2 1m4 1-2 1',
+  hat:'M3 15v-2a9 9 0 0 1 18 0v2L12 13ZM12 13l10 4-6 2-13-4m9-11q-4 3-3 9',
+  chain:'M3 4q1 10 7 12m11-12q-1 10-7 12m-2-2 3 3-3 4-3-4z'
+ }
+ const syncFields=[]
+ let wear=!!wearingGift()
+ const displayedGift=()=>wear?welcomeGift.item:null
+ function choose(k,i){
+  draft[k]=i
+  if(k==='outfit'){
+   draft.kitTone=0
+   if(i===basics.outfit&&!draft.bottom)draft.bottom=basics.bottom
+  }
+  if(coversSlot(k,displayedGift()))wear=false
+  update()
+ }
+ function choices(key,title,kind,palette){
+  const row=document.createElement('div')
+  row.className='editChoices '+kind
+  row.setAttribute('role','group');row.setAttribute('aria-label',title)
+  row.innerHTML='<div class="editLabel">'+title+'<span></span></div><div class="pickRow"></div>'
+  const bar=row.lastChild
+  const readout=row.querySelector('span')
+  const controls=fields[key].map((name,i)=>{
+   const button=document.createElement('button')
+   button.setAttribute('aria-label',name)
+   button.title=name
+   if(palette){
+    button.style.setProperty('--pigment',palette[i]||'linear-gradient(135deg,#563c36 50%,#dfab6b 50%)')
+    button.innerHTML='<i></i>'
+   }else if(key==='face'){
+    button.innerHTML=icon(faceIcons[i]+' M9 11v1m6-1v1m-5 4q2 1 4 0')+'<span>'+name+'</span>'
+   }else button.textContent=name
+   button.onclick=()=>choose(key,i)
+   bar.append(button)
+   return button
+  })
+  syncFields.push(()=>{
+   if(palette)readout.textContent=fields[key][draft[key]]
+   controls.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===draft[key])))
+  })
+  const target=key==='kitTone'?clothes:body
+  target.append(row)
+  return row
+ }
+ function selectField(key,title,inCloset=false){
+  const row=document.createElement('label')
+  row.innerHTML='<span>'+(inCloset?icon(wardrobeIcons[key]):'')+title+'</span>'
+  const field=document.createElement('select')
+  field.dataset.field=key;field.setAttribute('aria-label',title)
+  field.onchange=()=>choose(key,+field.value)
+  row.append(field)
+  let last=''
+  syncFields.push(()=>{
+   const items=inCloset?wardrobeChoices(draft,key):[...fields[key].entries()]
+   // Show a worn welcome item instead of the clothing underneath. The
+   // temporary choice is never copied into the numeric save fields.
+   const gift=displayedGift()
+   const covered=coversSlot(key,gift)
+   if(covered)items.unshift([-1,rewardNames[gift]])
+   const ids=items.map(([i])=>i).join(',')
+   if(ids!==last){
+    last=ids;field.replaceChildren()
+    for(const [i,label] of items){
+     const opt=new Option(label,i)
+     opt.disabled=i===-1
+     field.add(opt)
+    }
+    field.disabled=items.length<2
+   }
+   field.value=covered?-1:draft[key]
+  })
+  const target=inCloset?clothes:body
+  target.append(row)
+ }
+ choices('look','Body type','bodyTypes')
+ choices('face','Face','faceChoices')
+ choices('skin','Skin tone','pigments',skinPalette)
+ for(const [key,{name,min,max,read,format,spoken}] of Object.entries(measures)){
+  const row=document.createElement('div')
+  row.className='editMeasure'
+  row.innerHTML='<span>'+name+'</span><button type="button" aria-label="Decrease '+name.toLowerCase()+'">−</button>'+
+   '<input type="range" step="1" min="'+min+'" max="'+max+'" aria-label="'+name+'">'+
+   '<button type="button" aria-label="Increase '+name.toLowerCase()+'">+</button><output></output>'
+  const [,minus,slider,plus,value]=row.children
+  function sync(){
+   const n=read(draft)
+   slider.value=n
+   slider.setAttribute('aria-valuetext',spoken(n))
+   value.value=format(n)
+   minus.disabled=n===min
+   plus.disabled=n===max
+  }
+  function adjust(n){
+   if(pose===-3)front()
+   setMeasure(draft,key,n)
+   sync()
+   // Only transforms change here. Keep the existing rig while dragging.
+   applyMeasurements(model,draft)
+  }
+  slider.oninput=()=>adjust(slider.valueAsNumber)
+  minus.onclick=()=>adjust(read(draft)-1)
+  plus.onclick=()=>adjust(read(draft)+1)
+  syncFields.push(sync)
+  body.append(row)
+ }
+ selectField('build','Build')
+ selectField('hair','Hairstyle')
+ choices('hairTone','Hair color','pigments',hairPalette)
+ const giftAvailable=welcomeGift.item&&(guest||welcomeGift.saved)
+ const giftToggle=document.createElement('button')
+ if(giftAvailable){
+  giftToggle.className='editGift'
+  giftToggle.onclick=()=>{wear=!wear;update()}
+  clothes.append(giftToggle)
+ }
+ selectField('outfit','Top / set',true)
+ const shirtDye=choices('kitTone','Top color','pigments',topPalette)
+ selectField('bottom','Bottoms',true)
+ selectField('shoes','Shoes',true)
+ selectField('hat','Hat',true)
+ selectField('chain','Necklace',true)
+ const hint=document.createElement('div')
+ hint.className='closetHint'
+ hint.textContent='Earn clothes in studios and battles, or visit the shops on Market Street.'
  const stars=document.createElement('div')
- stars.style.cssText='font-size:12px;color:#ffd869;padding:8px'
- stars.textContent=moves.map((m,j)=>starsFor(j)?m+starSummary(j):'').filter(Boolean).join('  /  ')||'Earn a silver star for each 100. Perfect all four lessons in one studio for gold.'
-
+ stars.className='closetStars'
+ stars.textContent=moves.map((m,j)=>starsFor(j)?m+starSummary(j):'').filter(Boolean).join('  /  ')||'Score 100 in a lesson to earn your first silver star.'
+ clothes.append(hint,stars)
+ function tab(index){
+  body.hidden=!!index;clothes.hidden=!index
+  $('randomLook').hidden=!!index;$('basicLook').hidden=!index
+  tabs.forEach((btn,i)=>{
+   btn.setAttribute('aria-selected',String(i===index));btn.tabIndex=i===index?0:-1
+  })
+  $('garments').scrollTop=0
+  if((index&&pose===-3)||(!index&&pose===-2))front()
+ }
+ tabs.forEach((btn,i)=>{
+  btn.onclick=()=>tab(i)
+  btn.onkeydown=e=>{
+   if(!['ArrowRight','ArrowLeft','Home','End'].includes(e.key))return
+   e.preventDefault()
+   const next=e.key==='Home'?0:e.key==='End'?1:1-i
+   tab(next);tabs[next].focus()
+  }
+ })
  function update(){
- document.querySelectorAll('#starters .lineup button').forEach((b,i)=>b.setAttribute('aria-pressed',String(Object.entries(starters[i].style).every(([k,v])=>draft[k]===v))))
- dress(draft);let msg=restriction(draft)
- $('info').textContent=msg||'Groove Coins · Street battle +10 · Win +15 extra · New level +25.'
- $('save').disabled=!!msg
+  for(const sync of syncFields)sync()
+  shirtDye.hidden=draft.outfit===basics.outfit||displayedGift()==='gold'
+  if(giftAvailable){
+   giftToggle.textContent=rewardNames[welcomeGift.item]+' · '+(wear?'Take off':'Wear')
+   giftToggle.setAttribute('aria-pressed',String(wear))
+  }
+  welcomeFit(model,displayedGift());dress(draft)
+  const msg=restriction(draft)
+  info.textContent=msg
+  save.disabled=!!msg||blocked
  }
- for(let [k,labels] of Object.entries(fields)){
- let row=document.createElement('label');row.textContent=({hairTone:'Hair color',kitTone:'Outfit color'})[k]||k
- let el=document.createElement('select');el.dataset.field=k;el.setAttribute('aria-label',row.textContent)
- labels.forEach((v,i)=>{if(!testShop&&(k==='outfit'&&i===10||k==='chain'&&i===3))return;let opt=new Option(v+(k==='outfit'&&i===10||k==='chain'&&i===3?' · Rare':k==='hat'&&i===3?' · 50 pts':k==='chain'&&i===2?' · 100 pts':k==='outfit'&&i>=4&&i<10?' · Pass':''),i);el.add(opt)})
- el.value=draft[k];el.onchange=()=>{draft[k]=+el.value;update()}
- row.append(el);$('garments').append(row)
- }
+ $('randomLook').onclick=()=>{randomizeAppearance(draft);update()}
+ $('basicLook').onclick=()=>{Object.assign(draft,basics);wear=false;front();update()}
  $('cancel').onclick=()=>box.close()
- $('save').onclick=()=>{if(restriction(draft))return;saved={...draft};applyStyle()
- try{vault.setItem('districtStyle1',JSON.stringify(saved))}catch{}
- box.close()}
- $('garments').append(stars);editName();starterPicker(update);update();box.showModal()
+ save.onclick=async()=>{
+  if(restriction(draft)||blocked)return
+  if(wear!==!!wearingGift()){
+   save.disabled=true
+   try{
+    const result=await giftAction(wear?'wear':'hide')
+    if(!result.item||!!result.wearing!==wear)throw Error()
+    welcomeGift=result
+    if(!save.isConnected||!box.open){applyStyle();return}
+   }catch{info.textContent='Could not update your welcome gift. Try again.';return}
+  }
+  try{vault.setItem('districtStyle1',JSON.stringify(draft))}catch{info.textContent='Could not save on this device. Try again.';return}
+  saved={...draft};applyStyle()
+  box.close()
+ }
+ const resetName=editName(body,()=>tab(0))
+ $('undoLook').onclick=()=>{
+  draft={...saved};wear=!!wearingGift()
+  resetName?.();front();update()
+ }
+ // Name validation and gift persistence must finish before another edit or save.
+ const submit=save.onclick
+ save.onclick=async()=>{
+  if(save.disabled||rack.inert)return
+  rack.inert=true
+  try{await submit()}finally{rack.inert=false;save.disabled=!!restriction(draft)||blocked}
+ }
+ tab(0);update();box.showModal()
 }
 function showMirror(){
  const stage=$('orbitStage'),w=stage.clientWidth,h=stage.clientHeight
@@ -2320,7 +3631,7 @@ function showMirror(){
  glass.aspect=w/h;glass.updateProjectionMatrix()
  if(pose>=0)performMove(model,pose,(time-moveStart)*1.65);else{resetMove(model);model.animate(time*1.7,false,false)}
  model.base.rotation.y=0
- stage.orbit.frame(model.base.scale.y)
+ stage.orbit.frame(model.base.scale.y,!!$('faceView'))
  view.render(mirror,glass)
  vanity.rotation.y=0
 }
@@ -3205,6 +4516,7 @@ function loop(){
  }
  if(paused)return
  let dt=Math.min(.05,clock.getDelta());time+=dt
+ for(const effect of welcomeEffects.values())effect.frame(motionSafe.matches?0:time)
  if(box.open&&box.classList.contains("results")){danceResult();requestAnimationFrame(loop);return}
  let x=stick[0]+Number(!!(keys.KeyD||keys.ArrowRight))-Number(!!(keys.KeyA||keys.ArrowLeft)),z=stick[1]+Number(!!(keys.KeyS||keys.ArrowDown))-Number(!!(keys.KeyW||keys.ArrowUp))
  const sn=Math.sin(yaw),cs=Math.cos(yaw)
@@ -3301,6 +4613,29 @@ $('account').onclick=()=>{
  historyButton.textContent='🎁 Gift history'
  historyButton.onclick=giftHistory
  $('editLook').after(historyButton)
+ if(welcomeGift.item||welcomeGift.unavailable){
+  const toggle=document.createElement('button')
+  historyButton.before(toggle)
+  const label=()=>{
+   toggle.textContent=welcomeGift.unavailable?'Reload welcome gift':(wearingGift()?'Take off ':guest||welcomeGift.saved?'Wear ':'Save ')+rewardNames[welcomeGift.item]
+  }
+  label()
+  toggle.onclick=async()=>{
+   toggle.disabled=true
+   toggle.textContent='Updating gift…'
+   const action=welcomeGift.unavailable?'status':wearingGift()?'hide':!guest&&!welcomeGift.saved?'claim':'wear'
+   try{
+    const result=await giftAction(action).catch(async err=>{
+     const latest=await giftAction('status')
+     if(!latest.item||action==='claim'&&!latest.saved||action==='wear'&&!latest.wearing||action==='hide'&&latest.wearing)throw err
+     return latest
+    })
+    if(!result.item){toggle.hidden=true;toast('No welcome gift available.')}
+    welcomeGift=result;applyStyle();label()
+   }catch{toggle.textContent='Gift unavailable · Retry'}
+   finally{toggle.disabled=false}
+  }
+ }
  const audioToggle=$('audioToggle')
  const musicToggle=document.createElement('button')
  audioToggle.after(musicToggle)
@@ -3819,7 +5154,7 @@ async function startVisit(legend){
   if(guest)changeEnergy(-30)
   else{state.energy=info.energy;revision=info.revision;drawEnergy()}
   legend.score=info.score
-  rivalFit({...defaults,...starters[legend.k].style})
+  welcomeFit(cast[3],null);rivalFit({...defaults,...starters[legend.k].style})
   refreshStars([rivalJacket],new Set())
   return true
  }catch{
@@ -3952,7 +5287,7 @@ function socialUpdate(data){
  const startRound=()=>{
  if(inDuel)return
  inDuel=true;panel='inDuel';player.pause()
- rivalFit({...defaults,...d.outfit});refreshStars([rivalJacket],new Set(d.medals||[]))
+ welcomeFit(cast[3],d.welcome);rivalFit({...defaults,...(d.outfit??starterStyle)});refreshStars([rivalJacket],new Set(d.medals||[]))
  lesson(0,3,bpm,d)
  }
  if(d.phase==='done'&&match?.id!==d.id)return
@@ -4073,8 +5408,8 @@ function updatePeers(rows,area){
  p.actor.base.visible=false;p.actor.base.position.set(remote.xpos,0,remote.zpos)
  }
  p.data={...remote,area}
- const look=JSON.stringify([remote.outfit,remote.medals])
- if(look!==p.look){p.fit({...defaults,...remote.outfit});refreshStars([p.badge],new Set(remote.medals||[]));p.look=look}
+ const look=JSON.stringify([remote.outfit,remote.medals,remote.welcome])
+ if(look!==p.look){welcomeFit(p.actor,remote.welcome);p.fit({...defaults,...(remote.outfit??starterStyle)});refreshStars([p.badge],new Set(remote.medals||[]));p.look=look}
  if(p.tag.textContent!==remote.nickname)p.tag.textContent=remote.nickname
  }
  friend=peers.get(friend?.peer)?.data||null
@@ -4180,6 +5515,9 @@ ensembleReady.then(library=>{
  for(const actor of active)bindEnsemble(actor)
 })
 change(false);pos.set(0,0,6);loop()
+if(wearingGift())toast(rewardNames[welcomeGift.item]+(guest?' · Sign in to keep it':' · Equipped'))
+else if(welcomeGift.item&&!welcomeGift.saved)toast('Save your '+rewardNames[welcomeGift.item]+' under Account')
+else if(welcomeGift.unavailable)toast('Welcome gift offline · Retry under Account')
 try{
  activity=window.startDistrictActivity?.({guest,ownerKey:initial.ownerKey,headers:gameHeaders,stopped:()=>paused||signingOut})
 }catch{ /* The game remains usable when measurement is unavailable. */ }
@@ -4187,7 +5525,7 @@ try{
 if(!guest&&sessionStorage.getItem('groove.returnShop')!==null){
  const which=Number(sessionStorage.getItem('groove.returnShop'))
  sessionStorage.removeItem('groove.returnShop')
- shop(which===2?2:which===1?1:0)
+ shop(Number.isInteger(which)&&shopFields[which]?which:0)
 }else if(!guest&&new URLSearchParams(location.search).has('shop')){
  const canceled=new URLSearchParams(location.search).get('shop')==='cancel'
  history.replaceState(null,'','/groove')

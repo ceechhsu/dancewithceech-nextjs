@@ -6,7 +6,7 @@ import path from "node:path";
 const siteRoot = path.resolve(import.meta.dirname, "..");
 const homepageCopyFiles = [
   "src/app/page.tsx",
-  "src/components/HomeBeatFirstDemo.tsx",
+  "src/components/HomeGrooveDistrict.tsx",
   "src/components/VideoHero.tsx",
   "src/components/TestimonialsMarquee.tsx",
   "src/components/TestimonialsCarousel.tsx",
@@ -28,10 +28,10 @@ test("BeatFirst copy describes the rhythm trainer and free action plainly", () =
   assert.doesNotMatch(source, /Sign in with Google for Levels 2–24/);
 });
 
-test("the homepage opens Challenge a Friend only when the challenge release is enabled", () => {
+test("the beta banner leads to the game preview while coaching stays first", () => {
   const home = fs.readFileSync(path.join(siteRoot, "src/app/page.tsx"), "utf8");
-  assert.match(home, /const challenges = beatFirstChallengesEnabled\(\)/);
-  assert.match(home, /challenges && \(\s*<a href="\/beat-first#challenge=new"/);
-  assert.match(home, /Challenge Mode is here/);
-  assert.match(home, /Challenge a friend/);
+  assert.match(home, /href="#groove-district"/);
+  assert.match(home, /Groove District <span>Beta/);
+  assert.match(home, /<VideoHero [^]*<HomePrivateCoaching [^]*Meet Ceech[^]*<HomeGrooveDistrict \/>[^]*<HomeTutorials /);
+  assert.doesNotMatch(home, /HomeBeatFirstDemo|beat-first#challenge/);
 });

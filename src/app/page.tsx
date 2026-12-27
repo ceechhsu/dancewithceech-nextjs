@@ -7,8 +7,7 @@ import VideoHero from "@/components/approved-pages/VideoHero";
 import StatsBar from "@/components/StatsBar";
 import HomePrivateCoaching from "@/components/approved-pages/HomePrivateCoaching";
 import HomeTutorials from "@/components/approved-pages/HomeTutorials";
-import HomeBeatFirstDemo from "@/components/HomeBeatFirstDemo";
-import { beatFirstChallengesEnabled, beatFirstStudioEnabled } from "@/lib/beatfirst-engagement-config";
+import HomeGrooveDistrict from "@/components/HomeGrooveDistrict";
 import HomeSocialLinks from "@/components/approved-pages/HomeSocialLinks";
 import DeferredHomeTestimonials from "@/components/approved-pages/DeferredHomeTestimonials";
 import { homepageFaqs, homepageSchema } from "@/lib/approved-pages/homepage-details";
@@ -28,17 +27,14 @@ export const metadata = {
 
 export default async function Home() {
   const reviewSummary = await getReviewSummary();
-  const challenges = beatFirstChallengesEnabled();
-  return <HalloweenSeason className={approvedStyles.scope}><a href="#main-content" className={approvedStyles.skipLink}>Skip to content</a><Nav position={challenges ? "sticky" : "fixed"} /><main id="main-content">
-    {challenges && (
-      <a href="/beat-first#challenge=new" className={approvedStyles.beatFirstUpdate}>
-        <span className={approvedStyles.newLabel}>New in BeatFirst</span>
-        <span>Challenge Mode is here. <span className={approvedStyles.challengeDetail}>Pick any level and see who can stay on beat.</span></span>
-        <strong>Challenge a friend <span aria-hidden="true">→</span></strong>
-      </a>
-    )}
+  return <HalloweenSeason className={approvedStyles.scope}><a href="#main-content" className={approvedStyles.skipLink}>Skip to content</a><Nav position="sticky" /><main id="main-content">
+    <a href="#groove-district" className={approvedStyles.grooveUpdate}>
+      <strong>Groove District <span>Beta</span></strong>
+      <span>Practice your rhythm in a free 3D dance game.</span>
+      <b>Watch gameplay <span aria-hidden="true">↓</span></b>
+    </a>
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(homepageSchema).replace(/</g, "\\u003c") }} />
-    <VideoHero challenges={challenges} />
+    <VideoHero />
     <StatsBar />
     <HomePrivateCoaching uniformHeading />
       {/* CREDIBILITY */}
@@ -100,7 +96,7 @@ export default async function Home() {
         </div>
       </section>
 
-    <HomeBeatFirstDemo studioEnabled={beatFirstStudioEnabled()} />
+    <HomeGrooveDistrict />
 
     <HomeTutorials />
     <DeferredHomeTestimonials uniformHeadings summary={reviewSummary} items={[{ videoId: "PppnU3oHvlQ" }, { videoId: "J4_XpORtTfQ" }, { videoId: "bdSEa_S85-c" }, { videoId: "I68OCXhkaEo" }, { videoId: "0DKQ1PPW7Ag" }, { videoId: "CgB1N_nx5vo" }, { videoId: "h32DyBzyi4Q" }]} />

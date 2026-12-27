@@ -56,13 +56,14 @@ test('pinch keeps a hat in focus, limits zoom and returns to full body',()=>{
  assert.deepEqual(frame(),start)
  assert.equal(frame(1.085).r,start.r*1.085)
 })
-for(const product of ['hat','shoes','outfit']){
+for(const product of ['hat','shoes','outfit','bottom']){
  test(product+' mirror preserves item height on rotation, supports pinch and resets independently',()=>{
   const {button,point,orbit,frame}=setup(product)
   const start=frame()
   assert.equal(button.textContent,product==='outfit'?'Close-up':'Full look')
   if(product==='hat')assert(start.y>2)
   if(product==='shoes')assert(start.y<1)
+  if(product==='bottom')assert(start.y>.65&&start.y<1.1)
   point('down',1,20,160)
   point('move',1,180,160)
   const side=frame()
@@ -83,3 +84,47 @@ for(const product of ['hat','shoes','outfit']){
   assert.deepEqual(frame(),start)
  })
 }
+test('formal shoe framing fits a rotating phone and releases the camera on item change',()=>{
+ const {stage,frame,orbit,button}=setup('shoes')
+ const start=frame()
+ orbit.formalPair(true)
+ stage.clientWidth=340
+ stage.clientHeight=270
+ const wide=frame()
+ assert.ok(wide.r<start.r)
+ stage.clientHeight=546
+ assert.ok(frame().r>wide.r)
+ orbit.toggleDetail()
+ assert.equal(button.textContent,'Close-up')
+ const full=setup()
+ full.stage.clientWidth=stage.clientWidth
+ full.stage.clientHeight=stage.clientHeight
+ assert.deepEqual(frame(),full.frame())
+ orbit.toggleDetail()
+ stage.clientWidth=320
+ stage.clientHeight=300
+ orbit.formalPair(false)
+ assert.deepEqual(frame(),start)
+})
+
+test('formal hat framing fits portrait and landscape, respects a pinch and restores the original view',()=>{
+ const {stage,frame,orbit,point}=setup('hat')
+ const start=frame()
+ orbit.formalHat(true)
+ const close=frame()
+ assert.ok(close.r<start.r)
+ stage.clientHeight=560
+ assert.ok(frame().r>close.r)
+ stage.clientHeight=300
+ assert.deepEqual(frame(),close)
+ point('down',1,100,130)
+ point('down',2,200,130)
+ point('move',2,226,130)
+ assert.ok(frame().r<close.r)
+ point('cancel',1)
+ point('cancel',2)
+ orbit.reset()
+ assert.deepEqual(frame(),close)
+ orbit.formalHat(false)
+ assert.deepEqual(frame(),start)
+})

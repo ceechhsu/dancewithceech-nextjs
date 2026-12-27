@@ -5,16 +5,24 @@ import test from 'node:test';
 
 const root = path.resolve(import.meta.dirname, '..');
 
-test('BeatFirst Rhythm Trainer appears under Learn Free without a duplicate free CTA', () => {
-  const nav = fs.readFileSync(path.join(root, 'src/components/Nav.tsx'), 'utf8');
-  const mobile = fs.readFileSync(path.join(root, 'src/components/MobileMenu.tsx'), 'utf8');
-  const learning = fs.readFileSync(path.join(root, 'src/components/LearnFreeMenu.tsx'), 'utf8');
-  assert.match(nav, /<LearnFreeMenu \/>/);
-  assert.match(learning, /Learn Free/);
-  assert.match(learning, /label: "BeatFirst Rhythm Trainer", href: "\/beat-first"/);
-  assert.doesNotMatch(nav, />\s*Play Free\s*<\/Link>/);
-  assert.match(mobile, /freeLinks\.map/);
-});
+for (const folder of ['src/components', 'src/components/approved-pages']) {
+  test(`desktop and mobile menus in ${folder} feature Groove District and omit BeatFirst`, () => {
+    const read = file => fs.readFileSync(path.join(root, folder, file), 'utf8');
+    const nav = read('Nav.tsx');
+    const mobile = read('MobileMenu.tsx');
+    const learning = read('LearnFreeMenu.tsx');
+    assert.match(nav, /<LearnFreeMenu \/>/);
+    assert.match(learning, /Learn Free/);
+    assert.match(learning, /Dance Tutorials/);
+    assert.match(mobile, /freeLinks\.map/);
+    assert.doesNotMatch(nav, />\s*Play Free\s*<\/Link>/);
+    for (const menu of [nav, mobile]) {
+      assert.match(menu, /<GrooveNavLink \/>/);
+      assert.doesNotMatch(menu, /BeatFirst Rhythm Trainer|\/beat-first/);
+    }
+    assert.doesNotMatch(learning, /BeatFirst Rhythm Trainer|\/beat-first/);
+  });
+}
 
 test('Beat First hero states the training purpose directly', () => {
   const source = fs.readFileSync(path.join(root, 'src/components/BeatFirstGame.tsx'), 'utf8');
