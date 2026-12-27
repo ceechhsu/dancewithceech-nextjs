@@ -16,12 +16,14 @@ const costs=[25,55,85,25,60,20,45,1000,1500,3900,5000,45,60,120,160,...hatCosts]
 const originalCosts=[25,55,85,25,60,20,45,60,75,75,75]
 // Read the original purchase total only from the trusted previous revision.
 // The client and the server must agree on every new purchase.
-export function purchaseTotal(owned:number[],previous:Save=empty){
+export function purchaseTotal(owned:number[],previous:Save=empty,unlimitedCoins=false){
  const before=previous.owned??[]
  const spent=previous.shopSpent??before.reduce((sum,i)=>sum+(originalCosts[i]??costs[i]),0)
+ // Only waive new purchases. When the grant ends, earlier debits and claims stay settled.
+ if(unlimitedCoins)return spent
  return owned.reduce((sum,i)=>sum+(before.includes(i)?0:costs[i]),spent)
 }
-export function valid(v:Save,rare:string[]=[],wear:string[]=[],bonus=0,previous:Save=empty):boolean{
+export function valid(v:Save,rare:string[]=[],wear:string[]=[],bonus=0,previous:Save=empty,unlimitedCoins=false):boolean{
  if(!v||!Number.isSafeInteger(v.points)||v.points<0||v.points>10000000||v.points%5)return false
  for(const a of [v.stars,v.passes])if(!Array.isArray(a)||a.length>24||new Set(a).size!==a.length||!a.every(i=>Number.isInteger(i)&&i>=0&&i<24))return false
  if(!v.stars.every(i=>v.passes.includes(i)))return false
@@ -52,7 +54,7 @@ export function valid(v:Save,rare:string[]=[],wear:string[]=[],bonus=0,previous:
  const total=v.points+v.passes.length*25
  if((o.outfit===10&&!rare.includes("zoot"))||(o.chain===3&&!rare.includes("rope")))return false
  if(previous.owned?.some(i=>!owned.includes(i)))return false
- const spent=purchaseTotal(owned,previous)
+ const spent=purchaseTotal(owned,previous,unlimitedCoins)
  if(!Number.isSafeInteger(spent)||spent>total+bonus)return false
  if(v.shopSpent!==undefined&&(!owned.length||v.shopSpent!==spent))return false
  if((o.hat===3&&total<50)||(o.chain===2&&total<100))return false

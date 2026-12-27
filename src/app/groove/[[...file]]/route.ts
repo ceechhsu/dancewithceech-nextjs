@@ -222,9 +222,11 @@ async function handle(req:Request,ctx:Context){
  return device('meet',{...(guestMeet?{outfit:appearance.style,medals:appearance.stars}:{}),zone:area,px:x,pz:z,angle:yaw,cmd,target,match_id,pts,series,attempt,bars})
  }
  if(file!=='save')return asset(file,req,beta)
+ // Recheck the verified owner on every read and write. The grant is never part of state.
+ const unlimitedCoins=beta&&access===200&&process.env.GROOVE_OWNER_UNLIMITED_COINS==='1'
  if(req.method==='GET'){
  const {data,error:e}=await table().select('revision,state').eq('player_id',id).maybeSingle()
- return e?error(503):Response.json({...(data??{revision:0,state:empty}),email:user!.email,ownerKey:id,...(preview?await storeStatus(id):{})},{headers})
+ return e?error(503):Response.json({...(data??{revision:0,state:empty}),email:user!.email,ownerKey:id,...(unlimitedCoins?{unlimitedCoins:true}:{}),...(preview?await storeStatus(id):{})},{headers})
  }
  if(req.headers.get('origin')!=='https://'+req.headers.get('host')||req.headers.get('content-type')!=='application/json')return error(403)
  const raw=await req.text()
@@ -246,11 +248,16 @@ async function handle(req:Request,ctx:Context){
  if(Array.isArray(state?.owned)&&state.owned.every(Number.isInteger)){
   const added=state.owned.filter((i:number)=>!previous.owned?.includes(i))
   if(added.includes(7)||added.includes(8))return error(409)
+  // Ask a tab still using the old wallet mode to reload before accepting a purchase.
+  if(added.length&&state.shopSpent!==undefined){
+   const claimedFree=state.shopSpent===purchaseTotal([],previous)
+   if(claimedFree!==unlimitedCoins)return error(409)
+  }
   if(state.shopSpent===undefined&&added.some((i:number)=>i===9||i===10))return error(409)
   if(added.includes(9)&&state.shopSpent===purchaseTotal(state.owned,previous)-(3900-2500))return error(409)
  }
- if(!valid(state,rare,rewards?.wear,rewards?.coins,previous))return error(400)
- if(state.owned?.length)state.shopSpent=purchaseTotal(state.owned,previous)
+ if(!valid(state,rare,rewards?.wear,rewards?.coins,previous,unlimitedCoins))return error(400)
+ if(state.owned?.length)state.shopSpent=purchaseTotal(state.owned,previous,unlimitedCoins)
  // Preserve previously earned, out-of-order passes without allowing new gaps.
  const passes=new Set<number>(state.passes)
  const gaps=state.passes.filter((i:number)=>Array.from({length:i},(_,n)=>n).some(n=>!passes.has(n)))

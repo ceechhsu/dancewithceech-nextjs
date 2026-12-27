@@ -279,6 +279,40 @@ assert.equal((await req(action,'meet')).status,400)
 assert.equal((await req({...action,taps:[0,0]},'meet')).status,400)
 assert.equal((await req({...action,taps:[0]},'meet')).status,200)
 assert.equal(rpcArgs.pts,6)
+// Only the verified owner can claim coin stock. The wallet never enters the saved game.
+process.env.GROOVE_OWNER_UNLIMITED_COINS='1'
+const firstFree={...empty,owned:[10],shopSpent:0,style:{...empty.style,shoes:7}}
+assert.equal((await (await req()).json()).unlimitedCoins,undefined)
+files[testKey]={revision:1,state:empty}
+assert.notEqual((await req({revision:1,state:firstFree,unlimitedCoins:true,ownerKey:testKey})).status,200)
+assert.equal((await req({revision:1,state:{...empty,unlimitedCoins:true},ownerKey:testKey})).status,400)
+assert.equal((await req({...guestPoll,appearance:firstFree},'guest/meet')).status,400)
+user={googleEmailVerified:false,email:access.DASHBOARD_OWNER_EMAIL,googleSub:'owner-wallet-test'}
+assert.equal((await req()).status,403)
+user.googleEmailVerified=true
+const ownerWallet=await (await req()).json()
+assert.equal(ownerWallet.unlimitedCoins,true)
+const buyAsOwner=(revision,state)=>req({ownerKey:ownerWallet.ownerKey,revision,state})
+assert.equal((await buyAsOwner(0,firstFree)).status,200)
+assert.deepEqual((await (await req()).json()).state,firstFree)
+const freePair={...firstFree,owned:[10,9],style:{...firstFree.style,shoes:6}}
+assert.equal((await buyAsOwner(1,freePair)).status,200)
+assert.equal((await buyAsOwner(2,{...freePair,style:{...freePair.style,chain:2}})).status,400)
+assert.equal((await buyAsOwner(2,{...freePair,style:{...freePair.style,outfit:10}})).status,400)
+assert.equal((await buyAsOwner(2,{...freePair,owned:[10,9,24]})).status,400)
+assert.equal((await buyAsOwner(2,{...freePair,owned:[9]})).status,400)
+delete process.env.GROOVE_OWNER_UNLIMITED_COINS
+const regularAgain=await (await req()).json()
+assert.equal(regularAgain.unlimitedCoins,undefined)
+assert.deepEqual(regularAgain.state,freePair)
+assert.equal((await buyAsOwner(2,freePair)).status,200)
+assert.notEqual((await buyAsOwner(3,{...freePair,owned:[10,9,23]})).status,200)
+assert.equal((await buyAsOwner(3,{...freePair,owned:[10,9,23],points:1900,shopSpent:1900})).status,200)
+process.env.GROOVE_OWNER_UNLIMITED_COINS='1'
+assert.equal((await buyAsOwner(4,{...freePair,owned:[10,9,23,18],points:1900,shopSpent:1900})).status,200)
+assert.equal(files[ownerWallet.ownerKey].state.shopSpent,1900)
+process.env.VERCEL_ENV='preview'
+assert.equal((await (await req()).json()).unlimitedCoins,undefined)
 const src=fs.readFileSync('district/city.js','utf8')
 const {battlePatterns,judgeTap,roundScore}=Function(src.slice(src.indexOf('const battlePatterns='),src.indexOf('const bags='))+src.slice(src.indexOf('function judgeTap('),src.indexOf('function reviewRows('))+';return {battlePatterns,judgeTap,roundScore}')()
 for(const bars of [4,8])for(let seed=0;seed<368;seed++){

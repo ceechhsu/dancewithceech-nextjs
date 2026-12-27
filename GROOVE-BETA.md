@@ -30,3 +30,7 @@ To disable the beta, remove GROOVE_BETA_ENABLED and redeploy or restore the prev
 - The four shops offer 22 coin items. Preserve legacy hat bundles and historic debits. Older open tabs get compatible peer outfits until refreshed. Test Stripe orders and four placeholder gallery photos are limited to preview deployments. Keep the Blender source in art/ and publish only the runtime assets under district/.
 - Confirm /groove/ready returns 204 and check guest gifts, the stores, account reload, and a wave and battle between two different players. The isolated SQL suite covers rapid reconnects, inventory, duplicate gifts and ten concurrent players.
 - For rollback, keep the gift records and player saves. Older clients may reject saves with inventory, energy, or gift clothing. If those saves exist, pause entry with GROOVE_BETA_ENABLED while preparing a compatible client.
+
+## Temporary owner wallet
+
+Set the server-only production variable `GROOVE_OWNER_UNLIMITED_COINS` to `1` and redeploy to waive coin costs for the sole verified owner. Set it to `0` and redeploy to end the grant. Refresh an open game after either change. Claimed items remain owned, and previously earned coins and debits stay intact. Claims do not count as sales. Cash items and progression rewards keep their normal requirements.

@@ -48,6 +48,22 @@ for(const [id,cost] of stock){
  assert.equal(coinBalance(data),before-cost)
 }
 assert.equal(coinBalance(data),0)
+// With unlimited coins active, wardrobe claims leave the earned wallet intact.
+const free={passes:[],points:0}
+for(const id of [0,1,2,3,4,5,6,...stock.map(([id])=>id)]){
+ assert.equal(buyItem(free,id,0,true),true)
+ assert.equal(buyItem(free,id,0,true),false)
+ assert.equal(free.shopSpent,0)
+ assert.equal(coinBalance(free),0)
+}
+for(const id of [7,8,24,25])assert.equal(buyItem(free,id,0,true),false)
+assert.equal(store(true).buyItem({passes:[],points:0},9,0,true),false)
+const paid={owned:[9],points:4000,passes:[],shopSpent:3900}
+assert.equal(buyItem(paid,10,0,true),true)
+assert.equal(coinBalance(paid),100)
+assert.equal(buyItem(paid,18),false)
+assert.equal(buyItem(paid,1),true)
+assert.equal(coinBalance(paid),45)
 const rich={points:30000,passes:[]}
 for(const retiredOrPremium of [7,8,24,25])assert.equal(buyItem(rich,retiredOrPremium),false)
 for(const [bundle,items] of hatItems){

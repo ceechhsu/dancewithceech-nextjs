@@ -65,11 +65,11 @@ function spentCoins(data){
 function coinBalance(data){
  return data.passes.length*25+data.points-spentCoins(data)
 }
-function buyItem(data,id,bonus=0){
+function buyItem(data,id,bonus=0,unlimitedCoins=false){
  if(guest)return false
  const item=goods[id]
- if(!item||item[5]||hatItems.has(id)||ownsItem(data,id)||coinBalance(data)+bonus<item[3])return false
- data.shopSpent=spentCoins(data)+item[3]
+ if(!item||item[5]||hatItems.has(id)||ownsItem(data,id)||(!unlimitedCoins&&coinBalance(data)+bonus<item[3]))return false
+ data.shopSpent=spentCoins(data)+(unlimitedCoins?0:item[3])
  data.owned=[...(data.owned||[]),id]
  return true
 }
@@ -299,6 +299,7 @@ function editName(panel,showAppearance){
 
  let revision=initial.revision,pending=false,dirty=false,blocked=false
  const state=initial.state
+ const unlimitedCoins=!guest&&initial.unlimitedCoins===true
  const saveKeys={districtEnergy:'energy',districtStars1:'stars',districtPasses1:'passes',districtBattle1:'points',districtStyle1:'style'}
  status.textContent=guest?'Guest · Sign in to save':'Cloud save ready'
  function message(text){
@@ -320,7 +321,7 @@ function editName(panel,showAppearance){
  if(res.status===409){blocked=true;dirty=true;message('Newer save elsewhere · Tap to reload');return}
  if(!res.ok)throw Error()
  revision=(await res.json()).revision
- for(const id of purchased){confirmedGoods.add(id);activity?.count(purchaseCounter(id))}
+ for(const id of purchased){confirmedGoods.add(id);if(!unlimitedCoins)activity?.count(purchaseCounter(id))}
  }
  message('Saved to cloud ✓')
  }catch{dirty=true;message('Unsaved · Tap to retry')}
@@ -1996,12 +1997,12 @@ async function openGift(slot,button){
   }else if(item==='snack'){
    state.energy=energy;revision=newRev;drawEnergy()
   }
-  if($('wallet'))$('wallet').textContent='◉ '+coinText(coins())+' Groove Coins'
+  if($('wallet'))$('wallet').textContent='◉ '+walletLabel()+' Groove Coins'
   el.style.setProperty('--rarity',tiers[tier])
   el.innerHTML='<small></small><div class="unbox">✦ 🎁 ✦</div><h2></h2><p></p>'
   el.querySelector('small').textContent=tier.toUpperCase()+' · '+gifts.boxes.filter(b=>b.done).length+' / 3'
   el.querySelector('h2').textContent=giftLabel(item,qty)
-  el.querySelector('p').textContent=giftNames[item]?'Gift exclusive · Wear it in Account → Edit Avatar':item==='coins'?coins()+' Groove Coins available':'Stamina '+energyNow(state.energy,Date.now())+'/100'
+  el.querySelector('p').textContent=giftNames[item]?'Gift exclusive · Wear it in Account → Edit Avatar':item==='coins'?walletLabel()+' Groove Coins available':'Stamina '+energyNow(state.energy,Date.now())+'/100'
   if(sound&&stepContext?.state==='running'){
    const ctx=stepContext,o=ctx.createOscillator(),a=ctx.createGain(),t=ctx.currentTime
    o.frequency.setValueAtTime(520,t);o.frequency.exponentialRampToValueAtTime(1470,t+.15)
@@ -2239,7 +2240,7 @@ function guide(){
  const origin=inHall?{x:8.5,z:30.3}:room?{x:club?5:xs[studio],z:-3.45}:pos
  const X=x=>(x+30)*10,Z=z=>(z+6)*10
  const parcels=blocks.map(b=>'<rect x="'+X(b.x0)+'" y="'+Z(b.z0)+'" width="'+10*(b.x1-b.x0)+'" height="'+10*(b.z1-b.z0)+'" rx="7" fill="#503e66" stroke="#78608b" stroke-width="2"/>').join('')
- atlas.innerHTML=`<div class="atop"><strong>Groove District</strong><small>${coins()} Groove Coins</small><button aria-label="Close map">×</button></div>
+ atlas.innerHTML=`<div class="atop"><strong>Groove District</strong><small>${walletLabel()} Groove Coins</small><button aria-label="Close map">×</button></div>
  <div class="blocks"></div>
  <div class="cityPlan"><svg viewBox="0 0 700 540" preserveAspectRatio="none">
  <path d="M0 170H700 M0 325H700 M0 490H700 M135 170V490 M300 170V490 M575 170V490" stroke="#464e6c" stroke-width="52" fill="none"/>
@@ -2441,11 +2442,12 @@ function wardrobeChoices(style,key){
 let battlePoints=Number(vault.getItem('districtBattle1'))||0
 const giftCoins=()=>guest?0:gifts?.coins||0
 const coins=()=>coinBalance(state)+giftCoins()
+const walletLabel=()=>unlimitedCoins?'Unlimited':coinText(coins())
 const balance=()=>battlePoints+cleared.size*25
 function reward(n){
  const before=balance();battlePoints+=n
  try{vault.setItem('districtBattle1',battlePoints)}catch{}
- return ' +'+n+' Groove Coins · '+coins()+' available'+(before<50&&balance()>=50?' · Star cap unlocked!':before<100&&balance()>=100?' · Star pendant unlocked!':'')
+ return ' +'+n+' Groove Coins · '+walletLabel()+' available'+(before<50&&balance()>=50?' · Star cap unlocked!':before<100&&balance()>=100?' · Star pendant unlocked!':'')
 }
 const defaults={face:0,hairTone:0,kitTone:0,bottom:0,look:0,skin:2,height:1,build:1,hair:0,hat:0,outfit:0,shoes:0,chain:1}
 let saved={...defaults,...JSON.parse(vault.getItem('districtStyle1')||'{}')},draft,pose=0,moveStart=0
@@ -3161,7 +3163,7 @@ function shop(which){
   draft={...saved,[field]:value}
   if(field==='outfit')draft.kitTone=0
   welcomeFit(model,coversSlot(field)?null:wearingGift());dress(draft)
-  $('wallet').textContent='◉ '+coinText(coins())+' Groove Coins'
+  $('wallet').textContent='◉ '+walletLabel()+' Groove Coins'
   for(const [i,b] of cards){
    b.setAttribute('aria-pressed',String(id===i))
    const price=b.querySelector('span'),colors=hatItems.get(i)
@@ -3188,11 +3190,12 @@ function shop(which){
    $('save').disabled=!initial.checkoutReady||pending||dirty||blocked
    return
   }
-  const short=cost-coins()
+  const short=unlimitedCoins?0:cost-coins()
   $('info').textContent=owned?'Yours to wear anytime.':short>0?'Earn '+coinText(short)+' more coins. New lesson +25 · Street battle +10 · Win +15 extra.':'Try it on for free. Buy once and keep it in Edit Avatar.'
   if(variants.length)$('info').textContent=owned?variants[shade]+' is yours to wear.':
    short>0?'Earn '+coinText(short)+' more coins for '+variants[shade]+'.':'Each color is sold separately.'
-  $('save').textContent=owned?'Wear it':short>0?'Need '+coinText(short)+' more':'Buy & wear · '+coinText(cost)+' coins'
+  if(unlimitedCoins&&!owned)$('info').textContent='Keep this item without spending your earned coins.'
+  $('save').textContent=owned?'Wear it':unlimitedCoins?'Claim & wear':short>0?'Need '+coinText(short)+' more':'Buy & wear · '+coinText(cost)+' coins'
   $('save').disabled=blocked||(!owned&&short>0)
  }
  goods.forEach(([name,field,,price,tint],id)=>{
@@ -3239,7 +3242,7 @@ function shop(which){
    checking=false
    if(!ready)return
   }
-  if(!owns(itemId)&&!buyItem(state,itemId,giftCoins()))return
+  if(!owns(itemId)&&!buyItem(state,itemId,giftCoins(),unlimitedCoins))return
   saved={...draft}
   vault.setItem('districtStyle1',JSON.stringify(saved))
   applyStyle()
