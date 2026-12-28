@@ -191,7 +191,7 @@
     }
     function ghosts() {
       node(body,'h2','','Ghost battles')
-      node(body,'p','cr-sub','Play against recorded taps, even when the dancer is offline. Each battle costs 15 stamina.')
+      node(body,'p','cr-sub','Nova and Rio switch songs at midnight Pacific. Player recordings keep their original tracks. Each battle costs 15 stamina.')
       for(const g of data.ghosts){
         const pick=node(body,'button','cr-replay')
         pick.dataset.ghost=g.id
@@ -200,7 +200,7 @@
         node(score,'b','',g.score)
         node(score,'span','','Score')
         const copy=node(pick,'span','cr-copy')
-        node(copy,'span','cr-tag',g.own?'Your recording':g.house?'Demo ghost':'Recorded dancer')
+        node(copy,'span','cr-tag',g.own?'Your recording':g.house?'Daily ghost':'Recorded dancer')
         node(copy,'b','',g.nickname)
         node(copy,'span','cr-track',[g.title,g.bars+' bars',Math.round(g.bpm*100)/100+' BPM'].filter(Boolean).join(' · '))
         node(pick,'span','cr-play','Battle')

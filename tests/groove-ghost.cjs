@@ -17,7 +17,7 @@ function game(stamina=true,available=true){
  })
  const els={},$=id=>els[id]??=node()
  const env={
-  instrumentals:tracks,log,$,document:{createElement:node},
+  instrumentals:tracks,log,$,careerData:{ghosts:[{...demo,house:true,id:"practice-nova"}]},document:{createElement:node},
   box:$('box'),streetAudio:{pause(){}},quiet(){},readyToDance:cost=>stamina&&cost===15,
   AudioContext:class{currentTime=0;resume(){} createBufferSource(){return {}}},
   activity:{count:key=>log.activity.push(key)},requestAnimationFrame:f=>{log.step=f},
@@ -69,12 +69,12 @@ test('ghost replays recorded taps and misses on the original song, without live 
  log.popup.at(-1)()
  assert.equal(log.replay,demo)
 })
-test('a labeled eight-bar demo uses the extended take and beating it awards a win',async()=>{
+test('a labeled eight-bar daily ghost uses the extended take and beating it awards a win',async()=>{
  const {lesson,frame,tap,log,$}=game()
  const d={...demo,house:true,slug:demo.slug+'-8',score:8,bars:8}
  await lesson(0,3,d.bpm,d)
  assert.equal(log.track.slug,d.slug)
- assert.match($('box').heading.textContent,/Demo ghost/)
+ assert.match($('box').heading.textContent,/Daily ghost/)
  for(let i=0;i<8;i++)for(const t of [0,.5,2,3]){frame(i*4+t);tap()}
  frame(32.1)
  assert.deepEqual(log.coins,[25])
@@ -107,4 +107,15 @@ test('removed ghost cannot start another replay or spend stamina',async()=>{
  assert.equal(log.step,undefined)
  assert.deepEqual(log.energy,[])
  assert.deepEqual(log.finished,[])
+})
+
+test('an expired daily battle cannot spend stamina or start the clock',async()=>{
+ for(const rival of [1,3]){
+  const {log,lesson}=game(true,false)
+  await lesson(0,rival,demo.bpm,rival===3?{...demo,house:true}:null)
+  assert.equal(log.popup[1],'Refresh today’s battle')
+  assert.equal(log.step,undefined)
+  assert.deepEqual(log.energy,[])
+  assert.deepEqual(log.finished,[])
+ }
 })

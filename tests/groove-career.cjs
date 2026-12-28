@@ -46,11 +46,13 @@ test('One opted-in dancer can leave, a second can challenge the identical take, 
   assert.equal(await guest('remove'),403)
   assert.equal(await a('balance'),400)
   assert.equal(await a('get'),400)
-  for(const changed of [{bpm:84},{target:40},{mask:'10000000'},{slug:'result-100'},{bars:8}]){
-   assert.equal(await a('begin',{...nova,...changed}),400)
+  const daily=(await a('read')).ghosts.find(g=>g.id==='practice-nova')
+  const challenge={...nova,bpm:daily.bpm,mask:daily.mask,slug:daily.slug}
+  for(const changed of [{bpm:daily.bpm+1},{target:40},{mask:'10000000'},{slug:'result-100'},{bars:8}]){
+   assert.equal(await a('begin',{...challenge,...changed}),400)
   }
-  const {ticket}=await a('begin',nova)
-  const taps=hits(nova).slice(1)
+  const {ticket}=await a('begin',challenge)
+  const taps=hits(challenge).slice(1)
   const take={taps,ticket,score:100,share:true,nickname:'Imposter'}
   assert.equal(await b('finish',take),409)
   assert.equal(await a('finish',take),409)
@@ -93,7 +95,7 @@ test('One opted-in dancer can leave, a second can challenge the identical take, 
  }finally{await db.close()}
 })
 
-test('Career credit accepts all 24 studio charts, both signature battles, both rivals and seeded multiplayer',async()=>{
+test('Career credit accepts all 24 studio charts, both signature battles and seeded multiplayer',async()=>{
  const begin=async chart=>careerRequest({action:'begin',...chart},alice,phone,false,bpms,async(who,op,payload)=>{
   assert.equal(op,'begin')
   assert.equal(payload.durationMs,Math.floor(chart.bars*4*60000/chart.bpm))
@@ -108,7 +110,7 @@ test('Career credit accepts all 24 studio charts, both signature battles, both r
    assert.ok((await begin({...nova,opponent:3,bars:count,bpm,slug:song,mask:scoring.patterns[0][1],target:null,seed})).ticket)
   }
  }
- for(const [opponent,slug,bpm,bars] of [[1,tracks[1].slug,bpms[1],4],[2,tracks[7].slug,bpms[7],4],[4,'instrumental-swish-swish-snl',120,4],[5,'instrumental-bye-bye-bye',86.28,8]]){
+ for(const [opponent,slug,bpm,bars] of [[4,'instrumental-swish-swish-snl',120,4],[5,'instrumental-bye-bye-bye',86.28,8]]){
   assert.ok((await begin({...nova,opponent,slug,bpm,bars,mask:scoring.patterns[opponent===1?0:1][0]})).ticket)
  }
 })
@@ -120,4 +122,48 @@ test('Reputation is separate from the shop balance and tops out at 100',()=>{
  assert.equal(rank(500).title,'Street Dancer')
  assert.equal(rank(9890).level,99)
  assert.deepEqual(rank(12000),{level:100,title:'Hall of Famer',remaining:0,progress:100})
+})
+
+test('Pacific mission dates rotate both rivals together without repeating either song across resets',async()=>{
+ const seen=[new Set(),new Set()],deck=new Set()
+ const visitor=crypto.randomUUID()
+ const street=(g,n)=>({...nova,opponent:n+1,mask:g.mask,bpm:g.bpm,slug:g.slug})
+ const recording={...nova,id:'saved',seed:0,score:85,taps:[.01,.49]}
+ let previous=[]
+ // Begin on a 12-day boundary, including leap day and changes of Pacific offset.
+ for(let n=0;n<744;n++){
+  const day=new Date((21000+n)*86400000).toISOString().slice(0,10)
+  const request=(action,chart={},guest=false)=>careerRequest({action,visitor,...chart},guest?bob:alice,guest?tablet:phone,guest,bpms,
+   async(_,op,body)=>op==='read'?{day,ghosts:[recording]}:{ticket:body.ticket})
+  const [saved,...pair]=(await request('read')).ghosts
+  assert.deepEqual(saved,recording)
+  assert.ok((await request('begin',replay(saved))).ticket)
+  assert.deepEqual((await request('read',{},true)).ghosts.slice(1),pair)
+  assert.deepEqual(pair.map(g=>g.nickname),['Nova','Rio'])
+  assert.notEqual(pair[0].slug,pair[1].slug)
+  const extra=[...pair[1].mask].flatMap((bit,i)=>bit!==pair[0].mask[i]?[i]:[])
+  assert.equal(extra.length,1)
+  assert.equal(extra[0]%2,1)
+  for(const [i,g] of pair.entries()){
+   assert.equal(g.bars,4)
+   assert.equal(hits(g).length,16+i*4)
+   assert.equal(g.bpm,tracks.find(t=>t.slug===g.slug).bpm)
+   assert.equal(g.score,scoring.tapScore(g.mask,4,g.taps))
+   assert.ok(g.score>0)
+   seen[i].add(g.slug)
+   deck.add(g.slug)
+   assert.ok(!previous.some(y=>y.slug===g.slug))
+   assert.ok((await request('begin',street(g,i))).ticket)
+   assert.ok((await request('begin',replay(g),true)).ticket)
+   if(n){
+    assert.notEqual(previous[i].mask,g.mask)
+    assert.equal(await request('begin',street(previous[i],i)),400)
+    assert.equal(await request('begin',{...street(g,i),mask:previous[i].mask}),400)
+    assert.equal(await request('begin',replay(previous[i])),409)
+   }
+  }
+  if(n%12===11){assert.equal(deck.size,24);deck.clear()}
+  previous=pair
+ }
+ assert.deepEqual(seen.map(set=>set.size),[24,24])
 })

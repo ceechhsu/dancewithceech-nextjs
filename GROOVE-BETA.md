@@ -8,7 +8,8 @@ Apply `20261230010000_groove_career.sql` to the matching Supabase project before
 
 - Three missions reset at midnight Pacific. They award 25, 50 and 75 coins, plus 100 for completing all three. The wallet adds these rewards separately from ordinary battle, lesson and gift earnings.
 - Finish a scored lesson or battle with at least one accepted tap to earn 10 XP, plus 10 more for a score of 90 or higher. Reputation starts at level 1 and advances every 100 XP through level 100. Earlier plays are not backfilled.
-- The Missions panel includes two demo ghosts. Signed-in players can enable sharing of their latest battle on this browser. A replay contains a public dancer name, avatar, medals, music reference, beat chart and tap times. Switching sharing off stops future publishing. Removing a recording prevents new challenges.
+- Nova and Rio share a daily rotation across street battles and practice ghosts. At midnight Pacific each gets a different song, excluding both of yesterday’s picks. A shuffled cycle uses all 24 tracks in 12 days. Each four-bar challenge repeats the same pattern on retries. Rio adds one offbeat tap per bar to Nova’s pattern.
+- Player ghosts retain the song, tempo and pattern of the recorded run. Signed-in players can enable sharing of their latest battle on this browser. A replay contains a public dancer name, avatar, medals, music reference, beat chart and tap times. Switching sharing off stops future publishing. Removing a recording prevents new challenges.
 - Guests can play against ghosts. Choosing to keep guest progress during sign-in merges XP and unions completed missions for each day so rewards cannot be claimed twice.
 
 ## Checks

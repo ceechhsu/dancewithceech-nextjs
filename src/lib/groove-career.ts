@@ -8,11 +8,41 @@ const guestId=(v:string)=>'guest:'+createHash('sha256').update('career:'+v).dige
 const slugFor=(index:number,bars:number)=>'instrumental-native-'+String(index+1).padStart(2,'0')+(index<12&&bars===8?'-8':'')
 const signature=[{slug:'instrumental-swish-swish-snl',bpm:120,bars:4},{slug:'instrumental-bye-bye-bye',bpm:86.28,bars:8}]
 
-// Two clearly marked practice charts make a first visit playable without
-// publishing a player's recording. Derive the targets with the same judge.
-function practice(bpms:number[]){
+// Use the mission date from Supabase so every player gets the same challenge.
+// Each shuffled deck is played once. Only swap the first draw if it conflicts
+// with yesterday, leaving the final draw untouched for the next cycle.
+function draw(day:number,size:number,width:number){
+ const cycle=Math.floor(day*width/size)
+ const shuffle=(round:number)=>{
+  const bytes=createHash('sha256').update('groove-rivals:'+size+':'+round).digest()
+  const deck=Array.from({length:size},(_,i)=>i)
+  for(let i=size-1;i>0;i--){
+   const j=bytes[i]%(i+1)
+   ;[deck[i],deck[j]]=[deck[j],deck[i]]
+  }
+  return deck
+ }
+ const deck=shuffle(cycle)
+ const offset=day*width%size
+ const previous=shuffle(cycle-1).slice(-width)
+ // At most two pairs can touch either of the previous two songs.
+ for(let i=0;i<size;i+=width){
+  if(deck.slice(i,i+width).some(n=>previous.includes(n)))continue
+  if(i)for(let j=0;j<width;j++)[deck[j],deck[i+j]]=[deck[i+j],deck[j]]
+  break
+ }
+ return deck.slice(offset,offset+width)
+}
+
+// Each Rio mask retains Nova's four taps and adds one eighth-note offbeat.
+const rivalPairs=[[0,0],[1,1],[2,3],[4,4],[6,5]]
+function practice(bpms:number[],date:unknown){
+ const day=Date.parse(String(date)+'T00:00:00Z')/86400000
+ if(!Number.isInteger(day))return []
+ const songs=draw(day,24,2)
+ const pair=rivalPairs[draw(day,rivalPairs.length,1)[0]]
  return [0,1].map(n=>{
-  const mask=patterns[n][n],bars=4,index=n?7:1
+  const mask=patterns[n][pair[n]],bars=4,index=songs[n]
   const errors=n?[.02,-.03,.16,0,-.12,.01,.07,-.02]:[.01,.12,-.18,.09,.21,-.04,-.19,.02]
   const taps=[...mask.repeat(bars)].flatMap((bit,i)=>bit==='1'?[i/2]:[])
    .map((beat,i)=>beat+errors[i%errors.length])
@@ -24,10 +54,10 @@ function practice(bpms:number[]){
 }
 function withPractice(data:Body,bpms:number[]){
  const recordings:Body[]=Array.isArray(data.ghosts)&&bpms.length?data.ghosts:[]
- return {...data,ghosts:[...recordings,...practice(bpms)]}
+ return {...data,ghosts:[...recordings,...practice(bpms,data.day)]}
 }
 
-function validChart(body:Body,bpms:number[]){
+function validChart(body:Body,bpms:number[],day:unknown){
  const {kind,mask,bars,slug,bpm,seed,target}=body
  const level=body.level as number,opponent=body.opponent as number
  if(!Number.isInteger(level)||!Number.isInteger(opponent)||typeof bpm!=='number'||bpm<50||bpm>220||
@@ -51,8 +81,8 @@ function validChart(body:Body,bpms:number[]){
     Number.isInteger(bpm)&&bpm>=(nova?84:104)&&bpm<=(nova?100:120)
  if(seed!==null)return false
  if(opponent>=4)return slug===signature[opponent-4].slug&&bpm===signature[opponent-4].bpm
- const i=nova?1:7
- return slug===slugFor(i,bars)&&bpm===bpms[i]
+ const daily=practice(bpms,day)[opponent-1]
+ return !!daily&&slug===daily.slug&&bpm===daily.bpm&&mask===daily.mask
 }
 
 export async function careerRequest(body:Body,id:string,device:string,guest:boolean,bpms:number[],rpc:Rpc){
@@ -84,7 +114,10 @@ export async function careerRequest(body:Body,id:string,device:string,guest:bool
    chart={kind:'ghost',level:0,opponent:3,ghostId:ghost.id,mask:ghost.mask,bpm:ghost.bpm,
     bars:ghost.bars,slug:ghost.slug,seed:ghost.seed,target:ghost.score}
   }else{
-   if(!validChart(body,bpms))return 400
+   const daily=bpms.length&&body.kind==='battle'&&(body.opponent===1||body.opponent===2)
+   const data=daily?await call('read'):null
+   if(daily&&!data)return 409
+   if(!validChart(body,bpms,data?.day))return 400
    const {kind,level,opponent,mask,bars,bpm,slug,seed,target}=body
    chart={kind,level,opponent,mask,bars,bpm,slug,seed,target}
   }

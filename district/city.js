@@ -2353,7 +2353,7 @@ function popup(mark,title,desc,label,fn){
  if(!box.open)box.showModal()
 }
 $('help').onclick=()=>room?change(false):popup('Private preview','Groove District','Walk with the arrow keys, WASD or the thumbstick. Swipe sideways to rotate. Tap Reset View after rotating. Choose Edit Avatar in Account or on the map. Sound settings are in Account. Tap a dancer, their name, or the Dancers list to wave or battle. Tap a destination label to walk there automatically. Enter the studio to practice or challenge Nova or Rio. Both are computer dancers.','Explore',()=>box.close())
-function interact(i,teach=false){
+function interact(i,teach=false,refreshed=false){
  if(i===hallEntry){change(3);return}
  if(i>=firstPanel&&i<giftIndex)return readExhibit(i-firstPanel)
  if(i>=giftIndex)return approachGift(i-giftIndex)
@@ -2367,9 +2367,21 @@ function interact(i,teach=false){
  if(i===0)return change(true)
  if(i==null)return
  const name=i===1?'Nova':'Rio'
- const song=rivalEdit(instrumentals,i),tempo=song?.bpm??nextTempo(i)
+ const song=rivalEdit(instrumentals,i,careerData)
+ if(instrumentals.length&&(!song||(!refreshed&&Date.now()>=Date.parse(careerData.resetAt)))){
+  popup('Street battle','You vs. '+name,'Loading today’s song…','Loading…',()=>{})
+  const button=$('go')
+  button.disabled=true
+  readCareer().catch(()=>null).then(data=>{
+   if(!box.open||$('go')!==button)return
+   if(rivalEdit(instrumentals,i,data))return interact(i,false,true)
+   popup('Street battle','Song unavailable','Check your connection and try again.','Retry',()=>interact(i))
+  })
+  return
+ }
+ const tempo=song?.bpm??nextTempo(i)
  popup('Street battle · 15 stamina · '+tempoLabel(tempo),'You vs. '+name,'Listen to the rhythm. After 5, 6, 7, 8, repeat the pattern for four bars.','Start battle',()=>lesson(0,i,tempo))
- if(song)box.querySelector('p').prepend('♫ '+song.title+' · '+song.artist,document.createElement('br'))
+ if(song)box.querySelector('p').prepend(['♫ Today',song.title,song.artist].filter(Boolean).join(' · '),document.createElement('br'))
 }
 act.onclick=()=>near===-3?tour?.help():near===-2?challengeDeal():near===-1?challengeFlux():inHall&&near===null?readExhibit(0):interact(near)
 const player=new Audio()
@@ -4304,9 +4316,12 @@ function signatureBattle(tracks,opponent,duel){
  if(!tracks.length||duel)return null
  return opponent===4?backpackSong:opponent===5?deadFoolSong:null
 }
-function rivalEdit(tracks,opponent){
- if(!tracks.length)return null
- return opponent===1?tracks[1]:opponent===2?tracks[7]:null
+function rivalEdit(tracks,opponent,roster){
+ if(!tracks.length||(opponent!==1&&opponent!==2))return null
+ const id=opponent===1?'practice-nova':'practice-rio'
+ const rival=roster?.ghosts.find(g=>g.house&&g.id===id)
+ const song=rival&&tracks.find(t=>t.slug===rival.slug&&t.bpm===rival.bpm)
+ return song?{...song,dailyMask:rival.mask}:null
 }
 const recentBattleSongs=[]
 function battleSong(tracks,bars,seed){
@@ -4812,11 +4827,14 @@ function musicalIntro(ctx,src,words,base,beat,bars,continuous=false,countStride=
 }
 async function lesson(i,opponent=0,tempo,duel=null,legend=null,guided=false){
  const ghost=!!duel?.ghost
- const replayTitle=ghost&&duel.house?'Demo ghost':'Ghost battle'
+ const replayTitle=ghost&&duel.house?'Daily ghost':'Ghost battle'
  if(ghost&&!readyToDance(15))return
  const rookie=guided&&opponent===6
  const special=opponent===4||opponent===5
  const signature=signatureBattle(instrumentals,opponent,duel)
+ const rival=!duel&&!legend&&(opponent===1||opponent===2)&&instrumentals.length
+ const daily=rival?rivalEdit(instrumentals,opponent,careerData):null
+ if(rival&&!daily)return interact(opponent)
  if(!guided){if(!duel&&!readyToDance(legend?30:opponent?15:10))return}
  if(!opponent&&!duel&&!canPlayLesson(i))return lessons()
  delete box.dataset.browsing
@@ -4829,12 +4847,12 @@ async function lesson(i,opponent=0,tempo,duel=null,legend=null,guided=false){
  // A replay keeps its exact recording, including a four-bar battle on a longer take.
  const track=ghost
   ?duel.slug&&[...instrumentals,...instrumentals.map(t=>cutForBars(t,8)),backpackSong,deadFoolSong].find(t=>t.slug===duel.slug)
-  :!opponent?instrumentals[i]:signature??rivalEdit(instrumentals,opponent)??battleSong(instrumentals,bars,duel?.seed)
+  :!opponent?instrumentals[i]:signature??daily??battleSong(instrumentals,bars,duel?.seed)
  const seed=duel?.seed??(!track&&opponent?Math.floor(Math.random()*2147483647):null)
  const [name,mask,hint,pass]=duel
   ?[duel.nickname||'Dancer',ghost?duel.mask:battlePatterns[Math.floor(duel.seed/23)%2][Math.floor(duel.seed/46)%8],'Match the pattern',0]
   :rookie?['Jazzy','10101010','Follow the beat',0]
-  :opponent?[opponent===5?'Dead Fool':opponent===4?'Backpack':legend?.name??(opponent===1?'Nova':'Rio'),battlePattern(legend||special?2:opponent),'Listen to the pattern',0]
+  :opponent?[opponent===5?'Dead Fool':opponent===4?'Backpack':legend?.name??(opponent===1?'Nova':'Rio'),daily?.dailyMask??battlePattern(legend||special?2:opponent),'Listen to the pattern',0]
   :[catalog[i][0],...catalog[i].slice(2,5)]
  const bpm=ghost?duel.bpm:track?.bpm??tempo??(!opponent?catalog[i][1]:rookie?92:nextTempo(special?2:opponent))
  const beat=60/bpm
@@ -4869,11 +4887,18 @@ async function lesson(i,opponent=0,tempo,duel=null,legend=null,guided=false){
   kind:ghost?'ghost':opponent?'battle':'lesson',opponent,level:opponent?0:i,mask,bars,slug:track?.slug??null,bpm,seed,target,
   ghostId:ghost?duel.id:undefined
  }):null
- // A dancer can remove or replace their recording while the picker is open.
- if(ghost&&!duel.house){
+ // Midnight or a withdrawn recording can invalidate an open picker.
+ if(ghost||daily){
   const confirmed=await careerRound.ticket
   if(id!==run||!box.open)return
-  if(!confirmed){
+  if(!confirmed?.ticket){
+   if(daily||duel.house){
+    popup('Daily battle','Refresh today’s battle','Check today’s song and try again. No stamina spent.','Refresh',()=>{
+     if(ghost){box.close();openCareer('ghosts')}
+     else {careerData=null;interact(opponent)}
+    })
+    return
+   }
    popup('Ghost battle','Recording unavailable','Refresh the list to check for another performance. No stamina spent.','See Ghost Battles',()=>{box.close();openCareer('ghosts')})
    return
   }
@@ -4935,7 +4960,7 @@ async function lesson(i,opponent=0,tempo,duel=null,legend=null,guided=false){
   }
   tag.style.cssText='display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;width:47%;font-size:13px;column-gap:4px'
   label.style.cssText='grid-column:1/-1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px'
-  if(n)label.textContent=(duel.house?'Demo · ':'Replay · ')+label.textContent
+  if(n)label.textContent=(duel.house?'Daily · ':'Replay · ')+label.textContent
   tag.replaceChildren(who,score,label,strip)
   runners.push({score,strip})
  }else tag.append(label)
@@ -5029,7 +5054,7 @@ async function lesson(i,opponent=0,tempo,duel=null,legend=null,guided=false){
   box.querySelector('small').textContent=replayTitle+' · '+name
   $('back').textContent='Ghost battles'
   $('back').onclick=()=>{box.close();openCareer('ghosts')}
-  showReview(times,hits,beat,{pts,opponent:duel.house?'Demo score':'Recorded score',cpu:target,won,seriesTitle:pts===target?'Tie game':won?'You beat the ghost!':'Keep going!'})
+  showReview(times,hits,beat,{pts,opponent:duel.house?'Daily score':'Recorded score',cpu:target,won,seriesTitle:pts===target?'Tie game':won?'You beat the ghost!':'Keep going!'})
   return
  }
  if(duel){
@@ -5050,7 +5075,7 @@ async function lesson(i,opponent=0,tempo,duel=null,legend=null,guided=false){
  if(unlockDance!==null)state.rivalWins=[...(state.rivalWins||[]),opponent]
  // Reward serializes the new rival win and the round points together.
  const bonus=reward(pts>cpu?25:10)
- popup('Street battle · '+tempoLabel(bpm),pts===cpu?'Tie!':pts>cpu?'You won!':name+' wins','You '+pts+'　·　'+name+' '+cpu+'<br>'+detail+'<br>'+bonus,'Rematch · New groove',()=>lesson(0,opponent))
+ popup('Street battle · '+tempoLabel(bpm),pts===cpu?'Tie!':pts>cpu?'You won!':name+' wins','You '+pts+'　·　'+name+' '+cpu+'<br>'+detail+'<br>'+bonus,'Rematch · 15 stamina',()=>lesson(0,opponent))
  if(special||legend){
   $('go').textContent='Back to district'
   $('go').onclick=()=>box.close()

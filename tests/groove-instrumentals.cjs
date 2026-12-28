@@ -215,11 +215,12 @@ test('Dead Fool moves through the demo, count-in and four phrases without wrappi
  for(const end of [31.99,32,33])assert.equal(fn(end),63.875)
 })
 
-test('Nova and Rio have dedicated solo themes at original speed, with a shared native clock across game modes',async()=>{
+test('Nova and Rio replay their daily street and ghost picks at native speed across all 24 tracks',async()=>{
  const setup=source.slice(source.indexOf('function tempoLabel('),source.indexOf('function compose('))
  const start=source.indexOf('async function lesson(')
  const init=source.slice(start,source.indexOf(' if(id!==run||!box.open)return',start))
- const play=Function('instrumentals','catalog',setup+`
+ const careerData={ghosts:[]}
+ const play=Function('instrumentals','catalog','careerData',setup+`
  let run=0,ac=null
  const canPlayLesson=()=>true,moves=[],studio=0,sound=false,box={dataset:{},classList:{remove(){}}},streetAudio={pause(){}}
  const $=()=>({}),readyToDance=()=>true,quiet=()=>{}
@@ -233,20 +234,25 @@ test('Nova and Rio have dedicated solo themes at original speed, with a shared n
  return {bpm,bars,beat,track,times,music}
  }
  return {lesson,rivalEdit,tempoLabel}
- `)(tracks,catalog)
+ `)(tracks,catalog,careerData)
  assert.equal(play.rivalEdit([],1),null)
  for(const id of [0,3,4,5,6])assert.equal(play.rivalEdit(tracks,id),null)
- for(const [id,title,natural,min] of [[1,'Too Close',99.373604,84],[2,'Humpin’ Around',110.256669,104]]){
-  let previous
-  for(let tempo=min;tempo<=min+16;tempo++){
-   const {track,bars,bpm,times,beat,music}=await play.lesson(0,id,tempo)
-   assert.deepEqual([track.title,bars,bpm,times[0]],[title,4,natural,0])
+ for(const id of [1,2]){
+  for(const t of tracks){
+   const g={id:id===1?'practice-nova':'practice-rio',house:true,ghost:true,slug:t.slug,bpm:t.bpm,bars:4,mask:id===1?'10101100':'10101101'}
+   careerData.ghosts=[g]
+   const {track,bars,bpm,times,beat,music}=await play.lesson(0,id,88)
+   assert.deepEqual([track.title,bars,bpm,times[0]],[t.title,4,t.bpm,0])
    assert.ok(times.at(-1)<16)
-   assert.equal(beat,60/natural)
+   assert.equal(times.length,id===1?16:20)
+   assert.equal(beat,60/t.bpm)
    assert.equal(track.bpm,bpm)
-   assert.ok(Math.abs(music.duration-20*beat)<1e-9)
-   assert.notDeepEqual(times,previous)
-   previous=times
+   assert.ok(Math.abs(music.duration-(t.bars+1)*4*beat)<1e-9)
+   for(const retry of [await play.lesson(0,id),await play.lesson(0,3,t.bpm,g)]){
+    assert.deepEqual(retry.times,times)
+    assert.equal(retry.track.slug,t.slug)
+    assert.equal(retry.bpm,bpm)
+   }
   }
  }
  for(const [i,t] of tracks.entries()){
