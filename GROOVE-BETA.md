@@ -64,6 +64,6 @@ On entry the player gets five distinct records, excluding the previous visit’s
 
 ## Dance progression and studio scoreboards
 
-Apply `20261229010000_groove_studio_top.sql` before promoting this release. Each studio keeps ten completed lesson scores across its four levels, ranked by score and then by most recent finish. The game server recalculates scores from reported taps and checks the active attempt. Entries include the dancer name and outfit at submission. Guest results can remain on the wall after the guest session ends. No historical runs are inferred from prior lesson passes.
+Apply `20261229010000_groove_studio_top.sql` followed by `20261230020000_groove_lesson_boards.sql` before deploying. Each studio opens four level tabs. Each lesson ranks the ten highest personal bests, one per account or guest session. Equal bests refresh their finish time. Lower replays leave the record and timestamp alone. Newest tied scores rank first. The game server calculates scores from taps and checks attempt duration and session identity. Legacy rows without a player ID stay unclaimed until verified. Never assign old records by nickname alone.
 
 Studio unlocks derive from four distinct passes. March is always available. The optional save fields `rivalWins` and `style.dance` track signature battle wins and the equipped move. Older production servers cannot validate those fields. If rollback is needed, keep the save validator and database migration in place and disable beta entry until compatible code is restored.

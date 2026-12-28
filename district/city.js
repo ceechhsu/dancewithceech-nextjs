@@ -2150,8 +2150,10 @@ function paintBoard(){
  const label=(str,x,y,size,color,align='left',width=690)=>{
   a.font='800 '+size+'px system-ui';a.textAlign=align;a.textBaseline='middle';a.fillStyle=color;a.fillText(str,x,y,width)
  }
- label('TOP 10',40,71,72,'#86ffdf')
- label(moves[studio].toUpperCase(),726,72,34,'#fff2dc','right',381)
+ label('TOP 10',40,71,66,'#86ffdf')
+ label(moves[studio].toUpperCase(),726,46,26,'#fff2dc','right',375)
+ label('LEVEL '+(boardLevel+1),726,91,47,'#86ffdf','right',380)
+ topButton.setAttribute('aria-label','Open Top 10 for Level '+(boardLevel+1))
  for(let k=0;k<10;k++){
   const y=169+k*83,row=boardRows[k],color=k===0?'#ffdb77':k===1?'#d7e6ff':k===2?'#ffae82':'#ccc3e3'
   a.fillStyle=k===0?'#493741':k%2?'#24203b':'#2d2744';a.fillRect(21,y-39,726,78)
@@ -2162,17 +2164,12 @@ function paintBoard(){
   if(tile)a.drawImage(tile,111,y-34,68,68)
   else label(row.name[0],145,y,32,color,'center')
   a.restore()
-  label(row.name,200,y,37,'#fff','left',333)
-  label('L'+row.level,584,y,29,'#cabee1','center')
+  label(row.name,200,y,37,'#fff','left',401)
   label(row.score,718,y,47,color,'right')
  }
  label('TIED SCORES   /   NEWEST FIRST',384,977,25,'#83fbe0','center')
  wallMap.needsUpdate=true
- const feed=box.open&&$('rankSheet')
- if(feed){
-  feed.src=wallSheet.toDataURL()
-  feed.alt=boardRows.map((row,k)=>(k+1)+'. '+row.name+', Level '+row.level+', '+row.score).join('. ')||boardMsg
- }
+ updateRankPanel()
 }
 async function rankRequest(action,level,extra={}){
  try{
@@ -2180,40 +2177,112 @@ async function rankRequest(action,level,extra={}){
   return res.ok?await res.json():null
  }catch{return null}
 }
-let postingRank=null
+let postingRank=null,boardLevel=0
+function updateRankPanel(){
+ const sheet=$('rankSheet')
+ if(!box.open||!sheet)return
+ const selected=boardLevel-studio*4
+ sheet.setAttribute('aria-labelledby','rankTab'+selected)
+ sheet.setAttribute('aria-busy',String(boardMsg==='Loading scores…'))
+ for(let i=0;i<4;i++){
+  const tab=$('rankTab'+i)
+  tab.setAttribute('aria-selected',String(selected===i))
+  tab.tabIndex=selected===i?0:-1
+ }
+ const summary=$('rankStatus')
+ summary.textContent='Level '+(boardLevel+1)+' · '+(boardRows.length?boardRows.length+' of 10 spots filled':boardMsg)
+ const list=$('rankRows')
+ list.replaceChildren()
+ for(let i=0;i<10;i++){
+  const row=boardRows[i],li=document.createElement('li')
+  const place=document.createElement('b'),name=document.createElement('span'),value=document.createElement('strong')
+  place.textContent=i+1
+  li.append(place)
+  if(row){
+   const tile=portraits.get(JSON.stringify(row.style))
+   const portrait=document.createElement('canvas')
+   portrait.width=portrait.height=100
+   portrait.setAttribute('aria-hidden','true')
+   if(tile)portrait.getContext('2d').drawImage(tile,0,0)
+   li.append(portrait)
+   name.textContent=row.name
+   value.textContent=row.score
+  }else{
+   li.className='rankEmpty'
+   name.textContent=i===0&&boardMsg?boardMsg:'—'
+   li.setAttribute('aria-hidden','true')
+  }
+  li.append(name,value);list.append(li)
+ }
+}
+function showRank(level){
+ if(level<studio*4||level>=studio*4+4)return
+ boardLevel=level
+ boardRows=[];boardMsg='Loading scores…'
+ if(box.open&&$('rankSheet'))$('rankSheet').scrollTop=0
+ paintBoard()
+ refreshRank()
+}
 async function refreshRank(){
- const seq=++boardSerial
+ const seq=++boardSerial,level=boardLevel
  nextRead=time+30
  if(postingRank)await postingRank
  if(seq!==boardSerial||studioButton.hidden)return
- const rows=await rankRequest('read',studio*4)
- if(seq!==boardSerial||studioButton.hidden)return
- boardRows=Array.isArray(rows)?rows:[]
- boardMsg=rows?'Set the first score':'Scores unavailable'
+ const rows=await rankRequest('read',level)
+ if(seq!==boardSerial||studioButton.hidden||level!==boardLevel)return
+ boardRows=Array.isArray(rows)?rows.filter(row=>row.level===level+1):[]
+ boardMsg=Array.isArray(rows)?'Set the first score':'Scores unavailable'
  paintBoard()
 }
 function recordRank(level,attempt,taps){
  const idx=Math.floor(level/4)
  const job=attempt.then(token=>token&&rankRequest('finish',level,{attempt:token.attempt,taps}))
  postingRank=job
- job.then(rows=>{
-  if(postingRank===job)postingRank=null
-  if(idx!==studio||studioButton.hidden)return
+ if(idx===studio&&!studioButton.hidden){
   ++boardSerial
-  if(Array.isArray(rows)){boardRows=rows;boardMsg='';paintBoard()}
-  else if(box.open&&box.classList.contains('results')){
-   const notice=document.createElement('p')
-   notice.textContent='Score couldn’t be posted to the Top 10.'
-   box.querySelector('.resultLeft')?.append(notice)
+  boardLevel=level;boardRows=[];boardMsg='Posting score…';paintBoard()
+ }
+ job.then(rows=>{
+  if(postingRank!==job)return
+  postingRank=null
+  if(idx!==studio||studioButton.hidden||boardLevel!==level)return
+  if(Array.isArray(rows)){
+   boardRows=rows.filter(row=>row.level===level+1);boardMsg='';paintBoard()
+  }else{
+   if(box.open&&box.classList.contains('results')){
+    const notice=document.createElement('p')
+    notice.textContent='Score couldn’t be posted to the Top 10.'
+    box.querySelector('.resultLeft')?.append(notice)
+   }
+   refreshRank()
   }
  })
 }
 topButton.onclick=()=>{
  if(box.open)return
  dest=null;keys={};stick=[0,0]
- box.innerHTML='<section class="topSheet"><img id="rankSheet"><button id="rankClose">Close</button></section>'
+ box.innerHTML='<section class="topSheet" aria-label="Lesson leaderboards"><div class="rankTitle"><div><small id="rankStudio"></small><h2>Top 10</h2></div><button id="rankClose" aria-label="Close leaderboard">✕</button></div><div id="rankTabs" role="tablist" aria-label="Lesson level"></div><div id="rankSheet" role="tabpanel" tabindex="0"><ol id="rankRows"></ol></div><span id="rankStatus" role="status"></span><div class="rankNote">Personal bests · Newest tied score ranks first</div></section>'
+ $('rankStudio').textContent=moves[studio]+' Studio'
  $('rankClose').onclick=()=>box.close()
- box.showModal();paintBoard();refreshRank()
+ const tabs=$('rankTabs')
+ for(let i=0;i<4;i++){
+  const level=studio*4+i,btn=document.createElement('button')
+  btn.id='rankTab'+i;btn.textContent='Level '+(level+1)
+  btn.setAttribute('role','tab');btn.setAttribute('aria-controls','rankSheet')
+  btn.onclick=()=>{if(level!==boardLevel)showRank(level)}
+  btn.onkeydown=e=>{
+   if(!['ArrowRight','ArrowLeft','Home','End'].includes(e.key))return
+   e.preventDefault();e.stopPropagation()
+   const next=e.key==='Home'?0:e.key==='End'?3:(i+(e.key==='ArrowRight'?1:3))%4
+   const target=$('rankTab'+next)
+   target.focus();target.click()
+  }
+  tabs.append(btn)
+ }
+ box.showModal()
+ updateRankPanel()
+ $('rankTab'+(boardLevel-studio*4)).focus()
+ refreshRank()
 }
 const boardPoint=new V()
 function rankFrame(){
@@ -2270,7 +2339,7 @@ function change(on){
  studioButton.hidden=!room||club||inHall
  topButton.hidden=studioButton.hidden;scoreboard.visible=!studioButton.hidden
  ++boardSerial
- if(scoreboard.visible){boardRows=[];boardMsg='Loading scores…';paintBoard();refreshRank()}
+ if(scoreboard.visible)showRank(studio*4)
  $('place').textContent=inHall?hallName:club?'Vinyl Club':room?moves[studio]:'Groove District'
  $('help').setAttribute('aria-label',inHall?'Exit hall':club?'Exit club':room?'Exit studio':'Controls')
  $('help').textContent=inHall?'Exit hall':club?'Exit club':room?'Exit studio':'?'
