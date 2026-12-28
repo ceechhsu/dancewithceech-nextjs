@@ -28,6 +28,7 @@ const studioClient=()=>({
   }}
  },
  async rpc(_,args){rpcArgs=args.args
+ if(_==='groove_studio_board'){rpcArgs=args;return {data:args.op==='start'?true:[]}}
  if(_==='groove_welcome'){
   welcomeCalls.push(args)
   assert.match(args.ticket,/^[a-f0-9]{64}$/)
@@ -62,7 +63,7 @@ assert.equal((await req()).status,404)
 process.env.GROOVE_BETA_ENABLED='1'
 delete process.env.GROOVE_HOME_PREVIEW
 assert.equal((await req(undefined,'ready')).status,204)
-for(const name of ['groove_welcome_gifts','groove_welcome_visitors']){
+for(const name of ['groove_welcome_gifts','groove_welcome_visitors','groove_studio_runs','groove_studio_top']){
  missingTable=name
  assert.equal((await req(undefined,'ready')).status,502)
 }
@@ -98,6 +99,20 @@ assert.equal((await req({},'name')).status,401)
 assert.equal((await req({},'guest/save')).status,404)
 assert.equal((await req({},'guest/device')).status,404)
 assert.equal((await req({},'guest/name')).status,404)
+const ranking={action:'read',level:0}
+assert.equal((await req(ranking,'ranking')).status,401)
+assert.equal((await req(ranking,'guest/ranking',{origin:'https://unrelated.example'})).status,403)
+assert.equal((await req({...ranking,level:24},'guest/ranking')).status,400)
+assert.equal((await req({...ranking,ownerKey:'fake'},'guest/ranking')).status,403)
+assert.deepEqual(await (await req(ranking,'guest/ranking')).json(),[])
+const rankedStart=await (await req({...ranking,action:'start'},'guest/ranking')).json()
+assert.match(rpcArgs.who,/^guest:/)
+assert.equal(rpcArgs.ticket,rankedStart.attempt)
+const finishRun={action:'finish',level:0,attempt:rankedStart.attempt,score:100,taps:[0,1,2,3]}
+assert.equal((await req(finishRun,'guest/ranking')).status,200)
+assert.equal(rpcArgs.points,25)
+assert.equal(rpcArgs.duration_ms,Math.floor(16*60000/92))
+assert.equal((await req({...finishRun,taps:[0,0]},'guest/ranking')).status,400)
 const beat={visit:tab,visitor:tab,previous:null,bucket:tab,seq:1,ms:30000,counters:{start0:1}}
 assert.equal((await req(undefined,'guest/activity.js')).status,200)
 assert.equal((await req(beat,'activity')).status,401)
@@ -235,6 +250,9 @@ assert.notEqual(welcomeCalls.at(-1).ticket,freshCalls[0].ticket)
 const originalSub=user.googleSub
 user.googleSub='rookie'
 const rookie=(await (await req()).json()).ownerKey
+assert.equal((await req({...ranking,ownerKey:'another'},'ranking')).status,403)
+assert.equal((await req({...ranking,ownerKey:rookie},'ranking')).status,200)
+assert.equal(rpcArgs.who,rookie)
 const saveTour=(tour,revision=0,extra={})=>req({ownerKey:rookie,revision,state:{...empty,tour,...extra}})
 for(const v of [0,-1,1.5,3,100,'2',true,null,{},[]]){
  assert.equal((await saveTour(v)).status,400)

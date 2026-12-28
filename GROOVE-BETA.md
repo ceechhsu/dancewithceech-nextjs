@@ -48,3 +48,9 @@ Production uses 58 edited MP3s in `district/music`. The pack includes 24 studio 
 Run `node district-check.cjs` with the pack present to check every battle selection for guest and signed-in routes. Check the production build with the Vercel CLI using `--prod --skip-domain` and the linked production project. Before promotion, confirm that the guest page includes 24 tracks in `#studioCuts`, all 58 guest MP3s match the tested edits, `/groove/guest/deal.bin` decodes as gzip, and the guest listening page returns 404. Confirm the production domain stays on the verified deployment after pushing to main.
 
 A checkout without the full set uses the original lesson loops and generated battle music. Setting `GROOVE_STUDIO_INSTRUMENTALS=0` at deployment also restores that fallback. Preview deployments opt in with `GROOVE_INSTRUMENTALS_PREVIEW=1`.
+
+## Dance progression and studio scoreboards
+
+Apply `20261229010000_groove_studio_top.sql` before promoting this release. Each studio keeps ten completed lesson scores across its four levels, ranked by score and then by most recent finish. The game server recalculates scores from reported taps and checks the active attempt. Entries include the dancer name and outfit at submission. Guest results can remain on the wall after the guest session ends. No historical runs are inferred from prior lesson passes.
+
+Studio unlocks derive from four distinct passes. March is always available. The optional save fields `rivalWins` and `style.dance` track signature battle wins and the equipped move. Older production servers cannot validate those fields. If rollback is needed, keep the save validator and database migration in place and disable beta entry until compatible code is restored.

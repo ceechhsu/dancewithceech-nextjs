@@ -3,7 +3,7 @@ import {guestLogin} from '@/lib/groove-login'
 import {auth} from '@/auth'
 import {ownerAccess} from '@/lib/owner-dashboard/access'
 import {beatFirstStagingDatabase,isBeatFirstStaging,productionDatabaseHost,beatFirstStudioEnabled} from '@/lib/beatfirst-engagement-config'
-import {battleScore} from '@/lib/groove-score'
+import {battleScore,studioScore,studioCharts} from '@/lib/groove-score'
 import {resolveStudioDatabaseConfig,studioClient} from '@/lib/beatfirst-studio-store'
 import {empty,valid,purchaseTotal} from '@/lib/district'
 import {createHash,randomUUID} from 'node:crypto'
@@ -84,7 +84,8 @@ async function handle(req:Request,ctx:Context){
  const crewVisitsEnabled=false
  const legends=crewVisitsEnabled&&preview&&(file==='guest/legends'||file==='legends')&&req.method==='POST'
  const tracking=(file==='activity'||file==='guest/activity')&&req.method==='POST'
- const guestMeet=(tracking&&file==='guest/activity')||(legends&&file==='guest/legends')||(file==='guest/meet'&&req.method==='POST')||(gift&&file==='guest/gifts')
+ const ranking=(file==='ranking'||file==='guest/ranking')&&req.method==='POST'
+ const guestMeet=(ranking&&file==='guest/ranking')||(tracking&&file==='guest/activity')||(legends&&file==='guest/legends')||(file==='guest/meet'&&req.method==='POST')||(gift&&file==='guest/gifts')
  if(!guestMeet&&!welcomeRequest&&(file==='guest'||file.startsWith('guest/')))return asset(file.slice(6)||'index.html',req,beta,true)
  const config=beta?resolveStudioDatabaseConfig(process.env):beatFirstStagingDatabase()
  if(!config||new URL(config.url).origin!=='https://'+(beta?productionDatabaseHost:'rpqzxwqylxoewhckcknp.supabase.co'))return error(503)
@@ -96,6 +97,11 @@ async function handle(req:Request,ctx:Context){
  if(active.error)return error(502)
  const guests=await studioClient().from('groove_guests').select('touched',{head:true}).limit(1)
  if(guests.error)return error(502)
+ const [boards,runs]=await Promise.all([
+  studioClient().from('groove_studio_top').select('score',{head:true}).limit(1),
+  studioClient().from('groove_studio_runs').select('started',{head:true}).limit(1)
+ ])
+ if(boards.error||runs.error)return error(502)
  const gifts=await studioClient().from('groove_gifts').select('slot',{head:true}).limit(1)
  if(gifts.error)return error(502)
  if(welcomeEnabled){
@@ -151,6 +157,22 @@ async function handle(req:Request,ctx:Context){
  if(guestMeet&&!tabPattern.test(tabHeader))return error(403)
  const id=guestMeet?'guest:'+createHash('sha256').update('guest:'+tabHeader).digest('hex'):createHash('sha256').update('groove:'+user!.googleSub).digest('hex')
  const token=createHash('sha256').update(id+tabHeader).digest('hex')
+ if(ranking){
+  if(!tabPattern.test(tabHeader)||req.headers.get('origin')!=='https://'+req.headers.get('host')||req.headers.get('content-type')!=='application/json')return error(403)
+  const raw=await req.text()
+  if(raw.length>4096)return error(413)
+  const {ownerKey,level,action,taps,attempt}=JSON.parse(raw)
+  if(guestMeet?ownerKey!==undefined:ownerKey!==id)return error(403)
+  if(!Number.isInteger(level)||!studioCharts[level]||!['start','finish','read'].includes(action))return error(400)
+  const points=action==='finish'?studioScore(level,taps):null
+  if(action==='finish'&&(points===null||typeof attempt!=='string'||!tabPattern.test(attempt)))return error(400)
+  const ticket=action==='start'?randomUUID():action==='finish'?attempt:null
+  // Require at least the playable duration, allowing for latency during the eight-beat intro.
+  const duration_ms=Math.floor((level<12?16:32)*60000/studioCharts[level][0])
+  const {data,error:e}=await studioClient().rpc('groove_studio_board',{who:id,device:token,op:action,lvl:level,ticket,points,duration_ms})
+  if(e||data==null)return error(e?503:409)
+  return Response.json(action==='start'?{attempt:ticket}:data,{headers})
+ }
  if(tracking){
   if(req.headers.get('origin')!=='https://'+req.headers.get('host')||req.headers.get('content-type')!=='application/json')return error(403)
   const uuid=(v:unknown)=>typeof v==='string'&&tabPattern.test(v)
@@ -279,6 +301,9 @@ async function handle(req:Request,ctx:Context){
  if(state?.tour!==undefined&&!welcomeEnabled)return error(400)
  // A client predating the tour may omit it while editing an otherwise current save.
  if(previous.tour&&state&&typeof state==='object'&&state.tour===undefined)state.tour=previous.tour
+ // Older tabs predate rival unlocks and the equipped move.
+ if(previous.rivalWins&&state&&typeof state==='object'&&state.rivalWins===undefined)state.rivalWins=previous.rivalWins
+ if(previous.style?.dance!==undefined&&state?.style&&typeof state.style==='object'&&state.style.dance===undefined)state.style.dance=previous.style.dance
  const rewards=(state?.style?.hat===6||state?.style?.outfit===20||state?.style?.outfit===21||state?.owned?.length)?await daily():null
  if(rewards?.paused)return error(423)
  const rare=preview&&(state?.style?.outfit===10||state?.style?.chain===3)?(await storeStatus(id)).rare:[]

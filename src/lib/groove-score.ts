@@ -15,6 +15,42 @@ export function battleScore(round: Round, taps: unknown, now = Date.now()): numb
   const duration = (8 + bars * 4) * 60000 / (90 + seed % 23)
   if (!Number.isFinite(remaining) || remaining <= 0 || remaining > 180000 - duration) return null
   const pattern = patterns[Math.floor(seed/23)%2][Math.floor(seed/46)%8]
+  return tapScore(pattern,bars,taps)
+}
+
+// Lesson charts and tempos are checked against the shipped catalog in tests.
+export const studioCharts: [number,string][] = [
+  [92, "10101010"],
+  [100, "10101110"],
+  [108, "11101010"],
+  [116, "10111010"],
+  [118, "10101011"],
+  [120, "11101110"],
+  [110, "11001100"],
+  [110, "00110011"],
+  [112, "10110110"],
+  [112, "11011010"],
+  [114, "11001110"],
+  [114, "11100110"],
+  [92, "10101010"],
+  [116, "10101110"],
+  [110, "11101010"],
+  [114, "10111010"],
+  [100, "10101011"],
+  [112, "11101110"],
+  [108, "11001100"],
+  [120, "00110011"],
+  [110, "10110110"],
+  [118, "11011010"],
+  [112, "11001110"],
+  [114, "11100110"]
+]
+export function studioScore(level:number,taps:unknown) {
+  if(!Number.isInteger(level)||!studioCharts[level]||!Array.isArray(taps))return null
+  return tapScore(studioCharts[level][1],level<12?4:8,taps)
+}
+
+function tapScore(pattern:string,bars:number,taps:unknown[]){
   const targets = [...pattern.repeat(bars)].flatMap((bit,i) => bit === '1' ? [i/2] : [])
   if (taps.length > targets.length) return null
   let previous = -1, total = 0
