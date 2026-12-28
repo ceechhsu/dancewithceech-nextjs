@@ -1,0 +1,85 @@
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),ts=require('typescript')
+const api={}
+const src=ts.transpileModule(fs.readFileSync('src/lib/district.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
+new Function('exports',src)(api)
+const {valid,empty}=api
+const rookie={...empty,tour:2}
+const outfit={owned:[1,5,0],shopSpent:100}
+
+test('The Rookie bonus is spendable once, even after a replay or import',()=>{
+ assert.ok(valid(empty))
+ assert.ok(valid({...empty,tour:1}))
+ assert.ok(!valid({...empty,tour:1,...outfit}))
+ assert.ok(valid({...rookie,...outfit}))
+ const spent={...rookie,...outfit}
+ assert.ok(valid(spent,[],[],0,spent))
+ const more={...spent,owned:[...spent.owned,3],shopSpent:125}
+ assert.ok(!valid(more,[],[],0,spent))
+ assert.ok(valid(more,[],[],25,spent))
+ assert.ok(!valid({...spent,shopSpent:0},[],[],0,spent))
+ assert.ok(!valid({...spent,tour:1,points:100},[],[],0,spent))
+ assert.ok(!valid({...spent,tour:undefined,points:100},[],[],0,spent))
+})
+test('Rookie coins neither unlock milestones nor unlock premium or gift gear',()=>{
+ for(const change of [{hat:3},{chain:2},{hat:6},{chain:3},{outfit:10},{outfit:4},{shoes:4}]){
+  assert.ok(!valid({...rookie,style:{...rookie.style,...change}}))
+ }
+ assert.ok(valid({...rookie,points:50,style:{...rookie.style,hat:3}}))
+ assert.ok(valid({...rookie,passes:[0,1,2,3],style:{...rookie.style,chain:2}}))
+})
+
+// Evaluate the game's actual onboarding and wallet helpers with no browser or cloud state.
+const city=fs.readFileSync('district/city.js','utf8')
+const helpers=Function('guest','Math',
+ city.slice(city.indexOf('const goods='),city.indexOf('function signInGuest'))+
+ ';return {shouldWelcome,jazzyScore,mergeGuest,coinBalance,buyItem}')
+const {shouldWelcome,mergeGuest,coinBalance,buyItem}=helpers(false,Math)
+const earnedPoints=Function('state','battlePoints','cleared',
+ city.slice(city.indexOf('const balance='),city.indexOf('function reward(n)'))+';return balance()')
+
+test('Only a new player gets Jazzy’s automatic introduction',()=>{
+ assert.equal(shouldWelcome(empty,0),true)
+ assert.equal(shouldWelcome({...empty,owned:[]},0),true)
+ assert.equal(shouldWelcome(empty,1),false)
+ for(const prior of [{points:10},{passes:[0]},{owned:[1]},{tour:1},{tour:2}]){
+  assert.equal(shouldWelcome({...empty,...prior},0),false)
+ }
+})
+test('Jazzy’s practice score covers 50 through 65 inclusive',()=>{
+ let draw=0
+ const {jazzyScore}=helpers(false,{floor:Math.floor,random:()=>draw})
+ for(let i=0;i<16;i++){
+  draw=i/16
+  assert.equal(jazzyScore(),50+i)
+  draw=(i+1)/16-Number.EPSILON
+  assert.equal(jazzyScore(),50+i)
+ }
+})
+test('Guest transfers preserve the highest tour status without doubling the bonus',()=>{
+ for(const account of [empty,{...empty,tour:1},rookie]){
+  for(const local of [empty,{...empty,tour:1},rookie]){
+   const merged=mergeGuest(account,local,true)
+   const expected=Math.max(account.tour||0,local.tour||0)
+   assert.equal(merged.tour,expected||undefined)
+   assert.equal(coinBalance(merged),expected===2?100:0)
+   assert.equal(merged.points,0)
+   assert.equal(earnedPoints(merged,merged.points,new Set(merged.passes)),0)
+   assert.ok(valid(merged,[],[],0,account))
+  }
+ }
+})
+test('A returning Rookie keeps historical purchases and no extra Star credit',()=>{
+ const account={...rookie,passes:[0],points:10,owned:[0],shopSpent:25}
+ const local={...rookie,passes:[0],points:15}
+ const merged=mergeGuest(account,local,false)
+ assert.equal(coinBalance(merged),115)
+ assert.equal(earnedPoints(merged,merged.points,new Set(merged.passes)),40)
+ assert.ok(!valid({...merged,style:{...merged.style,hat:3}},[],[],0,account))
+ assert.equal(buyItem(merged,2),true)
+ assert.equal(coinBalance(merged),30)
+ assert.ok(valid(merged,[],[],0,account))
+ const repeated=mergeGuest(merged,local,false)
+ assert.equal(coinBalance(repeated),30)
+ assert.equal(buyItem(repeated,1),false)
+ assert.deepEqual(repeated.owned,[0,2])
+})

@@ -364,5 +364,51 @@ dialog:has(.fluxChat),.fluxChat,.fluxChat button,.fluxChat a,dialog:has(.fluxCha
 dialog:has(.fluxChat){overflow-y:auto;overscroll-behavior:contain}
 dialog:has(.fluxChat) h2{font-size:26px;margin:6px 0}
 dialog:has(.fluxChat) p{font-size:15px;margin:8px 0}
+/* Jazzy's tour keeps the play surface clear and lets the existing round dialogs take over. */
+body[data-jazzy] .peerName,body[data-jazzy] #ui,body[data-jazzy] > :is(div,button,aside):not(#jazzyTour){visibility:hidden!important}
+body[data-jazzy] #jazzyTour .jActions:has(.jNext+.jAlt+.jSkip) .jSkip{min-height:32px;padding:6px 4px}
+body[data-jazzy=move] #pad{visibility:visible;display:grid}
+#jazzyTour{position:fixed;inset:0;z-index:30;pointer-events:none;align-items:end;justify-items:center;display:grid;padding:max(env(safe-area-inset-top),14px) max(14px,env(safe-area-inset-right)) max(18px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));background:linear-gradient(0deg,#100727bb,transparent 53%)}
+#jazzyTour[hidden]{display:none}
+#jazzyTour section{pointer-events:auto;text-align:left;width:min(100%,415px);border:1px solid #fff3;border-radius:24px;padding:20px 22px 18px;background:radial-gradient(ellipse at 0 0,#522453,transparent 64%),#18142bf7;box-shadow:0 14px 44px #0f092974;max-height:calc(100dvh - 36px);overflow:auto}
+#jazzyTour section,#jazzyTour section *{touch-action:pan-y}
+#jazzyTour .jMeta,#jazzyTour .jActions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#jazzyTour .jMeta b{font:italic 950 17px/1 system-ui;color:#ffadd9}
+#jazzyTour .jMeta span{font-size:12px;color:#ddd7f3}
+#jazzyTour h2{font:italic 950 clamp(24px,6vw,36px)/1.06 system-ui;letter-spacing:-.045em;color:white;margin:12px 0 8px}
+#jazzyTour p{font:520 16px/1.42 system-ui;letter-spacing:0;margin:0 0 14px;color:#f7f4ff}
+#jazzyTour button{font:750 14px/1.2 system-ui;padding:12px 14px;min-height:44px;border-radius:14px}
+#jazzyTour .jVoice,#jazzyTour .jSkip{padding:7px 3px;font-size:13px;color:#ded9f9;box-shadow:none;min-height:36px;margin-left:auto;background:transparent}
+#jazzyTour .jVoice{color:#87ffdc}
+#jazzyTour .jNext{flex:auto;background:#ffda54;color:#291836}
+#jazzyTour .jAlt{flex:auto;background:#3b3357;color:#fff}
+#jazzyTour .jSteps:not(:empty){display:flex;gap:4px;margin:7px 0 14px}
+#jazzyTour .jSteps i{height:4px;border-radius:4px;background:#ffffff32;flex:1}
+#jazzyTour .jSteps .lit{background:#6ffddb}
+#jazzyTour .jNote,.jRookie{font-size:13px;color:#ffe491;line-height:1.35;margin:6px 0 14px}
+.jRookie{margin:9px 0 0}
+body[data-jazzy=finish] #jazzyTour h2{color:#ffdc67}
+body:is([data-jazzy=move],[data-jazzy=travel]) #jazzyTour{align-items:start;background:none}
+body[data-jazzy=travel] #jazzyTour section{display:flex;align-items:center;gap:12px;padding:8px 15px;border-radius:16px;width:auto}
+body[data-jazzy=travel] #jazzyTour .jMeta span{display:none}
+body[data-jazzy=travel] #jazzyTour h2{font:750 15px/1.3 system-ui;letter-spacing:0;margin:0}
+@media(min-width:760px) and (orientation:landscape),(max-height:509px) and (orientation:landscape){
+ #jazzyTour{align-items:center;justify-items:end;padding-right:max(5vw,env(safe-area-inset-right));background:linear-gradient(270deg,#0d05278c,transparent 62%)}
+ #jazzyTour section{width:min(45vw,440px)}
+ body[data-jazzy=travel] #jazzyTour{justify-items:center}
+}
+@media(max-width:380px),(max-height:720px){
+ #jazzyTour section{padding:12px 15px;border-radius:18px}
+ #jazzyTour h2{font-size:23px;margin:5px 0 7px}
+ #jazzyTour p{font-size:14px;margin-bottom:10px}
+ #jazzyTour .jMeta,#jazzyTour .jActions{gap:6px}
+ #jazzyTour button{padding:10px;font-size:13px;min-height:40px}
+ #jazzyTour .jSteps:not(:empty){margin:4px 0 10px}
+ #jazzyTour .jNote{margin-bottom:9px}
+}
+@media(prefers-reduced-motion:no-preference){
+ #jazzyTour section{animation:jazzyIn .26s ease-out}
+ @keyframes jazzyIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+}
 </style><body><div id=ui><header><a id="siteHome" href="https://dancewithceech.com/" title="Dance With Ceech home" aria-label="Home – Dance With Ceech"><img src="/logo-mark.png" width="46" height="46" alt=""></a><small hidden id=place></small><button id=map>Map</button><button id=account>Account</button><button id=reset hidden>Reset View</button><button id=help aria-label="Controls">?</button></header><div id=labels></div><div id=pad><i></i></div><span id=swipe>↔ Swipe to rotate</span><footer><div id=hint>W A S D &nbsp; / &nbsp; ↑ ↓ ← → &nbsp; Move　 ·　 Click to walk · Drag to rotate　 ·　 E to interact</div><button id=act class=gold hidden></button></footer></div>
 <dialog id=box></dialog><script src="/groove/guest/activity.js"></script><script type=module src="/groove/city.js"></script></body></html>

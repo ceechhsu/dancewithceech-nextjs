@@ -19,6 +19,7 @@ const from=()=>{
  }}
 }
 let rpcArgs,dailyCalls=0,missingTable
+const welcomeCalls=[]
 const studioClient=()=>({
  from(name){
   if(name!=='groove_duels')return {...from(),limit:()=>({error:name===missingTable})}
@@ -28,6 +29,7 @@ const studioClient=()=>({
  },
  async rpc(_,args){rpcArgs=args.args
  if(_==='groove_welcome'){
+  welcomeCalls.push(args)
   assert.match(args.ticket,/^[a-f0-9]{64}$/)
   return {data:{item:'neon',saved:!!args.who}}
  }
@@ -200,6 +202,60 @@ assert.ok(testKey)
 const signedBeta=await (await req(undefined,'index.html')).text()
 assert.match(signedBeta,/groove-welcome/)
 assert.doesNotMatch(signedBeta,/groove-test-shop/)
+for(const prefix of ['','guest/']){
+ assert.match(await (await req(undefined,prefix+'index.html')).text(),/<meta name="groove-tour">/)
+ for(const key of ['welcome','move','gift','studio','battle','market','cafe','finish']){
+  const clip=await req(undefined,prefix+'music/jazzy-'+key+'.mp3')
+  assert.equal(clip.status,200)
+  assert.equal(clip.headers.get('Content-Type'),'audio/mpeg')
+  assert.ok((await clip.arrayBuffer()).byteLength>10000)
+ }
+}
+// Even with a signed-in browser session the guest route never picks up an account.
+const initialCalls=welcomeCalls.length
+assert.deepEqual(await (await req({action:'status'},'guest/welcome')).json(),{signed:false})
+assert.equal(welcomeCalls.length,initialCalls)
+assert.equal((await req({action:'open'},'guest/welcome',{'x-groove-tab':'invalid'})).status,428)
+assert.equal((await req({action:'open'},'guest/welcome',{origin:'https://unrelated.example'})).status,403)
+assert.equal((await req({action:'claim'},'guest/welcome')).status,403)
+const firstDraw=await req({action:'open'},'guest/welcome')
+assert.deepEqual(await firstDraw.json(),{item:'neon',saved:false,signed:false})
+const drawCookie=firstDraw.headers.get('set-cookie')
+assert.match(drawCookie,/^__Host-groove-intro=[a-f0-9-]{36}; Secure; Path=\/; HttpOnly; SameSite=Lax; Max-Age=2592000$/)
+const drawHeader={cookie:drawCookie.split(';')[0]}
+const retryDraw=await req({action:'open'},'guest/welcome')
+assert.equal(retryDraw.headers.get('set-cookie'),drawCookie)
+assert.equal((await req({action:'status'},'guest/welcome',drawHeader)).status,200)
+assert.equal((await req({action:'open'},'guest/welcome',drawHeader)).headers.has('set-cookie'),false)
+const freshCalls=welcomeCalls.slice(initialCalls)
+assert.equal(freshCalls.length,4)
+assert.ok(freshCalls.every(c=>c.who===null&&c.ticket===freshCalls[0].ticket))
+assert.equal((await req({action:'open'},'guest/welcome',{'x-groove-tab':crypto.randomUUID()})).status,200)
+assert.notEqual(welcomeCalls.at(-1).ticket,freshCalls[0].ticket)
+const originalSub=user.googleSub
+user.googleSub='rookie'
+const rookie=(await (await req()).json()).ownerKey
+const saveTour=(tour,revision=0,extra={})=>req({ownerKey:rookie,revision,state:{...empty,tour,...extra}})
+for(const v of [0,-1,1.5,3,100,'2',true,null,{},[]]){
+ assert.equal((await saveTour(v)).status,400)
+ assert.equal((await req({...guestPoll,appearance:{...empty,tour:v}},'guest/meet')).status,400)
+}
+for(const tour of [1,2])assert.equal((await req({...guestPoll,appearance:{...empty,tour}},'guest/meet')).status,200)
+assert.equal((await saveTour(1)).status,200)
+assert.equal((await (await req()).json()).state.tour,1)
+assert.equal((await saveTour(2,1)).status,200)
+assert.equal((await saveTour(1,2)).status,400)
+assert.equal((await saveTour(undefined,2)).status,200) // older tab omits the field
+assert.deepEqual((await (await req()).json()).state,{...empty,tour:2})
+assert.equal((await saveTour(2,3)).status,200)
+const signedImport=await req({ownerKey:rookie,revision:4,state:{...empty,tour:2},importWelcome:true},'save',drawHeader)
+assert.equal(signedImport.status,200)
+assert.equal(rpcArgs.state.tour,2)
+// Daily gift mock supplies 25 more. A second completion cannot cover 160 coins.
+assert.equal((await saveTour(2,4,{owned:[14],shopSpent:160})).status,400)
+assert.equal((await saveTour(2,4,{owned:[13],shopSpent:120})).status,200)
+assert.equal((await (await req()).json()).state.points,0)
+user.googleSub=originalSub
 const studioTracks=require('./district/studio-cuts.json')
 // Exhaust the same choices available to solo and multiplayer battles.
 const city=fs.readFileSync('district/city.js','utf8')

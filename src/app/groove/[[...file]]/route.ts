@@ -18,6 +18,7 @@ function publicLabels(source:string){
 }
 // Production beta and the isolated homepage preview use the same gift flow.
 const welcomeActive=(beta:boolean)=>beta||process.env.GROOVE_HOME_PREVIEW==='1'
+const tabPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
 const compressedMeshes=new Set(['deal.bin','ensemble.bin','sprague.bin','town.bin','derby.bin','tophat.bin','tinsley.bin'])
 // Only the approved cuts can be served. A checkout without the full set
 // uses the original loops and generated beats for both sides of a battle.
@@ -59,7 +60,7 @@ async function asset(file:string,req:Request,beta:boolean,guest=false){
  if(file==='index.html'||file==='city.js'){
   let source=data.toString('utf8')
   if(!beta&&file==='index.html')source=source.replace('<meta charset','<meta name="groove-test-shop"><meta charset')
-  if(welcomeActive(beta)&&file==='index.html')source=source.replace('<meta charset','<meta name="groove-welcome"><meta charset')
+  if(welcomeActive(beta)&&file==='index.html')source=source.replace('<meta charset','<meta name="groove-welcome"><meta name="groove-tour"><meta charset')
   if(file==='index.html'){
    const cuts=await studioPlaylist(beta)
    if(cuts)source=source.replace('<body>',()=>'<body><script type="application/json" id="studioCuts">'+cuts+'</script>')
@@ -104,7 +105,7 @@ async function handle(req:Request,ctx:Context){
   ])
   if(prizes.error||visitors.error)return error(502)
  }
- for(const name of ['three.js','city.js','index.html','deal.bin',...compressedMeshes,'streets.webp','facades.webp'])if(!(await readFile(path.join(process.cwd(),'district',name))).length)return error(500)
+ for(const name of ['three.js','city.js','index.html',...compressedMeshes,'streets.webp','facades.webp'])if(!(await readFile(path.join(process.cwd(),'district',name))).length)return error(500)
  return error(check.error?502:204)
  }
  const session=guestMeet||file==='guest/welcome'?null:await auth()
@@ -125,30 +126,34 @@ async function handle(req:Request,ctx:Context){
   const tab=req.headers.get('x-groove-tab')||''
   if(action==='claim'&&!who)return error(403)
   if((ownerKey!==undefined||who&&['wear','hide'].includes(action))&&ownerKey!==who)return error(409)
-  if(!ticket&&!who&&action!=='status')return error(428)
   if(file==='guest/welcome'&&!ticket&&action==='status')return Response.json({signed:false},{headers})
-  const fresh=!receipt&&!who?randomUUID():null
+  // Direct guest links skip the homepage receipt. Keep the initial draw idempotent
+  // for a retry from this same tab, even if the first response never arrived.
+  const tourDraw=welcomeEnabled&&file==='guest/welcome'&&action==='open'&&tabPattern.test(tab)
+  if(!ticket&&!who&&action!=='status'&&!tourDraw)return error(428)
+  const fresh=!receipt&&!who?(tourDraw?hashReceipt('tour:'+tab).slice(0,36):randomUUID()):null
+  const responseHeaders=fresh?{...headers,'Set-Cookie':'__Host-groove-intro='+fresh+'; Secure; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000'}:headers
   const ownTicket=hashReceipt('account:'+who)
   const key=ticket||(fresh?hashReceipt(fresh):ownTicket)
   const device=who&&tab?createHash('sha256').update(who+tab).digest('hex'):null
   if(fresh&&action==='status'){
-   return Response.json({signed:false},{headers:{...headers,'Set-Cookie':'__Host-groove-intro='+fresh+'; Secure; Path=/; HttpOnly; SameSite=Lax; Max-Age=2592000'}})
+   return Response.json({signed:false},{headers:responseHeaders})
   }
   const operation=(ticket:string)=>studioClient().rpc('groove_welcome',{ticket,who,action,device})
   let result=await operation(key)
   if(result.data?.used&&who&&action==='open')result=await operation(ownTicket)
   if(result.error||!result.data)return error(503)
   if(result.data.paused)return error(423)
-  return Response.json({...result.data,signed},{headers})
+  return Response.json({...result.data,signed},{headers:responseHeaders})
  }
  if(!guestMeet&&access!==200&&!(verified&&allowed))return error(access)
  const tabHeader=req.headers.get('x-groove-tab')||''
- if(guestMeet&&!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(tabHeader))return error(403)
+ if(guestMeet&&!tabPattern.test(tabHeader))return error(403)
  const id=guestMeet?'guest:'+createHash('sha256').update('guest:'+tabHeader).digest('hex'):createHash('sha256').update('groove:'+user!.googleSub).digest('hex')
  const token=createHash('sha256').update(id+tabHeader).digest('hex')
  if(tracking){
   if(req.headers.get('origin')!=='https://'+req.headers.get('host')||req.headers.get('content-type')!=='application/json')return error(403)
-  const uuid=(v:unknown)=>typeof v==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/.test(v)
+  const uuid=(v:unknown)=>typeof v==='string'&&tabPattern.test(v)
   if(!uuid(tabHeader))return error(403)
   const raw=await req.text()
   if(raw.length>2600)return error(413)
@@ -236,7 +241,7 @@ async function handle(req:Request,ctx:Context){
  const body=await req.text()
  if(body.length>4096)return error(413)
  const {tab,area,x,z,yaw,cmd,target='',match_id=null,taps,series=1,bars=4,attempt=1,ownerKey,appearance}=JSON.parse(body)
- if(guestMeet&&(!valid(appearance)||appearance.owned!==undefined||ownerKey!==undefined))return error(400)
+ if(guestMeet&&(!valid(appearance)||appearance.owned!==undefined||ownerKey!==undefined||(!welcomeEnabled&&appearance.tour!==undefined)))return error(400)
  let pts:number|null=null
  if(cmd&&(![4,8].includes(bars)||![1,3,5].includes(series)||!Number.isSafeInteger(attempt)||attempt<1||(!guestMeet&&ownerKey!==id)||!['poll','wave','reply','dismiss','invite','accept','cancel','score'].includes(cmd)||typeof target!=='string'||target.length>16||(cmd==='score'&&(!Array.isArray(taps)||typeof match_id!=='string'||!/^[a-f0-9-]{36}$/.test(match_id)))))return error(400)
  if(typeof tab!=='string'||!/^[a-f0-9-]{36}$/.test(tab)||!['city','club','leave'].includes(area)||![x,z,yaw].every(n=>Number.isFinite(n)&&Math.abs(n)<100))return error(400)
@@ -271,6 +276,9 @@ async function handle(req:Request,ctx:Context){
   if(!data||data.revision!==revision)return error(409)
   previous=data.state
  }
+ if(state?.tour!==undefined&&!welcomeEnabled)return error(400)
+ // A client predating the tour may omit it while editing an otherwise current save.
+ if(previous.tour&&state&&typeof state==='object'&&state.tour===undefined)state.tour=previous.tour
  const rewards=(state?.style?.hat===6||state?.style?.outfit===20||state?.style?.outfit===21||state?.owned?.length)?await daily():null
  if(rewards?.paused)return error(423)
  const rare=preview&&(state?.style?.outfit===10||state?.style?.chain===3)?(await storeStatus(id)).rare:[]

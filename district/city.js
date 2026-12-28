@@ -63,7 +63,7 @@ function spentCoins(data){
  return data.shopSpent??(data.owned||[]).reduce((sum,i)=>sum+([60,75,75,75][i-7]??goods[i][3]),0)
 }
 function coinBalance(data){
- return data.passes.length*25+data.points-spentCoins(data)
+ return data.passes.length*25+data.points+(data.tour===2?100:0)-spentCoins(data)
 }
 function buyItem(data,id,bonus=0,unlimitedCoins=false){
  if(guest)return false
@@ -78,11 +78,16 @@ function mergeGuest(account,local,outfit){
  const merged={passes:combine('passes'),stars:combine('stars'),points:Math.max(account.points,local.points),style:outfit?{...local.style}:account.style}
  // Importing a new guest's basics must not take legacy clothes out of an existing closet.
  if(outfit&&!account.style.baseKit)delete merged.style.baseKit
+ if(account.tour||local.tour)merged.tour=Math.max(account.tour||0,local.tour||0)
  if(account.energy||local.energy)merged.energy=account.energy||local.energy
  if(account.owned)merged.owned=[...account.owned]
  if(account.shopSpent!==undefined)merged.shopSpent=account.shopSpent
  return merged
 }
+function shouldWelcome(data,revision){
+ return !revision&&!data.tour&&!data.passes.length&&!data.points&&!data.owned?.length
+}
+function jazzyScore(){return 50+Math.floor(16*Math.random())}
 function signInGuest(){
  activity?.convert()
  sessionStorage.setItem(intentKey,'requested')
@@ -120,6 +125,8 @@ async function gameTab(owner){
  return id
 }
 async function start(){
+ const tourEnabled=!!document.querySelector?.('meta[name="groove-tour"]')
+ let tour=null
  // Only new dancers start in the basics. Old saves and NPCs keep their original numeric clothing IDs.
  const basics={hat:1,outfit:22,bottom:5,shoes:8,chain:0,kitTone:0}
  const starterStyle={look:0,skin:2,height:1,build:1,heightInches:72,weightLb:165,hair:0,hairTone:0,face:0,baseKit:1,...basics}
@@ -172,6 +179,7 @@ async function start(){
   modal.innerHTML='<h2>Keep your guest progress?</h2><p style="overflow-wrap:anywhere"></p><p>Combine cleared lessons and stars, and keep the higher battle point total. Your dancer name stays the same.</p><label><input type="checkbox"> Use my guest outfit and appearance</label><br><button class="gold">Save to account</button><button>Skip import</button><p role="status"></p>'
   modal.querySelector('p').textContent=local.passes.length+' lessons · '+local.stars.length+' perfect · '+local.points+' battle points → '+initial.email
   const importWelcome=!!welcomeGift.item&&!welcomeGift.saved
+  if(local.tour===2&&initial.state.tour!==2)modal.querySelector('p').textContent+=' · Rookie badge and 100 Groove Coins'
   if(importWelcome)modal.querySelector('p').textContent+=' · Includes your '+rewardNames[welcomeGift.item]
   if(welcomeGift.saved)modal.querySelector('p').textContent+=' · Keeping your saved '+rewardNames[welcomeGift.item]
   const outfit=modal.querySelector('input')
@@ -207,6 +215,7 @@ async function start(){
   if(paused)return
   activity?.stop()
   paused=true
+  tour?.silence()
   clearTimeout(nextPoll)
   window.onkeydown=null
   tap=null
@@ -300,7 +309,7 @@ function editName(panel,showAppearance){
  let revision=initial.revision,pending=false,dirty=false,blocked=false
  const state=initial.state
  const unlimitedCoins=!guest&&initial.unlimitedCoins===true
- const saveKeys={districtEnergy:'energy',districtStars1:'stars',districtPasses1:'passes',districtBattle1:'points',districtStyle1:'style'}
+ const saveKeys={districtTour:'tour',districtEnergy:'energy',districtStars1:'stars',districtPasses1:'passes',districtBattle1:'points',districtStyle1:'style'}
  status.textContent=guest?'Guest · Sign in to save':'Cloud save ready'
  function message(text){
  status.textContent=text
@@ -1888,8 +1897,7 @@ const unavailable=i=>inHall?i<firstPanel||i>=giftIndex:club?i!==5:room?i!==3:i==
 const giftNames={cap:'Aurora cap',jacket:'Plasma jacket',suit:'Solar flare suit'}
 const tiers={Common:'#f0ebff',Uncommon:'#76ffba',Rare:'#66caff',Epic:'#dca1ff',Legendary:'#ffcd58'}
 let gifts=null,claiming=false
-const parcels3D=[0,1].map(()=>{
- points.push([0,0,'🎁 Open gift'])
+function makeParcel(){
  const group=new T.Group(),present=new T.Group()
  s.add(group);group.add(present);group.visible=false
  B(present,'#df336d',0,.39,0,.86,.78,.86)
@@ -1901,6 +1909,10 @@ const parcels3D=[0,1].map(()=>{
   B(group,cream,d*.58,1.21,0,.22,.06,.06,true)
  }
  return group
+}
+const parcels3D=[0,1].map(()=>{
+ points.push([0,0,'🎁 Open gift'])
+ return makeParcel()
 })
 function updateBoxes(data){
  gifts=data
@@ -2092,7 +2104,7 @@ function interact(i,teach=false){
  popup('Street battle · 15 stamina · '+tempo+' BPM','You vs. '+name,'Listen to the rhythm. After 5, 6, 7, 8, repeat the pattern for four bars.','Start battle',()=>lesson(0,i,tempo))
  if(song)box.querySelector('p').prepend('♫ '+song.title+' · '+song.artist,document.createElement('br'))
 }
-act.onclick=()=>near===-2?challengeDeal():near===-1?challengeFlux():inHall&&near===null?readExhibit(0):interact(near)
+act.onclick=()=>near===-3?tour?.help():near===-2?challengeDeal():near===-1?challengeFlux():inHall&&near===null?readExhibit(0):interact(near)
 const player=new Audio()
 player.loop=true
 const discs=[['1970','Velvet Strut','Disco funk',112],['1980','Chrome Sunset','Synth funk',118],['1990','Corner Cypher','Boom bap',92],['2000','Afterglow','Club house',126]]
@@ -2311,6 +2323,12 @@ function guide(){
  }
  atlas.querySelector('button').onclick=()=>atlas.close()
  const buttons=[]
+ if(tour){
+  const tips=document.createElement('button')
+  tips.textContent='Ask Jazzy';tips.style.color='#ff90ca'
+  tips.onclick=()=>{atlas.close();tour.help()}
+  atlas.querySelector('#closetRoute').before(tips)
+ }
  function pick(j){
   const locked=j<6&&!unlocked(j)
   const k=locked?moves.findIndex((_,n)=>count(n)<4):j
@@ -3045,6 +3063,88 @@ function restriction(o){
  if(o.outfit>=4&&o.outfit<10&&count(o.outfit-4)<4)return 'Clear '+moves[o.outfit-4]+' Studio to earn this look.'
  return ''
 }
+// JAZZY_MODEL
+// Jazzy's swept fringe, high ponytail, gold cuff and headset ride the same
+// head bone, with one shared cut for the plaza and close-up actors.
+function jazzyHair(){
+ if(jazzyHair.geometry)return jazzyHair.geometry
+ const xyz=[],rgb=[],idx=[]
+ function sweep(color,r,points,taper=true,steps=12){
+  const path=new T.CatmullRomCurve3(points.map(p=>new V(...p)))
+  const frames=path.computeFrenetFrames(steps,false),tint=new T.Color(color)
+  const start=xyz.length/3,sides=7
+  for(let j=0;j<=steps;j++){
+   const t=j/steps,center=path.getPointAt(t)
+   const width=taper?r*(.77+.29*Math.sin(pi*t))*(1-.978*t**4):r
+   const shade=taper?.73+.39*Math.sin(t*2.5):1
+   for(let k=0;k<sides;k++){
+    const a=start+j*sides+k,b=start+j*sides+(k+1)%sides,u=2*pi*k/sides
+    center.clone().addScaledVector(frames.normals[j],width*Math.cos(u))
+     .addScaledVector(frames.binormals[j],width*Math.sin(u)).toArray(xyz,xyz.length)
+    rgb.push(tint.r*shade,tint.g*shade,tint.b*shade)
+    if(j<steps)idx.push(a,b,a+sides,b,b+sides,a+sides)
+   }
+  }
+ }
+ const blonde=['#df9942','#ffdb84','#efb555','#fff0b9','#ffcb67']
+ // Stagger the lengths so the ends curve together behind the shoulders.
+ for(let j=0;j<10;j++){
+  const angle=j*pi/5,x=Math.cos(angle),z=Math.sin(angle),tip=-.405+.067*Math.sin(4*j)
+  sweep(blonde[j%5],.044,[[.028*x,.174,-.137+.023*z],[.047*x,.257,-.199+.04*z],
+   [.065*x,.214,-.29+.049*z],[.05+.065*x,.045,-.34+.05*z],
+   [-.023+.071*x,-.15,-.311+.048*z],[.036+.06*x,-.3,-.27+.052*z],
+   [.1+.044*x,tip,-.34+.06*z]],true,18)
+ }
+ for(const side of [-1,1]){
+  for(let j=0;j<4;j++){
+   const h=j*.024
+   sweep(blonde[j],.029,[[side*(.134-h),.039+h,.04+h],[side*(.131-h),.076+h,-.055],
+    [side*(.083-h*.7),.125+h,-.136],[.01*side,.192,-.154]])
+  }
+  sweep('#ffdb88',.016,[[side*.117,.101,.08],[side*.146,.039,.094],
+   [side*.136,-.056,.098],[side*.15,-.117,.08],[side*.135,-.158,.073]])
+ }
+ for(let j=0;j<4;j++){
+  const h=j*.022
+  sweep(blonde[j+1],.029,[[-.07,.146+h*.4,.074-h],[.01,.12+h,.144-h*.8],
+   [.09,.086+h,.123-h],[.132,.057+h,.048-h],[.105,.092+h,-.094]])
+ }
+ sweep('#ffda76',.057,[[0,.165,-.137],[0,.197,-.156]],false,2)
+ sweep('#32253f',.005,[[-.141,-.028,.021],[-.149,-.081,.084],[-.106,-.096,.151],[-.06,-.091,.172]],false,9)
+ sweep('#ffda76',.014,[[-.074,-.093,.169],[-.061,-.091,.172],[-.044,-.088,.174]],true,5)
+ const g=new T.BufferGeometry()
+ g.setAttribute('position',new T.Float32BufferAttribute(xyz,3))
+ g.setAttribute('color',new T.Float32BufferAttribute(rgb,3))
+ g.setIndex(idx);g.computeVertexNormals()
+ const n=g.attributes.position.count
+ g.userData.hairPart={n,p:g.attributes.position.array,normal:g.attributes.normal.array,idx:g.index.array,
+  dye:Uint16Array.from({length:n},(_,i)=>i),w:new Uint8Array(n).fill(255),hip:0}
+ return jazzyHair.geometry=g
+}
+function styleJazzy(actor){
+ if(actor.base.userData.jazzy)return
+ customize(actor)({height:1,outfit:14,look:2,skin:5,face:3,build:3,heightInches:69,weightLb:154,
+  hat:1,bottom:4,shoes:0,chain:0,hair:0,hairTone:3,kitTone:0})
+ actor.base.userData.jazzy=true
+ actor.scalp.material.color.set('#d79640')
+ actor.head.children[2].material.color.set('#ac6225')
+ actor.lips.material.color.set('#a6204f')
+ for(const ring of actor.detail.children)if(ring.geometry?.type==='TorusGeometry'){
+  ring.material.color.set('#ffda76')
+  ring.position.set(Math.sign(ring.position.x)*.15,-.099,.034)
+  ring.scale.set(1,1.21,1)
+ }
+ // Retire the rehearsal headband and give Jazzy matching gold wrist cuffs.
+ actor.body.traverse(m=>{
+  if(m.geometry===tube&&m.material.color.getHexString()==='f22b78'){
+   if(m.parent.parent===actor.head)m.visible=false
+   else m.material.color.set('#ffda76')
+  }
+ })
+ const hair=new T.Mesh(jazzyHair(),new T.MeshStandardMaterial({vertexColors:true,roughness:.63,side:T.DoubleSide}))
+ actor.head.add(hair)
+ if(ensemble)bindEnsemble(actor)
+}
 function cafe(){
  popup('Market Street  /  Open daily','Groove Café','Free fruit bowl · +40 stamina once a minute. Drinks are on the house.','☕  Iced latte',()=>sip('Iced latte'))
  const tea=document.createElement('button')
@@ -3115,7 +3215,7 @@ function shop(which){
  let selected,itemId,checking=false
  // The two clothing shops face Market Street. Follow the normal walking
  // route between them without committing an unpurchased try-on.
- if(category==='outfit'||category==='bottom'){
+ if(!tour?.active&&(category==='outfit'||category==='bottom')){
   const next=category==='outfit'?'bottom':'outfit'
   const whichNext=shopFields.indexOf(next)
   const link=document.createElement('button')
@@ -4109,8 +4209,8 @@ function showReview(times,hits,beat,opts){
  const feedback=document.createElement('button');feedback.textContent='🔊 Hear feedback'
  heading.remove();info.textContent=compact;if(opts.record){info.style.whiteSpace="pre-line";info.textContent+="\n"+opts.record}
  left.append(mark,top,info,tip,feedback)
- const syncMessage=document.createElement('div');syncMessage.id='saveStatus';syncMessage.style.cssText='font-size:11px;color:#65ffde';syncMessage.textContent=status.textContent;left.append(syncMessage)
- if(guest&&!opts.sample){
+ const syncMessage=document.createElement('div');syncMessage.id='saveStatus';syncMessage.style.cssText='font-size:11px;color:#65ffde';syncMessage.textContent=opts.guided?'Practice with Jazzy · No win required':status.textContent;left.append(syncMessage)
+ if(guest&&!opts.sample&&!opts.guided){
   const save=document.createElement('button')
   save.textContent=opts.stars?'Sign in to keep your star':'Sign in to save progress'
   save.onclick=signInGuest
@@ -4269,10 +4369,11 @@ function musicalIntro(ctx,src,words,base,beat,bars,continuous=false,countStride=
  word.stop(start+(index+1)*countBeat)
  })
 }
-async function lesson(i,opponent=0,tempo,duel=null,legend=null){
+async function lesson(i,opponent=0,tempo,duel=null,legend=null,guided=false){
+ const rookie=guided&&opponent===6
  const special=opponent===4||opponent===5
  const signature=signatureBattle(instrumentals,opponent,duel)
- if(!duel&&!readyToDance(legend?30:opponent?15:10))return
+ if(!guided){if(!duel&&!readyToDance(legend?30:opponent?15:10))return}
  if(!opponent&&!duel&&!canPlayLesson(i))return lessons()
  delete box.dataset.browsing
  streetAudio.pause()
@@ -4280,7 +4381,7 @@ async function lesson(i,opponent=0,tempo,duel=null,legend=null){
  if(ac)ac.close()
  const audio=ac=new AudioContext(),id=++run
  audio.resume()
- const [name,bpm,mask,hint,pass]=duel?[duel.nickname||'Dancer',tempo,battlePatterns[Math.floor(duel.seed/23)%2][Math.floor(duel.seed/46)%8],'Match the pattern',0]:opponent?[opponent===5?'Dead Fool':opponent===4?'Backpack':legend?.name??(opponent===1?"Nova":"Rio"),signature?.bpm??tempo??nextTempo(special?2:opponent),battlePattern(legend||special?2:opponent),"Listen to the pattern",0]:catalog[i],beat=60/bpm
+ const [name,bpm,mask,hint,pass]=duel?[duel.nickname||'Dancer',tempo,battlePatterns[Math.floor(duel.seed/23)%2][Math.floor(duel.seed/46)%8],'Match the pattern',0]:rookie?['Jazzy',92,'10101010','Follow the beat',0]:opponent?[opponent===5?'Dead Fool':opponent===4?'Backpack':legend?.name??(opponent===1?"Nova":"Rio"),signature?.bpm??tempo??nextTempo(special?2:opponent),battlePattern(legend||special?2:opponent),"Listen to the pattern",0]:catalog[i],beat=60/bpm
  const bars=duel?.bars??signature?.bars??(opponent===5?deadFoolSong.bars:opponent||i<12?4:8)
  const times=[...mask.repeat(bars)].flatMap((bit,j)=>bit==='1'?[j/2]:[]),points=times.map(()=>null),hits=times.map(()=>null)
  box.innerHTML='<small>'+(opponent?'Dance Battle':moves[studio]+' · Level '+(i+1))+'</small><h2 id=cue>Loading…</h2><div id=meter>'+'<i></i>'.repeat(times.length)+'</div><button class=gold id=tap>Tap · Space</button><p id=feedback>'+hint+'</p><button id=quit>'+(opponent?'Leave battle':'Leave lesson')+'</button>'
@@ -4297,7 +4398,7 @@ async function lesson(i,opponent=0,tempo,duel=null,legend=null){
  }
  [music,words]=await Promise.all([loadMusic(),sound?loadCount(audio):null])
  }catch{
- if(id===run){countAudio=null;if(duel){
+ if(id===run){countAudio=null;if(guided){box.close();toast('Couldn’t load the music. Tap to retry.')}else if(duel){
   // Keep the same round and seed on a network retry. No taps were scored.
   duelPanel('inDuel','Music unavailable','Check your connection and retry this round.','Retry music',()=>lesson(i,opponent,tempo,duel))
  }else if(legend||special){box.close();toast("Audio unavailable")}else if(opponent)interact(opponent);else lessons()}
@@ -4305,7 +4406,7 @@ async function lesson(i,opponent=0,tempo,duel=null,legend=null){
  }
  if(id!==run||!box.open)return
  if(legend&&(!await startVisit(legend)||id!==run||!box.open))return
- if(!legend)activity?.count(opponent?'battle'+opponent:'start'+i)
+ if(!legend&&!rookie)activity?.count(opponent?'battle'+opponent:'start'+i)
  box.classList.add('stage')
  box.innerHTML='<div class=readout><small>'+moves[studio]+' · Level '+(i+1)+'</small><h2 id=cue>Listen</h2><div id=meter>'+'<i></i>'.repeat(times.length)+'</div></div><button id=quit aria-label="Leave lesson">×</button><div id=lane><div id=line></div></div><div id=feet>Step right</div><p id=feedback>Tap when notes reach the line</p><button class=gold id=tap>Tap · Space</button>'
  $('quit').onclick=()=>box.close()
@@ -4319,6 +4420,11 @@ async function lesson(i,opponent=0,tempo,duel=null,legend=null){
  if(opponent){
  battle=opponent;box.classList.add('duel')
  battleMoves=chooseMoves(battleMoves,moves.length)
+ if(rookie){
+  const base=cast[6].base
+  base.position.set(1.43,0,2);base.rotation.y=-.21
+  battleMoves=[0,0]
+ }
  if(special){
   const base=cast[opponent].base
   base.position.set(opponent===5?1.08:1.43,0,2);base.rotation.y=-.21
@@ -4327,7 +4433,7 @@ async function lesson(i,opponent=0,tempo,duel=null,legend=null){
  if(duel){battleMoves=[duel.seed%6,(duel.seed+1+Math.floor(duel.seed/6)%5)%6];if(!duel.sender)battleMoves.reverse()}
  resetMove(cast[0]);resetMove(cast[battle])
  $('quit').setAttribute('aria-label','Leave battle')
- box.querySelector('small').textContent=(duel?formatName(duel.format)+' · '+bars+' bars · Round '+(duel.wins+duel.losses+1):opponent===5?'Dead Fool · '+bars+' bars':'Street battle')+' · '+bpm+' BPM'
+ box.querySelector('small').textContent=(duel?formatName(duel.format)+' · '+bars+' bars · Round '+(duel.wins+duel.losses+1):rookie?'Battle Jazzy':opponent===5?'Dead Fool · '+bars+' bars':'Street battle')+' · '+bpm+' BPM'
  $('feet').replaceChildren(...battleMoves.map((move,n)=>{
  const tag=document.createElement('span'),label=document.createElement('small')
  tag.textContent=n?name:'You'
@@ -4399,8 +4505,8 @@ async function lesson(i,opponent=0,tempo,duel=null,legend=null){
  })
  if(u>=bars*4){
  endStage()
- if(!legend)changeEnergy(opponent?-15:-10)
- if(opponent&&!legend)activity?.count('round'+opponent)
+ if(!legend&&(!guided||state.tour!==2))changeEnergy(opponent?-15:-10)
+ if(opponent&&!legend&&!rookie)activity?.count('round'+opponent)
  tap=null;const {score:pts,detail}=roundScore(points)
  if(opponent){
  if(duel){
@@ -4408,6 +4514,13 @@ async function lesson(i,opponent=0,tempo,duel=null,legend=null){
  duelPanel('saving','Round complete','Saving your score…','',null)
  sendSocial('score',acceptedTaps)
  return
+ }
+ if(rookie){
+  const cpu=jazzyScore()
+  popup('Jazzy · Practice battle',pts>cpu?'You won!':'Keep dancing!',detail,'Visit Market Street',()=>{})
+  showReview(times,hits,beat,{pts,opponent:'Jazzy',cpu,won:pts>cpu,guided:true,prompt:'Nice work! Let’s check out the shops.'})
+  tour.review('market')
+  return
  }
  const cpu=legend?.score??opponentScore(special?2:opponent)
  const bonus=reward(pts>cpu?25:10)
@@ -4432,7 +4545,8 @@ async function lesson(i,opponent=0,tempo,duel=null,legend=null){
  const unlock=newPass?(onward?moves[route.travelTo]+' Studio unlocked! Let’s head over.':'All six studios complete!'):''
  const prompt=onward?'Let’s head over to '+moves[route.travelTo]+' Studio!':route.finished?'All six studios complete!':'Let’s try Level '+(route.target+1)+'!'
  popup(moves[studio]+' · '+name,won?'Passed!':'Try again',(first?'+25 Groove Coins · ':'')+(newPass?'Outfit earned · ':'')+count(studio)+'/4 cleared',route.label,proceed)
- showReview(times,hits,beat,{pts,pass,won,stars,next:route.target!=null,unlock,prompt,travelTo:route.travelTo,finished:route.finished})
+ showReview(times,hits,beat,{pts,pass,won,stars,guided,next:!guided&&route.target!=null,unlock,prompt:guided?'Great work! Meet Jazzy outside for a practice battle.':prompt,travelTo:route.travelTo,finished:route.finished})
+ if(guided){tour.review('battle');return}
  $('back').textContent=onward?'Explore on My Own':'Levels'
  $('back').onclick=onward?explore:lessons;return}
  if(last!==k&&k>=-lead*2){last=k;let j=(k+lead*2)%8
@@ -4483,8 +4597,13 @@ for(const kind of ['pointerup','keydown','click'])document.addEventListener(kind
 document.addEventListener('visibilitychange',streetMusic)
 window.addEventListener('pagehide',()=>streetAudio.pause())
 
-box.onclose=()=>{delete box.dataset.browsing;quiet();box.classList.remove("results");box.classList.remove("closet");endStage();run++;tap=null;if(ac)ac.close();ac=null}
-onkeydown=e=>{if(document.querySelector('dialog.atlas[open],dialog.daily[open]'))return;if(box.open){if(tap&&e.code==='Space'){e.preventDefault();if(!e.repeat)tap(e)}return}
+box.onclose=()=>{delete box.dataset.browsing;quiet();box.classList.remove("results");box.classList.remove("closet");endStage();run++;tap=null;if(ac)ac.close();ac=null;tour?.closed()}
+onkeydown=e=>{
+ if(tour?.active&&!box.open){
+  if(e.code==='Escape'){tour.skip();return}
+  if(!tour.manual||!['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))return
+ }
+ if(document.querySelector('dialog.atlas[open],dialog.daily[open]'))return;if(box.open){if(tap&&e.code==='Space'){e.preventDefault();if(!e.repeat)tap(e)}return}
  if(e.code==='KeyE'){if(!e.repeat)act.onclick();return}
  keys[e.code]=true;dest=null}
 onkeyup=e=>keys[e.code]=false
@@ -4498,7 +4617,7 @@ const ray=new T.Raycaster()
 const surface=r.domElement
 $('reset').onclick=()=>{yaw=0;gesture=null}
 surface.onpointerdown=e=>{
- if(gesture||e.button!==0)return
+ if(gesture||e.button!==0||tour?.active&&!tour.manual)return
  surface.setPointerCapture(e.pointerId)
  gesture={id:e.pointerId,x:e.clientX,y:e.clientY,start:yaw}
 }
@@ -4518,8 +4637,8 @@ surface.onpointerup=e=>{
   const hit=ray.intersectObjects(exhibitPanels,false)[0]
   if(hit){const i=exhibitPanels.indexOf(hit.object);dest={x:wallX(i),z:.1,action:firstPanel+i};return}
  }
- if(pickPeer()||pickLegend())return
- if(!room){
+ if(!tour?.active&&(pickPeer()||pickLegend()||tour?.pick()))return
+ if(!room&&!tour?.active){
   const slot=parcels3D.findIndex(p=>p.visible&&ray.intersectObject(p,true).length&&!blocks.some(b=>crosses(pos,p.position,b)))
   if(slot>=0)return approachGift(slot)
  }
@@ -4564,6 +4683,7 @@ function fixedDancers(){
 }
 function streetBodies(){
  const bodies=fixedDancers()
+ if(tour?.solid)bodies.push(tour.actor.base.position)
  for(const dancer of [flux,deal,...walkers.map(w=>w.actor)])if(dancer.base.visible&&!danceClock)bodies.push(dancer.base.position)
  return bodies
 }
@@ -4660,6 +4780,10 @@ function loop(){
  let nearest=inHall?3.7:2.45
  points.forEach(([px,pz],i)=>{if(i>=giftIndex&&!parcels3D[i-giftIndex].visible)return;if(unavailable(i))return;let d=Math.hypot(pos.x-px,pos.z-pz);if(d<nearest){near=i;nearest=d}})
  act.hidden=!inHall&&(near===null||near===3);act.textContent=near===null?(inHall?'Start gallery tour →':''):(goalStudio!=null&&near===entries[goalStudio]?'Enter '+moves[goalStudio]+' Studio':points[near][2])+'  →'
+ if(tour?.solid){
+  const p=tour.actor.base.position,d=Math.hypot(pos.x-p.x,pos.z-p.z)
+  if(d<Math.min(2.15,nearest)){nearest=d;near=-3;act.hidden=false;act.textContent='Ask Jazzy →'}
+ }
  for(const [dancer,id,title] of [[flux,-1,'Talk to Backpack →'],[deal,-2,'Battle Dead Fool →']]){
   if(!dancer.base.visible||danceClock)continue
   const p=dancer.base.position,d=Math.hypot(pos.x-p.x,pos.z-p.z)
@@ -4692,6 +4816,7 @@ function loop(){
  cam.position.set(pos.x+sn*(d+pull)-followX*.042,(mobile?6:5.05)+pull*.22,pos.z+cs*(d+pull)-followZ*.042)
  cam.lookAt(pos.x-sn*3.8+followX*.128,1.54,pos.z-cs*3.8+followZ*.128)
  cam.near=room?d-1.05:Math.max(.4,d*.54);cam.updateProjectionMatrix();cam.updateMatrixWorld()
+ tour?.frame(dt)
  showTown()
  positionLessons()
  tags.forEach((b,i)=>{
@@ -4728,6 +4853,7 @@ $('account').onclick=()=>{
  historyButton.textContent='🎁 Gift history'
  historyButton.onclick=giftHistory
  $('editLook').after(historyButton)
+ if(tour)tour.account(historyButton)
  if(welcomeGift.item||welcomeGift.unavailable){
   const toggle=document.createElement('button')
   historyButton.before(toggle)
@@ -5461,7 +5587,7 @@ function online(text){
  if(!status.contains(live))status.append(live)
  if(live.textContent!==text)live.textContent=text
 }
-const areaNow=()=>document.hidden||room&&!club?'leave':club?'club':'city'
+const areaNow=()=>document.hidden||tour?.active||room&&!club?'leave':club?'club':'city'
 function newPeer(){
  const actor=dancer(0,0,gold,'#af6349','#2a1724'),fit=customize(actor),badge=jacket(actor)
  const halo=new T.Mesh(haloShape,haloPaint)
@@ -5625,12 +5751,316 @@ function renderPeer(dt){
  if(!tag.hidden){tag.style.left=left+'px';tag.style.top=top+'px';placed.push([left,top])}
  }
 }
+function createJazzy(){
+ const actor=dancer(1.85,4,gold,'#af6349',navy),base=actor.base,parcel=makeParcel()
+ styleJazzy(actor)
+ cast.push(actor)
+ const tag=document.createElement('button')
+ tag.textContent='Jazzy · Guide'
+ tag.style.setProperty('--c','#ffacd7')
+ tag.hidden=true
+ $('labels').append(tag)
+ const host=document.createElement('aside')
+ host.id='jazzyTour'
+ host.setAttribute('aria-label','Welcome tour with Jazzy')
+ host.hidden=true
+ document.body.append(host)
+ const lines={
+  welcome:'Welcome to Groove District! I’m Jazzy. Let’s find your first gift, learn a move, and try a dance battle. Want me to show you around?',
+  move:'Use the joystick or arrow keys to walk. Drag the view to look around.',
+  gift:'See that gift box? Open it. This one’s on me!',
+  studio:'Time for the Two-Step! Tap when the green center reaches the line.',
+  battle:'Ready to battle me? Stay on beat. You’ve got this!',
+  market:'Welcome to Market Street. Spend your Groove Coins here on clothes, shoes, and hats.',
+  cafe:'Low on stamina? Stop at Groove Café for a snack, or take a break.',
+  finish:'You did it! You earned a hundred Groove Coins and your Rookie badge. Now go make this district yours!'
+ }
+ const voice=new Audio()
+ let phase='',started=0,afterClose=null,epoch=0,foot=0,gestureUntil=0,walkStart=null
+ let retryAt=0,pathEnd=null
+ const manual=()=>phase==='move'
+ const solid=()=>!phase&&!room&&!danceClock&&!battle&&base.visible
+ const unduck=()=>{streetAudio.volume=.15}
+ voice.onended=voice.onerror=unduck
+ function silence(){voice.pause();unduck()}
+ document.addEventListener('visibilitychange',()=>{if(document.hidden)silence()})
+ window.addEventListener('pagehide',silence)
+ function speak(key,button){
+  if(!sound||!key||document.hidden)return
+  silence()
+  voice.src='/groove/music/jazzy-'+key+'.mp3'
+  const token=epoch
+  voice.play().then(()=>{
+   if(epoch===token){streetAudio.volume=.035;button.textContent='↻ Replay'}
+  }).catch(()=>{if(epoch===token){unduck();button.textContent='▶ Hear Jazzy'}})
+ }
+ function halt(){
+  dest=null;keys={};stick=[0,0];gesture=null
+  pad.firstElementChild.style.transform=''
+ }
+ function set(step){
+  if(phase==='welcome'||phase==='finish'){
+   cam.clearViewOffset();cam.fov=cam.aspect<1?64:51
+   you.base.visible=true
+  }
+  silence();halt();epoch++
+  phase=step;started=time;pathEnd=null
+  parcel.visible=false;tag.hidden=true
+  host.hidden=true;host.replaceChildren()
+  if(step)document.body.dataset.jazzy=step
+  else delete document.body.dataset.jazzy
+ }
+ function leave(){
+  if(!phase)return
+  if(!state.tour)vault.setItem('districtTour','1')
+  afterClose=null;set('')
+  base.visible=false
+  queueMicrotask(pulse)
+ }
+ function card(step,n,title,key,primary,onNext,options={}){
+  set(step)
+  const frame=document.createElement('section')
+  frame.innerHTML='<div class="jMeta"><b>Jazzy</b><span></span></div><div class="jSteps" aria-hidden="true"></div><div aria-live="polite"><h2></h2><p></p></div><div class="jActions"></div>'
+  frame.querySelector('.jMeta span').textContent=n?'Stop '+n+' of 6':step==='finish'?'Tour complete':'Your district guide'
+  frame.querySelector('h2').textContent=title
+  const copy=frame.querySelector('p')
+  copy.textContent=options.text||lines[key]||''
+  copy.hidden=!copy.textContent
+  if(n)for(let i=1;i<=6;i++){
+   const mark=document.createElement('i');mark.className=i<=n?'lit':''
+   frame.querySelector('.jSteps').append(mark)
+  }
+  if(options.note){
+   const note=document.createElement('div')
+   note.className='jNote';note.textContent=options.note
+   copy.after(note)
+  }
+  function button(label,action,parent,style){
+   const b=document.createElement('button')
+   b.className=style;b.textContent=label;b.onclick=action
+   parent.append(b);return b
+  }
+  const actions=frame.lastElementChild
+  if(primary)button(primary,onNext,actions,'jNext')
+  if(options.alt)button(options.alt,options.onAlt,actions,'jAlt')
+  if(step==='welcome')button('Explore on My Own',leave,actions,'jAlt')
+  else if(step!=='finish')button('Skip tour',leave,actions,'jSkip')
+  host.replaceChildren(frame);host.hidden=false
+  if(sound&&key){
+   const btn=button('▶ Hear Jazzy',()=>speak(key,btn),frame.firstElementChild,'jVoice')
+   speak(key,btn)
+  }
+ }
+ function travel(label,x,z,arrive){
+  if(room)change(false)
+  card('travel',0,label,null)
+  const token=epoch
+  walkStart={x:pos.x,z:pos.z};retryAt=time+2
+  pathEnd={x,z,arrive:()=>{if(epoch===token){yaw=0;arrive()}}}
+  navigate(pathEnd,true)
+ }
+ function welcome(){
+  yaw=0
+  card('welcome',0,'Meet Jazzy','welcome','Show Me Around',move)
+  gestureUntil=time+3.1
+  you.base.visible=false
+  base.position.set(pos.x,0,pos.z-(reduceMotion?1.7:4.2))
+  base.rotation.y=0
+ }
+ function begin(){
+  if(phase||paused||signingOut)return
+  goalStudio=null
+  queueMicrotask(pulse)
+  if(room||Math.hypot(pos.x,pos.z-6)>1.25)travel('Meet me in the plaza',0,6,welcome)
+  else welcome()
+ }
+ function move(){
+  card('move',1,'Try walking','move','Follow Jazzy',()=>travel('Your welcome gift',0,5.7,gift))
+ }
+ function gift(){
+  if(welcomeGift.item||welcomeGift.used)return unpacked()
+  card('gift',2,'A gift for you','gift','Open Gift',open)
+  parcel.position.set(pos.x-.92,.15,pos.z-1.1);parcel.visible=true
+ }
+ async function open(e){
+  const token=epoch,b=e.currentTarget
+  b.disabled=true;b.textContent='Opening…'
+  try{
+   const receipt=await giftAction('open')
+   if(!receipt.item&&!receipt.used)throw Error()
+   welcomeGift=receipt;applyStyle()
+   if(epoch===token)unpacked()
+  }catch{
+   if(epoch===token)card('gift',2,'Your gift is offline',null,'Try Again',open,{text:'Check your connection or come back to Jazzy later.',alt:'Continue to Two-Step',onAlt:toStudio})
+  }
+ }
+ function unpacked(){
+  const item=rewardNames[welcomeGift.item]
+  const text=!item?'This welcome gift has already been claimed. Let’s head to the studio.':
+   wearingGift()?guest?'You’re wearing it! Sign in after the tour to keep your gift.':'You’re wearing it! You can take it off in Account.':
+   'Your gift is available in Account. I’ve kept your current look.'
+  card('unpacked',2,item||'Welcome gift',null,'Visit Two-Step Studio',toStudio,{text})
+ }
+ function toStudio(){travel('Two-Step Studio',xs[0],-3.45,()=>{door(0,false);studioStop()})}
+ function studioStop(){
+  card('studio',3,'Learn the Two-Step','studio','Start Lesson',()=>round(false),{note:'Aim for 70 to unlock level 2. Any score continues the tour.'})
+ }
+ function battleStop(){
+  card('battle',4,'You vs. Jazzy','battle','Start Battle',()=>round(true),{note:'Four bars of Two-Step. Win or lose, we’ll keep going.'})
+ }
+ function round(vs){
+  set('round')
+  base.visible=false
+  afterClose=vs?battleStop:studioStop
+  box.showModal()
+  lesson(0,vs?6:0,vs?92:undefined,null,null,true)
+ }
+ function review(next){
+  const go=$('go'),toStreet=next==='market'
+  go.textContent=toStreet?'Visit Market Street':'Meet Jazzy outside'
+  go.onclick=()=>{
+   afterClose=()=>toStreet?travel('Market Street',...marketStops[1],market):travel('Battle in the plaza',0,5.7,battleStop)
+   box.close()
+  }
+  const back=$('back')
+  back.textContent='Leave tour'
+  back.onclick=()=>{afterClose=leave;box.close()}
+ }
+ function market(){
+  card('market',5,'Find your look','market','Visit Groove Café',()=>travel('Groove Café',...marketStops[0],cafeStop),{
+   note:guest?'Guests can try things on. Sign in to buy and keep them.':'Try a top at Above the Belt. Your coins are yours to spend.',
+   alt:'Try on tops',onAlt:()=>{set('shop');afterClose=market;shop(0)}
+  })
+ }
+ function cafeStop(){
+  card('cafe',6,'Take a breather','cafe','Finish Tour',finish,{note:state.tour===2?'Your Rookie badge is in Account.':'Finish for 100 Groove Coins, full stamina and your Rookie badge.'})
+ }
+ function finish(){
+  if(state.tour===2){
+   card('finish',0,'Welcome back, Rookie!',null,'Explore the District',leave,{text:'You’ve already earned the tour reward. Visit me in the plaza anytime.'})
+  }else{
+   vault.setItem('districtTour','2')
+   vault.setItem('districtEnergy',JSON.stringify({value:100,at:Date.now(),meal:state.energy?.meal||0}))
+   drawEnergy()
+   card('finish',0,'★ Rookie', 'finish','Explore the District',leave,{note:'+100 Groove Coins  ·  Stamina refilled',...(guest?{alt:'Sign in to save progress',onAlt:signInGuest}:{})})
+  }
+  gestureUntil=time+2.5
+  you.base.visible=false
+ }
+ const questions=[
+  ['How do I earn Groove Coins?','Pass a new lesson for 25 coins. Finish a street battle for 10 more and earn an extra 15 if you win.'],
+  ['How do I unlock the next studio?','Start with Two-Step. Reach the passing score on all four lessons to earn a pass for the next studio.'],
+  ['Where can I buy clothes?','On Market Street, visit Above the Belt for tops, Below the Belt for bottoms, Fancy Footwork for shoes, and Off The Top for hats. Sign in to buy.'],
+  ['How do I challenge someone?','Tap another dancer in the district and choose Challenge to Battle. You can pick four or eight bars and a single battle or a series.'],
+  ['How do I earn a gold star?','Score 100 in each of the four lessons in one studio. Your four silver stars become one gold star.']
+ ]
+ function replay(){afterClose=begin;box.close()}
+ function help(){
+  if(phase)return
+  selection('Jazzy · District guide','Ask Jazzy',[[state.tour===2?'Replay welcome tour':'Show me around','Two-Step, practice battle and more'],...questions.map(([q])=>[q,''])],i=>{
+   if(i===0)return replay()
+   popup('Ask Jazzy',...questions[i-1],'Ask something else',help)
+  })
+ }
+ tag.onclick=help
+ function account(anchor){
+  const btn=document.createElement('button')
+  btn.textContent=state.tour===2?'Replay welcome tour with Jazzy':'Welcome tour with Jazzy'
+  btn.onclick=replay;anchor.after(btn)
+  if(state.tour===2){
+   const badge=document.createElement('div');badge.className='jRookie';badge.textContent='★ Rookie · Welcome tour complete'
+   btn.before(badge)
+  }
+ }
+ const anchor=new V()
+ function frame(dt){
+  tag.hidden=true
+  if(battle===6)return
+  if(danceClock||battle||box.open||(!phase&&room)){base.visible=false;return}
+  const p=base.position,oldX=p.x,oldZ=p.z
+  const close=phase==='welcome'||phase==='finish'
+  if(close){
+   const wide=innerWidth>=760&&innerWidth>=innerHeight||innerHeight<510&&innerWidth>innerHeight
+   const t=phase==='finish'||reduceMotion?1:clamp((time-started)/1.42,0,1)
+   const z=phase==='finish'?pos.z+.1:pos.z-1.7
+   p.set(pos.x,0,z-2.5*(1-t))
+   const h=innerHeight,w=innerWidth
+   cam.fov=43;cam.near=.12
+   cam.position.set(pos.x,1.55,z+(wide?4.1:h<700?5.95:5.55))
+   cam.lookAt(pos.x,1.29,z)
+   cam.setViewOffset(w,h,wide?.23*w:0,wide?0:.195*h,w,h)
+   cam.updateMatrixWorld()
+  }else if(!phase){
+   placeDancer(base,1.85,4,[pos,...fixedDancers()],dt*3.7)
+  }else{
+   const moving=phase==='travel'||manual()
+   const angle=moving?yaw:0
+   const dx=Math.cos(angle)*1.37-Math.sin(angle)*.6
+   const dz=-Math.sin(angle)*1.37-Math.cos(angle)*.6
+   placeDancer(base,pos.x+dx,pos.z+dz,[pos,...fixedDancers()],dt*6.35)
+   if(!moving){
+    const wide=innerWidth>=760&&innerWidth>=innerHeight||innerHeight<510&&innerWidth>innerHeight
+    // Clip the studio's near wall and frame both dancers above the mobile controls.
+    const range=wide?6.3:Math.max(5.7,3.42/cam.aspect)
+    const offset=wide?range*cam.aspect*.21+.65:phase==='gift'?.1:.46
+    cam.near=room?range-1.05:.15
+    cam.position.set(pos.x+offset,2.55,pos.z+range)
+    cam.lookAt(pos.x+offset,wide?1.65:innerHeight<690?-.47:.05,pos.z-.55)
+    const turn=.25-you.base.rotation.y
+    you.base.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*(1-Math.exp(-dt*10))
+    cam.updateProjectionMatrix();cam.updateMatrixWorld()
+   }
+   if(parcel.visible){
+    parcel.position.y=reduceMotion?.16:.2+Math.sin(time*3)*.07
+    parcel.rotation.y=reduceMotion?.2:time*.7
+   }
+   if(phase==='travel'&&pathEnd&&time>=retryAt){
+    // A roaming dancer can temporarily occupy a corner. Replan from here.
+    if(!dest||Math.hypot(pos.x-walkStart.x,pos.z-walkStart.z)<.3){
+     navigate(pathEnd,true)
+     if(!$('jazzyContinue')){
+      const forward=document.createElement('button')
+      forward.id='jazzyContinue';forward.className='jNext';forward.textContent='Go now'
+      forward.onclick=()=>{if(pathEnd){pos.set(pathEnd.x,0,pathEnd.z);pathEnd.arrive()}}
+      host.querySelector('.jActions').prepend(forward)
+     }
+    }
+    walkStart={x:pos.x,z:pos.z};retryAt=time+2
+   }
+  }
+  const distance=Math.hypot(p.x-oldX,p.z-oldZ)
+  const walking=base.visible&&distance>.001&&distance<.5
+  base.visible=true
+  if(walking)foot+=distance*pi/1.18
+  const angle=walking?Math.atan2(p.x-oldX,p.z-oldZ):close?0:Math.atan2(pos.x-p.x,phase?4:pos.z-p.z)
+  const diff=angle-base.rotation.y
+  base.rotation.y+=Math.atan2(Math.sin(diff),Math.cos(diff))*(1-Math.exp(-dt*15))
+  actor.animate(walking?foot:time*2,walking,false,walking?1:0)
+  if(!walking&&!reduceMotion)waveHand(actor,gestureUntil)
+  if(phase||near===-3||Math.hypot(p.x-pos.x,p.z-pos.z)>12||blocks.some(b=>crosses(pos,p,b)))return
+  anchor.set(p.x,2.9,p.z).project(cam)
+  if(Math.abs(anchor.x)>.86||Math.abs(anchor.y)>.83||Math.abs(anchor.z)>1)return
+  tag.style.left=clamp((1+anchor.x)*innerWidth/2,66,innerWidth-66)+'px'
+  tag.style.top=clamp((1-anchor.y)*innerHeight/2,110,innerHeight-94)+'px'
+  tag.hidden=false
+ }
+ return {
+  actor,begin,account,review,help,frame,silence,skip:leave,
+  get active(){return !!phase},get manual(){return manual()},get solid(){return solid()},
+  closed(){const fn=afterClose;afterClose=null;fn?.()},
+  pick(){
+   if(!solid()||Math.hypot(pos.x-base.position.x,pos.z-base.position.z)>12||!ray.intersectObject(base,true).length)return false
+   help();return true
+  }
+ }
+}
+if(tourEnabled)tour=createJazzy()
 pulse()
 
 ensembleReady.then(library=>{
  if(!library)return
  ensemble=library
- const active=[you,model,coach,teacher,...npcs,...cast.slice(0,4),flux,...walkers.map(w=>w.actor),...[...peers.values(),...reserve].map(p=>p.actor)]
+ const active=[you,model,coach,teacher,...npcs,...cast.slice(0,4),flux,...(tour?[tour.actor]:[]),...walkers.map(w=>w.actor),...[...peers.values(),...reserve].map(p=>p.actor)]
  for(const actor of active)bindEnsemble(actor)
 })
 change(false);pos.set(0,0,6);loop()
@@ -5652,6 +6082,7 @@ if(!guest&&sessionStorage.getItem('groove.returnShop')!==null){
  $('info').textContent=canceled?'Checkout canceled.':'Verified purchases show as Owned. Select one to wear it.'
 }
 if(location.hash==='#results')resultExample(0)
+else if(tour&&!box.open&&shouldWelcome(state,initial.revision))tour.begin(true)
 
 }
 start().catch(()=>{status.textContent='Game unavailable · Tap to reload';status.onclick=()=>location.reload()})

@@ -35,6 +35,12 @@ To disable the beta, remove GROOVE_BETA_ENABLED and redeploy or restore the prev
 
 Set the server-only production variable `GROOVE_OWNER_UNLIMITED_COINS` to `1` and redeploy to waive coin costs for the sole verified owner. Set it to `0` and redeploy to end the grant. Refresh an open game after either change. Claimed items remain owned, and previously earned coins and debits stay intact. Claims do not count as sales. Cash items and progression rewards keep their normal requirements.
 
+## Jazzy’s welcome tour
+
+Guests and signed-in players see the tour automatically on a fresh save. They can skip it, ask Jazzy in the plaza for help, or start it again under Account. The existing save carries an optional `tour` field. A value of 1 records dismissal and 2 records completion. The wallet includes a single 100-coin credit at completion, separate from score-based gear unlocks. Importing a guest save keeps the higher tour status.
+
+Check that a direct guest visit can open a welcome gift without a prior homepage visit, and that a returning player keeps the same gift. Verify the eight `jazzy-*.mp3` voice clips and the tour on both entry routes. An older server that rejects the new save field cannot safely accept saves from players who started the tour.
+
 ## Studio and battle music
 
 Production uses 58 edited MP3s in `district/music`. The pack includes 24 studio tracks, 32 tempo and length variations, and the two signature battle edits. These files stay outside the public Git repository. Use the full pack from the release working copy for deployments. The chart order and credits live in `district/studio-cuts.json`. Each edit starts with four musical beats for the count-in. Keep the source recordings and audition page out of the deployment.
