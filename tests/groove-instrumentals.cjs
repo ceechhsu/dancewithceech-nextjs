@@ -6,19 +6,23 @@ const catalog=JSON.parse(source.match(/^const catalog=(.*)$/m)[1])
 const introStart=source.indexOf('function musicalIntro(')
 const musicalIntro=Function(source.slice(introStart,source.indexOf('\n}',introStart)+2)+'\nreturn musicalIntro')()
 
-test('the studio playlist has a separate cut for each of the 24 existing lesson tempos',()=>{
+test('studio songs set their own native tempos without changing the fallback charts',()=>{
  const tracks=require('../district/studio-cuts.json')
  assert.equal(new Set(tracks.map(t=>t.title)).size,24)
  assert.deepEqual(catalog.map(row=>row[1]),[92,100,108,116,118,120,110,110,112,112,114,114,92,116,110,114,100,112,108,120,110,118,112,114])
  assert.equal(tracks.length,catalog.length)
+ const apply=Function('catalog','$',source.slice(source.indexOf('const instrumentals=JSON.parse('),source.indexOf('let studio=0')))
+ const chart=structuredClone(catalog)
+ apply(chart,key=>key==='studioCuts'?{textContent:JSON.stringify(tracks)}:null)
+ assert.deepEqual(chart.map(row=>row[1]),[100.00574, 99.373604, 104.005109, 112.985979, 121.998576, 125.054849, 104.99257, 110.256669, 106.282134, 105.004145, 105.998922, 115.037791, 97.017548, 115.991944, 104.810232, 115.003498, 101.887631, 105.00197, 101.013637, 122.003286, 102.981142, 123.990639, 106.004914, 108.702503])
  for(const [i,{title,artist,slug,bpm,bars,level,cue}] of tracks.entries()){
   assert.equal(level,i+1)
-  assert.equal(bpm,catalog[i][1])
+  assert.equal(bpm,chart[i][1])
   assert.equal(bars,i<12?4:8)
   assert.ok(cue>0)
   assert.ok(title.trim())
   assert.equal(typeof artist,'string')
-  assert.equal(slug,'instrumental-'+String(i+1).padStart(2,'0'))
+  assert.equal(slug,'instrumental-native-'+String(i+1).padStart(2,'0'))
   assert.notEqual(slug,catalog[i][5])
  }
 })
@@ -63,7 +67,7 @@ function schedule(bpm,bars,duration,continuous,rate=1,countStride=1){
 }
 
 test('each excerpt plays from five straight through the scored bars without wrapping',()=>{
- for(const [i,[,bpm]] of catalog.entries()){
+ for(const [i,{bpm}] of tracks.entries()){
   const bars=i<12?4:8,beat=60/bpm
   const duration=(4+bars*4)*beat
   const src=schedule(bpm,bars,duration,true)
@@ -86,46 +90,42 @@ test('regular lessons and generated battles still count in over their last bar',
  }
 })
 
-const picker=()=>Function(source.slice(source.indexOf('const battleVersions='),source.indexOf('async function readEdit('))+';return battleSong')()
+const picker=()=>Function(source.slice(source.indexOf('function tempoLabel('),source.indexOf('async function readEdit('))+';return battleSong')()
 const tracks=require('../district/studio-cuts.json')
-test('solo battles use a close tempo and rotate through distinct songs',()=>{
- const pick=picker()
- assert.equal(pick([],92,4),null)
- for(let bpm=84;bpm<=120;bpm++){
-  const heard=[]
-  for(let i=0;i<12;i++){
-   const track=pick(tracks,bpm,4)
-   assert.ok(!heard.slice(-2).includes(track.title))
-   assert.ok(Math.abs(track.rate-1)<=.04000001)
-   assert.ok(Math.abs(track.bpm*track.rate-bpm)<1e-10)
-   assert.ok(track.bars>=4)
-   heard.push(track.title)
-  }
+test('unseeded battles rotate songs at their native tempo',()=>{
+ const pick=picker(),heard=[]
+ assert.equal(pick([],4),null)
+ for(let i=0;i<50;i++){
+  const track=pick(tracks,4)
+  assert.ok(!heard.slice(-2).includes(track.title))
+  assert.equal(track,tracks[track.level-1])
+  heard.push(track.title)
  }
 })
-test('the shared seed selects identical uninterrupted music on both sides, including ties and rematches',()=>{
+test('both players use the same take, bar count and tempo regardless of other battles',()=>{
  const a=picker(),b=picker()
  for(const bars of [4,8]){
   const songs=new Set()
   for(let seed=0;seed<23*2*8*24;seed++){
-   const bpm=90+seed%23
-   if(seed%37===0)b(tracks,92,4) // unrelated solo history
-   const track=a(tracks,bpm,bars,seed)
-   assert.deepEqual(track,b(tracks,bpm,bars,seed))
+   if(seed%37===0)b(tracks,4)
+   const track=a(tracks,bars,seed)
+   assert.deepEqual(track,b(tracks,bars,seed))
+   const original=tracks[Math.floor(seed/368)]
+   assert.equal(track.bpm,original.bpm)
+   assert.equal(track.slug,original.slug+(bars>original.bars?'-8':''))
    assert.ok(track.bars>=bars)
-   assert.ok(Math.abs(track.rate-1)<=.04000001)
-   assert.ok(Math.abs((1+bars)*240/track.bpm/track.rate-(1+bars)*240/bpm)<1e-10)
+   assert.equal(track.rate??1,1)
    songs.add(track.title)
   }
   assert.equal(songs.size,24)
  }
 })
 test('an eight-bar edit used in a four-bar round fades out on the correct clock',()=>{
- const bpm=93,beat=60/bpm,base=9
+ const bpm=92,beat=60/bpm,base=9
  const levels=[]
  const gain={gain:{setValueAtTime:(v,t)=>levels.push([v,t]),linearRampToValueAtTime:(v,t)=>levels.push([v,t])},connect(){}}
  const calls=[]
- const src={buffer:{duration:36*60/92},playbackRate:{value:bpm/92},connect:()=>gain,start:t=>calls.push(t),stop:t=>calls.push(t)}
+ const src={buffer:{duration:36*60/92},playbackRate:{value:1},connect:()=>gain,start:t=>calls.push(t),stop:t=>calls.push(t)}
  musicalIntro({createGain:()=>gain},src,[],base,beat,4,true)
  assert.deepEqual(calls,[base-4*beat,base+16*beat])
  assert.deepEqual(levels.slice(-2),[[1,base+16*beat-.08],[0,base+16*beat]])
@@ -133,7 +133,7 @@ test('an eight-bar edit used in a four-bar round fades out on the correct clock'
 
 test('Backpack alone gets the full-speed SNL edit on every challenge',async()=>{
  // Exercise the real round setup and edit loader up to the first UI frame.
- const setup=source.slice(source.indexOf('const battleVersions='),source.indexOf('function compose('))
+ const setup=source.slice(source.indexOf('function tempoLabel('),source.indexOf('function compose('))
  const start=source.indexOf('async function lesson(')
  const init=source.slice(start,source.indexOf(' if(id!==run||!box.open)return',start))
  const requests=[]
@@ -171,7 +171,7 @@ test('Backpack alone gets the full-speed SNL edit on every challenge',async()=>{
 })
 
 test('Dead Fool plays 8 bars at the natural pulse after one unscored count-in',async()=>{
- const setup=source.slice(source.indexOf('const battleVersions='),source.indexOf('function compose('))
+ const setup=source.slice(source.indexOf('function tempoLabel('),source.indexOf('function compose('))
  const start=source.indexOf('async function lesson(')
  const init=source.slice(start,source.indexOf(' if(id!==run||!box.open)return',start))
  const requests=[]
@@ -215,44 +215,50 @@ test('Dead Fool moves through the demo, count-in and four phrases without wrappi
  for(const end of [31.99,32,33])assert.equal(fn(end),63.875)
 })
 
-test('Nova and Rio have dedicated solo themes across all 34 tempo choices and rematches',async()=>{
- const setup=source.slice(source.indexOf('const battleVersions='),source.indexOf('function compose('))
+test('Nova and Rio have dedicated solo themes at original speed, with a shared native clock across game modes',async()=>{
+ const setup=source.slice(source.indexOf('function tempoLabel('),source.indexOf('function compose('))
  const start=source.indexOf('async function lesson(')
  const init=source.slice(start,source.indexOf(' if(id!==run||!box.open)return',start))
- const play=Function('instrumentals',setup+`
+ const play=Function('instrumentals','catalog',setup+`
  let run=0,ac=null
- const sound=false,box={dataset:{},classList:{remove(){}}},streetAudio={pause(){}}
+ const canPlayLesson=()=>true,moves=[],studio=0,sound=false,box={dataset:{},classList:{remove(){}}},streetAudio={pause(){}}
  const $=()=>({}),readyToDance=()=>true,quiet=()=>{}
  class AudioContext{resume(){} close(){} async decodeAudioData(duration){return {duration}}}
  async function fetch(path){
-  const match=path.match(/instrumental-(02|08)(?:-(\\d+))?\\.mp3$/)
-  if(!match)throw Error('unexpected edit '+path)
-  const bpm=Number(match[2]||instrumentals[Number(match[1])-1].bpm)
-  return {ok:true,arrayBuffer:async()=>240*(match[2]?9:5)/bpm}
+  const t=instrumentals.find(t=>path.endsWith(t.slug+'.mp3')||path.endsWith(t.slug+'-8.mp3'))
+  if(!t)throw Error('unexpected edit '+path)
+  return {ok:true,arrayBuffer:async()=>240*(1+(path.endsWith('-8.mp3')?8:t.bars))/t.bpm}
  }
  `+init+`
- return {bpm,bars,beat,track,times}
+ return {bpm,bars,beat,track,times,music}
  }
- return {lesson,rivalEdit}
- `)(tracks)
- assert.equal(play.rivalEdit([],1,92),null)
- for(const id of [0,3,4,5,6])assert.equal(play.rivalEdit(tracks,id,110),null)
- for(const [id,title,min] of [[1,'Too Close',84],[2,'Humpin’ Around',104]]){
-  const files=new Set()
+ return {lesson,rivalEdit,tempoLabel}
+ `)(tracks,catalog)
+ assert.equal(play.rivalEdit([],1),null)
+ for(const id of [0,3,4,5,6])assert.equal(play.rivalEdit(tracks,id),null)
+ for(const [id,title,natural,min] of [[1,'Too Close',99.373604,84],[2,'Humpin’ Around',110.256669,104]]){
+  let previous
   for(let tempo=min;tempo<=min+16;tempo++){
-   const {track,bars,bpm,times}=await play.lesson(0,id,tempo)
-   assert.deepEqual([track.title,bars,bpm,times[0]],[title,4,tempo,0])
+   const {track,bars,bpm,times,beat,music}=await play.lesson(0,id,tempo)
+   assert.deepEqual([track.title,bars,bpm,times[0]],[title,4,natural,0])
    assert.ok(times.at(-1)<16)
-   assert.ok(Math.abs(track.bpm*track.rate-bpm)<1e-10)
-   assert.ok(Math.abs(track.rate-1)<.031)
-   assert.ok(track.bars>=bars)
-   files.add(track.slug)
+   assert.equal(beat,60/natural)
+   assert.equal(track.bpm,bpm)
+   assert.ok(Math.abs(music.duration-20*beat)<1e-9)
+   assert.notDeepEqual(times,previous)
+   previous=times
   }
-  assert.equal(files.size,4)
-  const first=await play.lesson(0,id),next=await play.lesson(0,id)
-  assert.equal(first.track.title,title)
-  assert.equal(next.track.title,title)
-  assert.notEqual(first.bpm,next.bpm)
-  assert.notDeepEqual(first.times,next.times)
  }
+ for(const [i,t] of tracks.entries()){
+  const result=await play.lesson(i)
+  assert.equal(result.beat,60/t.bpm)
+  for(const bars of [4,8]){
+   const seed=i*368+143
+   const duel=await play.lesson(0,3,90,{seed,bars})
+   assert.deepEqual([duel.bpm,duel.bars,duel.track.title],[t.bpm,bars,t.title])
+  }
+ }
+ const guided=await play.lesson(0,6,92,null,null,true)
+ assert.equal(guided.bpm,guided.track.bpm)
+ assert.equal(play.tempoLabel(99.373604),'99.37 BPM')
 })

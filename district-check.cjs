@@ -28,6 +28,7 @@ const studioClient=()=>({
   }}
  },
  async rpc(_,args){rpcArgs=args.args
+ if(_==='groove_career')return {error:missingTable==='groove_career',data:args.op==='balance'?{coins:0}:null}
  if(_==='groove_studio_board'){rpcArgs=args;return {data:args.op==='start'?true:[]}}
  if(_==='groove_welcome'){
   welcomeCalls.push(args)
@@ -54,16 +55,26 @@ const crypto=require('node:crypto')
 const app=load('app/groove/[[...file]]/route',{'node:crypto':{...crypto,createHash(...args){
  const hash=crypto.createHash(...args)
  return {update(value){return value==='approved@example.org'?{digest:()=>fs.readFileSync('src/app/groove/[[...file]]/route.ts','utf8').match(/invited=new Set\(\['([a-f0-9]+)'/)[1]}:hash.update(value)}}
-}},'@/lib/groove-store':{storeStatus:async()=>({rare:[]}),openCheckout:async()=>null},'@/lib/groove-score':scoring,'@/lib/groove-login':load('lib/groove-login'),'@/auth':{auth:async()=>({user})},'@/lib/owner-dashboard/access':access,'@/lib/district':{empty,valid,purchaseTotal},'@/lib/beatfirst-engagement-config':{productionDatabaseHost:'prod.example.org',beatFirstStudioEnabled:()=>true,isBeatFirstStaging:()=>true,beatFirstStagingDatabase:()=>({url:'https://rpqzxwqylxoewhckcknp.supabase.co'})},'@/lib/beatfirst-studio-store':{studioClient,resolveStudioDatabaseConfig:()=>({url:'https://prod.example.org'})}})
+}},'@/lib/groove-store':{storeStatus:async()=>({rare:[]}),openCheckout:async()=>null},'@/lib/groove-score':scoring,'@/lib/groove-career':load('lib/groove-career',{'@/lib/groove-score':scoring}),'@/lib/groove-login':load('lib/groove-login'),'@/auth':{auth:async()=>({user})},'@/lib/owner-dashboard/access':access,'@/lib/district':{empty,valid,purchaseTotal},'@/lib/beatfirst-engagement-config':{productionDatabaseHost:'prod.example.org',beatFirstStudioEnabled:()=>true,isBeatFirstStaging:()=>true,beatFirstStagingDatabase:()=>({url:'https://rpqzxwqylxoewhckcknp.supabase.co'})},'@/lib/beatfirst-studio-store':{studioClient,resolveStudioDatabaseConfig:()=>({url:'https://prod.example.org'})}})
 const req=(body,file='save',headers={})=>app.GET(new Request('https://example.org/groove/'+file,{method:body?'POST':'GET',headers:{'x-groove-tab':tab,origin:'https://example.org',host:'example.org','content-type':'application/json',...headers},body:JSON.stringify(body)}),{params:{file:[file]}})
+const studioTracks=require('./district/studio-cuts.json')
+// Exhaust the same choices available to solo and multiplayer battles.
+const city=fs.readFileSync('district/city.js','utf8')
+const picker=Function(city.slice(city.indexOf('function tempoLabel('),city.indexOf('async function readEdit('))+';return {battleSong,rivalEdit,signatureBattle}')()
+const slugs=new Set(studioTracks.map(t=>t.slug))
+for(const id of [4,5])slugs.add(picker.signatureBattle(studioTracks,id).slug)
+for(const bars of [4,8])for(let n=0;n<24;n++)slugs.add(picker.battleSong(studioTracks,bars,n*368).slug)
+assert.equal(slugs.size,38)
+const hasPack=[...slugs].every(slug=>fs.existsSync('district/music/'+slug+'.mp3'))
 ;(async()=>{
+delete process.env.GROOVE_STUDIO_INSTRUMENTALS
 process.env.VERCEL_ENV='production'
 delete process.env.GROOVE_BETA_ENABLED
 assert.equal((await req()).status,404)
 process.env.GROOVE_BETA_ENABLED='1'
 delete process.env.GROOVE_HOME_PREVIEW
 assert.equal((await req(undefined,'ready')).status,204)
-for(const name of ['groove_welcome_gifts','groove_welcome_visitors','groove_studio_runs','groove_studio_top']){
+for(const name of ['groove_welcome_gifts','groove_welcome_visitors','groove_studio_runs','groove_studio_top','groove_career']){
  missingTable=name
  assert.equal((await req(undefined,'ready')).status,502)
 }
@@ -88,7 +99,19 @@ for(const player of [oldClient.peers[0],oldClient.duel]){
 }
 for(const player of [currentClient.peers[0],currentClient.duel])assert.deepEqual(player.outfit,{...empty.style,hat:15,hair:11})
 assert.equal(currentClient.peers[0].welcome,'cap')
-assert.equal((await req(undefined,'guest/hall-preview/lockers.webp')).status,404)
+async function checkGallery(prefix){
+ for(const file of ['lockers.webp','electric-boogaloos.jpg','rock-steady-crew.jpg','elite-force-crew.jpg']){
+  const res=await req(undefined,prefix+'hall-preview/'+file)
+  assert.equal(res.status,200)
+  assert.equal(res.headers.get('Content-Type'),file.endsWith('.webp')?'image/webp':'image/jpeg')
+  assert.deepEqual(Buffer.from(await res.arrayBuffer()),fs.readFileSync('district/hall-preview/'+file))
+ }
+ assert.equal((await req(undefined,prefix+'hall-preview/unknown.jpg')).status,404)
+ const script=await (await req(undefined,prefix+'city.js')).text()
+ assert.doesNotMatch(script,/Photo pending/)
+ assert.match(script,/const hallPhoto=file=>\(guest/)
+}
+await checkGallery('guest/')
 const publicLogin=await (await req(undefined,'index.html')).text()
 assert.match(publicLogin,/Play as guest/)
 assert.doesNotMatch(publicLogin,/private preview|approved Google/i)
@@ -111,7 +134,7 @@ assert.equal(rpcArgs.ticket,rankedStart.attempt)
 const finishRun={action:'finish',level:0,attempt:rankedStart.attempt,score:100,taps:[0,1,2,3]}
 assert.equal((await req(finishRun,'guest/ranking')).status,200)
 assert.equal(rpcArgs.points,25)
-assert.equal(rpcArgs.duration_ms,Math.floor(16*60000/92))
+assert.equal(rpcArgs.duration_ms,Math.floor(16*60000/(hasPack?studioTracks[0].bpm:92)))
 assert.equal((await req({...finishRun,taps:[0,0]},'guest/ranking')).status,400)
 const beat={visit:tab,visitor:tab,previous:null,bucket:tab,seq:1,ms:30000,counters:{start0:1}}
 assert.equal((await req(undefined,'guest/activity.js')).status,200)
@@ -131,7 +154,7 @@ delete process.env.GROOVE_BETA_ENABLED
 process.env.VERCEL_ENV='preview'
 assert.match(await (await req(undefined,'index.html')).text(),/Play as guest/)
 assert.match(await (await req(undefined,'guest')).text(),/groove-test-shop/)
-assert.equal((await req(undefined,'guest/hall-preview/lockers.webp')).status,200)
+await checkGallery('guest/')
 assert.match(await (await req(undefined,'guest')).text(),/guest\/city.js/)
 assert.match(await (await req(undefined,'guest/city.js')).text(),/guest\/music\/district.mp3/)
 for(const file of ['three.js','streets.webp','facades.webp','music/district.mp3','music/1970.mp3'])assert.equal((await req(undefined,'guest/'+file)).status,200)
@@ -216,6 +239,7 @@ testKey=(await (await req()).json()).ownerKey
 assert.ok(testKey)
 const signedBeta=await (await req(undefined,'index.html')).text()
 assert.match(signedBeta,/groove-welcome/)
+await checkGallery('')
 assert.doesNotMatch(signedBeta,/groove-test-shop/)
 for(const prefix of ['','guest/']){
  assert.match(await (await req(undefined,prefix+'index.html')).text(),/<meta name="groove-tour">/)
@@ -274,18 +298,6 @@ assert.equal((await saveTour(2,4,{owned:[14],shopSpent:160})).status,400)
 assert.equal((await saveTour(2,4,{owned:[13],shopSpent:120})).status,200)
 assert.equal((await (await req()).json()).state.points,0)
 user.googleSub=originalSub
-const studioTracks=require('./district/studio-cuts.json')
-// Exhaust the same choices available to solo and multiplayer battles.
-const city=fs.readFileSync('district/city.js','utf8')
-const picker=Function(city.slice(city.indexOf('const battleVersions='),city.indexOf('async function readEdit('))+';return {battleSong,rivalEdit,signatureBattle}')()
-const slugs=new Set(studioTracks.map(t=>t.slug))
-for(const id of [4,5])slugs.add(picker.signatureBattle(studioTracks,id).slug)
-for(let bpm=84;bpm<=120;bpm++){
- for(const bars of [4,8])for(let n=0;n<24;n++)slugs.add(picker.battleSong(studioTracks,bpm,bars,n*23*2*8).slug)
- if(bpm<=100||bpm>=104)slugs.add(picker.rivalEdit(studioTracks,bpm<=100?1:2,bpm).slug)
-}
-assert.equal(slugs.size,58)
-const hasPack=[...slugs].every(slug=>fs.existsSync('district/music/'+slug+'.mp3'))
 for(const prefix of ['','guest/']){
  const home=await (await req(undefined,prefix+'index.html')).text()
  const playlist=home.match(/<script type="application\/json" id="studioCuts">([\s\S]*?)<\/script>/)
@@ -419,6 +431,15 @@ process.env.VERCEL_ENV='preview'
 assert.equal((await (await req()).json()).unlimitedCoins,undefined)
 const src=fs.readFileSync('district/city.js','utf8')
 const {battlePatterns,judgeTap,roundScore}=Function(src.slice(src.indexOf('const battlePatterns='),src.indexOf('const bags='))+src.slice(src.indexOf('function judgeTap('),src.indexOf('function reviewRows('))+';return {battlePatterns,judgeTap,roundScore}')()
+const tempos=studioTracks.map(t=>t.bpm)
+for(const bars of [4,8])for(const i of studioTracks.keys()){
+ const seed=368*(24+i)+347
+ const round={seed,round_bars:bars,expires:new Date(180000).toISOString()}
+ const selected=picker.battleSong(studioTracks,bars,seed)
+ const earliest=Math.ceil((8+bars*4)*60000/selected.bpm)
+ assert.equal(scoring.battleScore(round,[],earliest-1,tempos),null)
+ assert.equal(scoring.battleScore(round,[],earliest,tempos),0)
+}
 for(const bars of [4,8])for(let seed=0;seed<368;seed++){
  const round={seed,round_bars:bars,expires:new Date(180000).toISOString()}
  const mask=battlePatterns[Math.floor(seed/23)%2][Math.floor(seed/46)%8]

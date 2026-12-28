@@ -181,9 +181,9 @@ dialog.atlas{width:min(830px,97vw);padding:15px;touch-action:pan-y}
 #nameEdit input{min-width:0;width:64%;font:600 16px system-ui;padding:8px;color:white;border:1px solid #70ffde;background:#372c51;border-radius:8px;user-select:text;-webkit-user-select:text}
 #nameEdit div{font-size:12px;color:#70ffde;margin:4px;line-height:1.4}
 #nameEdit button{font-size:13px;margin:2px;padding:8px}
-.peerName,#roster{position:fixed;z-index:5;background:#211937ed;color:#79ffe0;border:1px solid #70ffde99;border-radius:22px;font-size:12px;padding:7px 12px;white-space:nowrap}
+.peerName{position:fixed}.peerName,#roster{z-index:5;background:#211937ed;color:#79ffe0;border:1px solid #70ffde99;border-radius:22px;font-size:12px;padding:7px 12px;white-space:nowrap}
 .peerName{transform:translate(-50%,-100%);max-width:137px;overflow:hidden;text-overflow:ellipsis}
-#roster{left:3%;top:calc(4% + 54px);padding:9px 14px}
+#roster{position:absolute;left:0;top:calc(100% + 8px);padding:9px 14px}
 #playerList{display:grid;gap:6px;max-height:44dvh;overflow:auto;touch-action:pan-y;margin:12px 0}
 #playerList button{touch-action:pan-y;text-align:left;background:#3c3158;color:#70ffde}
 #challengePeer:disabled{opacity:.5}
@@ -198,7 +198,7 @@ dialog.atlas{width:min(830px,97vw);padding:15px;touch-action:pan-y}
  .atlas #summary{font-size:12px;margin:4px 0;line-height:1.2}
 }
 @media(max-height:510px) and (min-width:480px){
- #roster{top:calc(2% + 6px);left:calc(3% + 55px);font-size:11px;padding:8px}
+ #roster{font-size:11px;padding:8px}
  .peerName{max-width:106px;padding:5px 8px;font-size:11px}
 }
 
@@ -232,6 +232,18 @@ dialog.exhibition[open]{display:flex;flex-direction:column}
 .exhibition .gold{background:var(--ink);color:#181424}
 </style>
 <style>
+/* An empty mask keeps the decorative mirror out of the accessible name. */
+.mirrorLabel::before{
+ --mirror:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.9' stroke-linecap='round'%3E%3Cellipse cx='12' cy='9' rx='5.8' ry='7.2'/%3E%3Cpath d='M3.5 10a8.5 9 0 0 0 17 0M12 19v3m-4 0h8M9.5 9l2.3-2.7m.3 4.8 2.1-2.5'/%3E%3C/svg%3E");
+ content:"";display:inline-block;width:1.28em;height:1.28em;vertical-align:-.29em;margin-right:.27em;background-color:currentColor;
+ -webkit-mask:var(--mirror) center/contain no-repeat;mask:var(--mirror) center/contain no-repeat
+}
+#closetRoute,#editLook,.editor h2.mirrorLabel{white-space:nowrap}
+.editor h2.mirrorLabel::before{color:var(--aqua);width:1.1em;height:1.1em;vertical-align:-.17em}
+@media(max-width:620px){
+ .atlas .atop:has(#closetRoute){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+ .atlas .atop:has(#closetRoute) button{font-size:13px;padding:6px;margin:0;min-height:36px}
+}
 /* Edit Avatar shares the shop mirror, but keeps tabs and save controls in view. */
 .closet[open]:has(.editor){width:min(910px,96vw);height:min(695px,95dvh);max-height:95dvh;grid-template-columns:44% 56%;background:#1b142d;outline:1px solid #ffffff18}
 .closet:has(.editor) #glass{border:2px solid #f5c86d;border-radius:21px}
@@ -446,5 +458,52 @@ body[data-jazzy=travel] #jazzyTour h2{font:750 15px/1.3 system-ui;letter-spacing
 dialog:has(.topSheet){width:min(430px,96vw);padding:10px;border-radius:18px}
 .topSheet img{width:100%;display:block;max-height:calc(92dvh - 82px);object-fit:contain}
 .topSheet button{width:90%;margin:8px auto 0;color:#201633;background:#8dffe0}
-</style><body><div id=ui><header><a id="siteHome" href="https://dancewithceech.com/" title="Dance With Ceech home" aria-label="Home – Dance With Ceech"><img src="/logo-mark.png" width="46" height="46" alt=""></a><small hidden id=place></small><button id=map>Map</button><button id=account>Account</button><button id=reset hidden>Reset View</button><button id=help aria-label="Controls">?</button></header><div id=labels></div><div id=pad><i></i></div><span id=swipe>↔ Swipe to rotate</span><footer><div id=hint>W A S D &nbsp; / &nbsp; ↑ ↓ ← → &nbsp; Move　 ·　 Click to walk · Drag to rotate　 ·　 E to interact</div><button id=act class=gold hidden></button></footer></div>
-<dialog id=box></dialog><script src="/groove/guest/activity.js"></script><script type=module src="/groove/city.js"></script></body></html>
+
+/* Keep all five headphone picks legible on narrow and short screens. */
+dialog:has(#off){padding:clamp(12px,3vh,22px)}
+dialog:has(#off) h2{margin:6px 0 10px}
+dialog:has(#off) .pick{position:relative;padding:10px 10px 10px 55px;min-height:54px;overflow-wrap:anywhere}
+dialog:has(#off) .pick::before{content:"";position:absolute;left:11px;top:50%;transform:translateY(-50%);width:34px;height:34px;border-radius:50%;background:radial-gradient(circle,#191329 1px,var(--label,#66f4ce) 2px 6px,transparent 7px),repeating-radial-gradient(circle,#241d34 1px,#0f0d19 2px 4px);box-shadow:0 0 0 1px #ffffff33}
+dialog:has(#off) .pick:nth-of-type(2){--label:#ffbc65}
+dialog:has(#off) .pick:nth-of-type(3){--label:#ff8bb7}
+dialog:has(#off) .pick:nth-of-type(4){--label:#ba9dff}
+dialog:has(#off) .pick:nth-of-type(5){--label:#8ec9ff}
+dialog:has(#off) .pick[aria-pressed=true]{background:#1a4346;box-shadow:inset 0 0 0 1px #64ffda}
+dialog:has(#off) :is(#off,#back){font-size:14px;padding:11px 13px;margin:7px 3px 0}
+@media(max-height:500px){
+ dialog:has(#off){padding:10px;width:min(640px,96vw)}
+ dialog:has(#off) h2{font-size:21px;margin:3px 0}
+ dialog:has(#off) .pick{width:47%;padding:7px 7px 7px 51px;min-height:50px;vertical-align:middle}
+ dialog:has(#off) #off{display:block;margin:5px auto 0}
+ dialog:has(#off) #back{position:absolute;right:8px;top:4px;margin:0}
+}
+
+#careerBtn{display:flex;align-items:center;gap:6px;background:#291b42f7;border:1px solid #ffcf65;color:#ffdf8b;white-space:nowrap}
+#careerCount{padding:2px 6px;border-radius:12px;font-size:11px;background:#ffda54;color:#271a36;font-weight:850}
+#careerBtn.allDone{color:#86f5d7;border-color:#86f5d7}
+#careerBtn.allDone #careerCount{background:#86f5d7}
+#careerResult{color:#ffdc79;font-size:13px;line-height:1.25;margin:4px 0}
+.peerName[data-rank]{text-align:center;line-height:1.25}
+.peerName[data-rank]::after{content:attr(data-rank);display:block;color:#f6eefd;font-size:10px;font-weight:600;margin-top:2px;letter-spacing:0;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:850px){#careerBtn{padding:7px 9px}#careerCount{font-size:10px}}
+@media(max-width:450px){#careerBtn{gap:4px;padding:8px 7px}#careerCount{padding:1px 4px}header:has(#reset:not([hidden])) #careerCount{display:none}}
+/* Anchor the route to the menu's actual bottom, including any second row. */
+header{z-index:7}
+#studioDirections{position:absolute;top:calc(100% + 8px);left:50%;transform:translateX(-50%);pointer-events:none;
+ width:max-content;max-width:100%;padding:7px 12px;border-radius:16px;text-align:center;font:bold 13px system-ui;background:#19132ef5;color:#7bffdb}
+@media(min-width:601px){header:has(#roster:not([hidden])) #studioDirections{max-width:calc(100% - 248px)}}
+@media(max-width:600px){
+ header{display:grid;grid-template-columns:1fr repeat(5,auto);row-gap:5px}
+ header:has(#reset[hidden]){grid-template-columns:1fr repeat(4,auto)}
+ #roster{position:static;grid-area:2/1/3/-1;justify-self:start}
+ #galleryMenu{grid-area:2/1/3/-1;justify-self:center}
+}
+@media(max-width:398px){
+ header:has(#reset:not([hidden])),.touring header{grid-template-columns:1fr repeat(4,auto)}
+ .touring header:has(#reset[hidden]){grid-template-columns:1fr repeat(3,auto)}
+ header:has(#reset:not([hidden])) #careerBtn,.touring #careerBtn{grid-area:2/1/3/-1;justify-self:end}
+}
+@media(max-width:350px){#careerCount{display:none}#careerBtn{padding:8px 5px}}
+@media(max-height:510px) and (min-width:480px){.peerName[data-rank]{max-width:136px}}
+</style><link rel="stylesheet" href="/groove/guest/career.css"><body><div id=ui><header><a id="siteHome" href="https://dancewithceech.com/" title="Dance With Ceech home" aria-label="Home – Dance With Ceech"><img src="/logo-mark.png" width="46" height="46" alt=""></a><small hidden id=place></small><button id=careerBtn>Missions<span id=careerCount>0/3</span></button><button id=map>Map</button><button id=account>Account</button><button id=reset hidden>Reset View</button><button id=help aria-label="Controls">?</button></header><div id=labels></div><div id=pad><i></i></div><span id=swipe>↔ Swipe to rotate</span><footer><div id=hint>W A S D &nbsp; / &nbsp; ↑ ↓ ← → &nbsp; Move　 ·　 Click to walk · Drag to rotate　 ·　 E to interact</div><button id=act class=gold hidden></button></footer></div>
+<dialog id=box></dialog><script src="/groove/guest/activity.js"></script><script src="/groove/guest/career.js"></script><script type=module src="/groove/city.js"></script></body></html>

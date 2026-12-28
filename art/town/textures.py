@@ -36,7 +36,20 @@ for i,(label,hue) in enumerate(signs):
    for x in [50,525]:d.rectangle((x,34+12*j,x+102,36+12*j),fill=ink(hue,.75))
  # Keep the lettering visible in portrait from each shop's entry point.
  sign_width={'ABOVE THE BELT':428,'FANCY FOOTWORK':460,'BELOW THE BELT':522}.get(label,355 if i in (6,8) else 596)
- title(d,340,46 if face!='DIN Condensed Bold' else 53,label,76 if i in [6,8] else 62,sign_width,ink(hue,.88),face)
+ if label=='EDIT AVATAR':
+  # Same tabletop mirror as the Edit Avatar buttons, baked into the shop sign.
+  color=ink(hue,.88)
+  face='Arial Black'
+  w=font(58,face).getlength(label)
+  x=round(340-(w+76)/2+29)
+  d.ellipse((x-18,13,x+18,57),outline=color,width=5)
+  d.arc((x-27,10,x+27,67),0,180,fill=color,width=5)
+  d.line((x,65,x,80),fill=color,width=6)
+  d.line((x-15,81,x+15,81),fill=color,width=6)
+  for dx in [-4,5]:d.line((x-4+dx,40,x+4+dx,30),fill=color,width=4)
+  title(d,378,46,label,58,492,color,face)
+ else:
+  title(d,340,46 if face!='DIN Condensed Bold' else 53,label,76 if i in [6,8] else 62,sign_width,ink(hue,.88),face)
  place(i,gloss(a,.76))
 for key in range(21,64):
  a=Image.new('RGB',(256,256),'#101429');d=ImageDraw.Draw(a)

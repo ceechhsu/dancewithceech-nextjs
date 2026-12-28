@@ -2,6 +2,15 @@
 
 The Next.js build serves the checked-in district directory directly. The release includes the client, stylesheet embedded in HTML, Three.js and its license, and audio. No external build directory is needed.
 
+## Daily Missions, Reputation and Ghost Battles
+
+Apply `20261230010000_groove_career.sql` to the matching Supabase project before deploying the game. Preview and live progress remain separate. The API issues one round ticket at a time, validates the chart, and scores submitted taps. Only the server role can use the career tables and functions.
+
+- Three missions reset at midnight Pacific. They award 25, 50 and 75 coins, plus 100 for completing all three. The wallet adds these rewards separately from ordinary battle, lesson and gift earnings.
+- Finish a scored lesson or battle with at least one accepted tap to earn 10 XP, plus 10 more for a score of 90 or higher. Reputation starts at level 1 and advances every 100 XP through level 100. Earlier plays are not backfilled.
+- The Missions panel includes two demo ghosts. Signed-in players can enable sharing of their latest battle on this browser. A replay contains a public dancer name, avatar, medals, music reference, beat chart and tap times. Switching sharing off stops future publishing. Removing a recording prevents new challenges.
+- Guests can play against ghosts. Choosing to keep guest progress during sign-in merges XP and unions completed missions for each day so rewards cannot be claimed twice.
+
 ## Checks
 
 Run from the repository root after npm ci.
@@ -27,7 +36,7 @@ To disable the beta, remove GROOVE_BETA_ENABLED and redeploy or restore the prev
 
 - Production uses the gift table from 20261226020000_groove_gifts and the final groove_daily definition in 20261226020200_daily_odds. The intermediate guest_full function is superseded. Only the server role can use this API. Production does not need the test checkout or disabled crew visit tables.
 - Apply 20261228010000_groove_welcome and 20261228010100_groove_welcome_expiry before deploying the homepage. Both gift tables must be available for /groove/ready. Only the temporary guest presence link expires with a session. The signed-in reward stays with the account.
-- The four shops offer 22 coin items. Preserve legacy hat bundles and historic debits. Older open tabs get compatible peer outfits until refreshed. Test Stripe orders and four placeholder gallery photos are limited to preview deployments. Keep the Blender source in art/ and publish only the runtime assets under district/.
+- The four shops offer 22 coin items. Preserve legacy hat bundles and historic debits. Older open tabs get compatible peer outfits until refreshed. Test Stripe orders remain exclusive to preview deployments. The six Hall of Fame photos are available to guests and signed-in players independently of the store setting. Keep the Blender source in art/ and publish only the runtime assets under district/.
 - Confirm /groove/ready returns 204 and check guest gifts, the stores, account reload, and a wave and battle between two different players. The isolated SQL suite covers rapid reconnects, inventory, duplicate gifts and ten concurrent players.
 - For rollback, keep the gift records and player saves. Older clients may reject saves with inventory, energy, or gift clothing. If those saves exist, pause entry with GROOVE_BETA_ENABLED while preparing a compatible client.
 
@@ -43,11 +52,15 @@ Check that a direct guest visit can open a welcome gift without a prior homepage
 
 ## Studio and battle music
 
-Production uses 58 edited MP3s in `district/music`. The pack includes 24 studio tracks, 32 tempo and length variations, and the two signature battle edits. These files stay outside the public Git repository. Use the full pack from the release working copy for deployments. The chart order and credits live in `district/studio-cuts.json`. Each edit starts with four musical beats for the count-in. Keep the source recordings and audition page out of the deployment.
+The natural-tempo pack uses 38 edited MP3s in `district/music`. The pack includes 24 studio tracks, 12 longer battle cuts, and the two signature battle edits. These files stay outside the public Git repository. Use the full pack from the release working copy for deployments. The chart order and credits live in `district/studio-cuts.json`. Each edit starts with four musical beats for the count-in. Trim the source at its recorded tempo. Use the measured BPM in the playlist without rounding or changing playback speed. For the first twelve tracks, the -8 files extend the same recording for eight-bar matches. Keep the source recordings and audition page out of the deployment.
 
-Run `node district-check.cjs` with the pack present to check every battle selection for guest and signed-in routes. Check the production build with the Vercel CLI using `--prod --skip-domain` and the linked production project. Before promotion, confirm that the guest page includes 24 tracks in `#studioCuts`, all 58 guest MP3s match the tested edits, `/groove/guest/deal.bin` decodes as gzip, and the guest listening page returns 404. Confirm the production domain stays on the verified deployment after pushing to main.
+Run `node district-check.cjs` with the pack present to check every battle selection for guest and signed-in routes. Check the production build with the Vercel CLI using `--prod --skip-domain` and the linked production project. Before promotion, confirm that the guest page includes 24 tracks in `#studioCuts`, all 38 guest MP3s match the tested edits, `/groove/guest/deal.bin` decodes as gzip, and the guest listening page returns 404. Confirm the production domain stays on the verified deployment after pushing to main.
 
 A checkout without the full set uses the original lesson loops and generated battle music. Setting `GROOVE_STUDIO_INSTRUMENTALS=0` at deployment also restores that fallback. Preview deployments opt in with `GROOVE_INSTRUMENTALS_PREVIEW=1`.
+
+## Vinyl Club
+
+On entry the player gets five distinct records, excluding the previous visit’s five. The selection stays fixed when the player changes records or takes off the headphones. Confirm that leaving stops playback. The music pack provides 24 studio songs and two unique battle themes. The four original club tracks, plaza music, and six studio themes bring the total to 37. Without the pack, the club draws from the original lesson loops and ambient tracks.
 
 ## Dance progression and studio scoreboards
 

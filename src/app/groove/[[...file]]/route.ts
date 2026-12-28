@@ -3,6 +3,7 @@ import {guestLogin} from '@/lib/groove-login'
 import {auth} from '@/auth'
 import {ownerAccess} from '@/lib/owner-dashboard/access'
 import {beatFirstStagingDatabase,isBeatFirstStaging,productionDatabaseHost,beatFirstStudioEnabled} from '@/lib/beatfirst-engagement-config'
+import {careerRequest} from '@/lib/groove-career'
 import {battleScore,studioScore,studioCharts} from '@/lib/groove-score'
 import {resolveStudioDatabaseConfig,studioClient} from '@/lib/beatfirst-studio-store'
 import {empty,valid,purchaseTotal} from '@/lib/district'
@@ -22,48 +23,41 @@ const tabPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-
 const compressedMeshes=new Set(['deal.bin','ensemble.bin','sprague.bin','town.bin','derby.bin','tophat.bin','tinsley.bin'])
 // Only the approved cuts can be served. A checkout without the full set
 // uses the original loops and generated beats for both sides of a battle.
-const studioSlugs=Array.from({length:24},(_,i)=>'instrumental-'+String(i+1).padStart(2,'0'))
-const battleSlugs=[
- '01-102','01-86','01-92','02-100','02-86','02-90',
- '02-94','03-108','04-116','05-112','05-118','06-112',
- '06-120','07-105','07-110','08-105','08-110','08-115',
- '08-120','09-112','10-112','11-114','12-114','12-120',
- '13-86','13-97','15-102','17-90','19-94','20-112',
- '21-105','22-112','bye-bye-bye','swish-swish-snl',
-].map(id=>'instrumental-'+id)
+const studioSlugs=Array.from({length:24},(_,i)=>'instrumental-native-'+String(i+1).padStart(2,'0'))
+const battleSlugs=[...studioSlugs.slice(0,12).map(slug=>slug+'-8'),'instrumental-bye-bye-bye','instrumental-swish-swish-snl']
 const musicFiles=new Set([...studioSlugs,...battleSlugs].map(slug=>'music/'+slug+'.mp3'))
-let packagedCuts: Promise<string | null> | undefined
+let packagedCuts: Promise<{json:string,bpms:number[]} | null> | undefined
 function studioPlaylist(beta:boolean) {
  if (beta ? process.env.GROOVE_STUDIO_INSTRUMENTALS==='0' : process.env.GROOVE_INSTRUMENTALS_PREVIEW!=='1') return null
  return packagedCuts ??= (async()=>{
   const dir=path.join(process.cwd(),'district')
   const cuts=JSON.parse(await readFile(path.join(dir,'studio-cuts.json'),'utf8'))
   if(!Array.isArray(cuts)||cuts.length!==studioSlugs.length||
-     !cuts.every(({slug,level},i)=>level===i+1&&slug===studioSlugs[i]))return null
+     !cuts.every(({slug,level,bpm,bars},i)=>level===i+1&&slug===studioSlugs[i]&&Number.isFinite(bpm)&&bpm>0&&bars===(i<12?4:8)))return null
   const sizes=await Promise.all(Array.from(musicFiles,file=>stat(path.join(dir,file))))
   if(sizes.some(s=>!s.isFile()||!s.size))return null
-  return JSON.stringify(cuts).replaceAll('<','\\u003c')
+  return {bpms:cuts.map(c=>c.bpm),json:JSON.stringify(cuts).replaceAll('<','\\u003c')}
  })().catch(()=>null)
 }
 async function asset(file:string,req:Request,beta:boolean,guest=false){
  if(/^music\/instrumental-/i.test(file)&&(!musicFiles.has(file)||!await studioPlaylist(beta)))return error(404)
- if(!beta&&req.method==='GET'&&/^hall-preview\/(lockers\.webp|(?:rock-steady-crew|electric-boogaloos|elite-force-crew)\.jpg)$/.test(file)){
+ if(req.method==='GET'&&/^hall-preview\/(lockers\.webp|(?:rock-steady-crew|electric-boogaloos|elite-force-crew)\.jpg)$/.test(file)){
   const photo=await readFile(path.join(process.cwd(),'district',file)).catch(()=>null)
   return photo?new Response(new Uint8Array(photo),{headers:{...headers,'Content-Type':file.endsWith('.webp')?'image/webp':'image/jpeg'}}):error(404)
  }
- if(req.method!=='GET'||(!compressedMeshes.has(file)&&! /^(index\.html|city\.js|activity\.js|(?:streets|facades)\.webp|three\.js|three-license\.txt|music\/[\w-]+\.mp3)$/.test(file)))return error(404)
+ if(req.method!=='GET'||(!compressedMeshes.has(file)&&! /^(index\.html|city\.js|activity\.js|career\.js|career\.css|(?:streets|facades)\.webp|three\.js|three-license\.txt|music\/[\w-]+\.mp3)$/.test(file)))return error(404)
  const data=await readFile(path.join(process.cwd(),'district',file)).catch(()=>null)
  if(!data)return error(404)
  if(file.endsWith('.webp'))return new Response(new Uint8Array(data),{headers:{...headers,'Content-Type':'image/webp'}})
  if(compressedMeshes.has(file))return new Response(new Uint8Array(data),{headers:{...headers,'Content-Type':'application/octet-stream','Content-Encoding':'gzip'}})
- const type=file.endsWith('.mp3')?'audio/mpeg':file.endsWith('.js')?'text/javascript':file.endsWith('.txt')?'text/plain':'text/html'
+ const type=file.endsWith('.css')?'text/css':file.endsWith('.mp3')?'audio/mpeg':file.endsWith('.js')?'text/javascript':file.endsWith('.txt')?'text/plain':'text/html'
  if(file==='index.html'||file==='city.js'){
   let source=data.toString('utf8')
   if(!beta&&file==='index.html')source=source.replace('<meta charset','<meta name="groove-test-shop"><meta charset')
   if(welcomeActive(beta)&&file==='index.html')source=source.replace('<meta charset','<meta name="groove-welcome"><meta name="groove-tour"><meta charset')
   if(file==='index.html'){
    const cuts=await studioPlaylist(beta)
-   if(cuts)source=source.replace('<body>',()=>'<body><script type="application/json" id="studioCuts">'+cuts+'</script>')
+   if(cuts)source=source.replace('<body>',()=>'<body><script type="application/json" id="studioCuts">'+cuts.json+'</script>')
   }
   if(guest)source=source.replaceAll('/groove/music/','/groove/guest/music/').replace('/groove/city.js','/groove/guest/city.js')
   return new Response(beta?publicLabels(source):source,{headers:{...headers,'Content-Type':type}})
@@ -84,8 +78,9 @@ async function handle(req:Request,ctx:Context){
  const crewVisitsEnabled=false
  const legends=crewVisitsEnabled&&preview&&(file==='guest/legends'||file==='legends')&&req.method==='POST'
  const tracking=(file==='activity'||file==='guest/activity')&&req.method==='POST'
+ const career=(file==='career'||file==='guest/career')&&req.method==='POST'
  const ranking=(file==='ranking'||file==='guest/ranking')&&req.method==='POST'
- const guestMeet=(ranking&&file==='guest/ranking')||(tracking&&file==='guest/activity')||(legends&&file==='guest/legends')||(file==='guest/meet'&&req.method==='POST')||(gift&&file==='guest/gifts')
+ const guestMeet=(career&&file==='guest/career')||(ranking&&file==='guest/ranking')||(tracking&&file==='guest/activity')||(legends&&file==='guest/legends')||(file==='guest/meet'&&req.method==='POST')||(gift&&file==='guest/gifts')
  if(!guestMeet&&!welcomeRequest&&(file==='guest'||file.startsWith('guest/')))return asset(file.slice(6)||'index.html',req,beta,true)
  const config=beta?resolveStudioDatabaseConfig(process.env):beatFirstStagingDatabase()
  if(!config||new URL(config.url).origin!=='https://'+(beta?productionDatabaseHost:'rpqzxwqylxoewhckcknp.supabase.co'))return error(503)
@@ -97,11 +92,12 @@ async function handle(req:Request,ctx:Context){
  if(active.error)return error(502)
  const guests=await studioClient().from('groove_guests').select('touched',{head:true}).limit(1)
  if(guests.error)return error(502)
- const [boards,runs]=await Promise.all([
+ const [boards,runs,careerCheck]=await Promise.all([
   studioClient().from('groove_studio_top').select('score',{head:true}).limit(1),
-  studioClient().from('groove_studio_runs').select('started',{head:true}).limit(1)
+  studioClient().from('groove_studio_runs').select('started',{head:true}).limit(1),
+  studioClient().rpc('groove_career',{who:'guest:'+'0'.repeat(64),device:'',op:'balance',payload:{}})
  ])
- if(boards.error||runs.error)return error(502)
+ if(boards.error||runs.error||careerCheck.error||!careerCheck.data)return error(502)
  const gifts=await studioClient().from('groove_gifts').select('slot',{head:true}).limit(1)
  if(gifts.error)return error(502)
  if(welcomeEnabled){
@@ -111,7 +107,7 @@ async function handle(req:Request,ctx:Context){
   ])
   if(prizes.error||visitors.error)return error(502)
  }
- for(const name of ['three.js','city.js','index.html',...compressedMeshes,'streets.webp','facades.webp'])if(!(await readFile(path.join(process.cwd(),'district',name))).length)return error(500)
+ for(const name of ['three.js','city.js','career.js','career.css','index.html',...compressedMeshes,'streets.webp','facades.webp'])if(!(await readFile(path.join(process.cwd(),'district',name))).length)return error(500)
  return error(check.error?502:204)
  }
  const session=guestMeet||file==='guest/welcome'?null:await auth()
@@ -157,6 +153,20 @@ async function handle(req:Request,ctx:Context){
  if(guestMeet&&!tabPattern.test(tabHeader))return error(403)
  const id=guestMeet?'guest:'+createHash('sha256').update('guest:'+tabHeader).digest('hex'):createHash('sha256').update('groove:'+user!.googleSub).digest('hex')
  const token=createHash('sha256').update(id+tabHeader).digest('hex')
+ if(career){
+  if(!tabPattern.test(tabHeader)||req.headers.get('origin')!=='https://'+req.headers.get('host')||req.headers.get('content-type')!=='application/json')return error(403)
+  const raw=await req.text()
+  if(raw.length>6144)return error(413)
+  let body
+  try{body=JSON.parse(raw)}catch{return error(400)}
+  if(!body||typeof body!=='object'||(guestMeet?body.ownerKey!==undefined:body.ownerKey!==id))return error(403)
+  const result=await careerRequest(body,id,token,guestMeet,(await studioPlaylist(beta))?.bpms??[],async (who,op,payload)=>{
+   const {data,error:e}=await studioClient().rpc('groove_career',{who,device:token,op,payload})
+   if(e)throw Error('Progress service unavailable')
+   return data
+  })
+  return typeof result==='number'?error(result):Response.json(result,{headers})
+ }
  if(ranking){
   if(!tabPattern.test(tabHeader)||req.headers.get('origin')!=='https://'+req.headers.get('host')||req.headers.get('content-type')!=='application/json')return error(403)
   const raw=await req.text()
@@ -168,7 +178,8 @@ async function handle(req:Request,ctx:Context){
   if(action==='finish'&&(points===null||typeof attempt!=='string'||!tabPattern.test(attempt)))return error(400)
   const ticket=action==='start'?randomUUID():action==='finish'?attempt:null
   // Require at least the playable duration, allowing for latency during the eight-beat intro.
-  const duration_ms=Math.floor((level<12?16:32)*60000/studioCharts[level][0])
+  const chartBpm=(await studioPlaylist(beta))?.bpms[level]??studioCharts[level][0]
+  const duration_ms=Math.floor((level<12?16:32)*60000/chartBpm)
   const {data,error:e}=await studioClient().rpc('groove_studio_board',{who:id,device:token,op:action,lvl:level,ticket,points,duration_ms})
   if(e||data==null)return error(e?503:409)
   return Response.json(action==='start'?{attempt:ticket}:data,{headers})
@@ -273,7 +284,7 @@ async function handle(req:Request,ctx:Context){
      .select('a,b,seed,round_bars,expires').eq('id',match_id).eq('phase','play').eq('turn_no',attempt).maybeSingle()
    if(failure)return error(503)
    if(!round||(round.a!==token&&round.b!==token))return error(409)
-   pts=battleScore(round,taps)
+   pts=battleScore(round,taps,Date.now(),(await studioPlaylist(beta))?.bpms)
    if(pts===null)return error(400)
  }
  return device('meet',{...(guestMeet?{outfit:appearance.style,medals:appearance.stars}:{}),zone:area,px:x,pz:z,angle:yaw,cmd,target,match_id,pts,series,attempt,bars})
@@ -319,7 +330,14 @@ async function handle(req:Request,ctx:Context){
   if(state.shopSpent===undefined&&added.some((i:number)=>i===9||i===10))return error(409)
   if(added.includes(9)&&state.shopSpent===purchaseTotal(state.owned,previous)-(3900-2500))return error(409)
  }
- if(!valid(state,rare,rewards?.wear,rewards?.coins,previous,unlimitedCoins))return error(400)
+ // Mission coins live in an independent ledger. Only consult it when a
+ // purchase needs that credit, never trust a balance passed by a client.
+ if(!valid(state,rare,rewards?.wear,rewards?.coins,previous,unlimitedCoins)){
+  if(!Array.isArray(state?.owned)||!state.owned.length)return error(400)
+  const {data:earned,error:failure}=await studioClient().rpc('groove_career',{who:id,device:token,op:'balance',payload:{}})
+  if(failure||!Number.isSafeInteger(earned?.coins))return error(503)
+  if(!valid(state,rare,rewards?.wear,(rewards?.coins??0)+earned.coins,previous,unlimitedCoins))return error(400)
+ }
  if(state.owned?.length)state.shopSpent=purchaseTotal(state.owned,previous,unlimitedCoins)
  // Preserve previously earned, out-of-order passes without allowing new gaps.
  const passes=new Set<number>(state.passes)

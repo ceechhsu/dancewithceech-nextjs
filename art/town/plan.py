@@ -2,7 +2,7 @@
 studios=[(-5,'TWO-STEP STUDIO','42ffde'),(-15,'ROGER RABBIT STUDIO','ffc462'),(-25,'RUNNING MAN STUDIO','ff7194'),(15,'TWIRL & LOCK STUDIO','ffca8c'),(25,'LEO WALK STUDIO','72cfff'),(35,'SKEETER RABBIT  /  SCOOBY DOO','d8a0ff'),(5,'Vinyl Club','ff55ae')]
 market=[('NORTH   /   08','7ce0ef'),('Groove Café','ffbd6a'),('ABOVE THE BELT','53ffdb'),('FANCY FOOTWORK','ff6eac'),('OFF THE TOP','c597ff'),('RADIO  94.6','ffa879'),('THE LOFT','fa6aba'),('DANCE HALL OF FAME','ffda89'),('BELOW THE BELT','54efb5'),('ECHO HALL','97beff')]
 lots=[(-29,-20),(-13,-4),(4,13),(17,24),(31,39)]
-signs=[(n,c) for x,n,c in studios]+market+[('CHANGING ROOM','ffd0a1'),('MARKET STREET','89ddff'),('BEAT ALLEY','ff98be'),('LISTENING STATION','45ffdf')]
+signs=[(n,c) for x,n,c in studios]+market+[('EDIT AVATAR','ffd0a1'),('MARKET STREET','89ddff'),('BEAT ALLEY','ff98be'),('LISTENING STATION','45ffdf')]
 # Keep the existing pavement's mint light bounce. The signs carry the cooler trim.
 lower_shop=8
 lower_sign=len(studios)+lower_shop
