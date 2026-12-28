@@ -114,3 +114,43 @@ test('all four bottoms preserve every Blender waist seam and bend into the match
   }
  }
 })
+
+test('solo opponents warm up through the demonstration and land on the exact first dance pose',async()=>{
+ const T=await import('../district/three.js')
+ const play=Function('ensemble','T','V',slice('const clipRotation=','async function loadEnsemble')+';return playAction')(library,T,T.Vector3)
+ const nodes=Array.from({length:13},()=>new T.Bone())
+ const actor={rig:{nodes,rest:nodes.map(n=>n.position.clone())},twoStep:t=>play(actor,0,t)}
+ const demonstrate=(u,a,id)=>play(a,id,Math.max(0,u))
+ const {performMove,rivalMove}=Function('playAction','demonstrate',slice('function flossMove(','function streetView(')+';return {performMove,rivalMove}')(play,demonstrate)
+ const snapshot=()=>nodes.flatMap(n=>[...n.position.toArray(),...n.quaternion.toArray()])
+ for(const id of [1,2,4])for(const move of id===4?['floss']:[0,1,2,3,4,5]){
+  let prev
+  for(let u=-8.5;u<0;u+=.25){
+   rivalMove(actor,id,move,u)
+   const current=snapshot()
+   assert.ok(current.every(Number.isFinite))
+   if(prev)assert.ok(current.some((x,j)=>Math.abs(x-prev[j])>.001),'frozen at '+u)
+   prev=current
+  }
+  rivalMove(actor,id,move,-.00001)
+  const before=nodes.map(b=>b.clone())
+  rivalMove(actor,id,move,0)
+  nodes.forEach((bone,i)=>{
+   assert.ok(bone.position.distanceTo(before[i].position)<.001,[id,move,i,bone.position.distanceTo(before[i].position)].join(" "))
+   assert.ok(bone.quaternion.angleTo(before[i].quaternion)<.001)
+  })
+  for(let i=0;i<128;i++){
+   rivalMove(actor,id,move,i/8)
+   const actual=snapshot()
+   performMove(actor,move,i/8)
+   assert.deepEqual(actual,snapshot())
+  }
+ }
+ // The live player in a private challenge and the tutorial keep their original demos.
+ for(const id of [3,6]){
+  rivalMove(actor,id,0,-2)
+  const actual=snapshot()
+  performMove(actor,0,-2)
+  assert.deepEqual(actual,snapshot())
+ }
+})

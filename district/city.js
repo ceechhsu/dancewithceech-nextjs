@@ -2088,8 +2088,9 @@ function interact(i,teach=false){
  if(i===0)return change(true)
  if(i==null)return
  const name=i===1?'Nova':'Rio'
- const tempo=nextTempo(i)
- popup('Street battle · 15 stamina · '+tempo+' BPM','You vs. '+name,'Listen to the rhythm. After 5, 6, 7, 8, repeat that pattern for four bars. Each battle brings a new rhythm.','Start battle',()=>lesson(0,i,tempo))
+ const tempo=nextTempo(i),song=rivalEdit(instrumentals,i,tempo)
+ popup('Street battle · 15 stamina · '+tempo+' BPM','You vs. '+name,'Listen to the rhythm. After 5, 6, 7, 8, repeat the pattern for four bars.','Start battle',()=>lesson(0,i,tempo))
+ if(song)box.querySelector('p').prepend('♫ '+song.title+' · '+song.artist,document.createElement('br'))
 }
 act.onclick=()=>near===-2?challengeDeal():near===-1?challengeFlux():inHall&&near===null?readExhibit(0):interact(near)
 const player=new Audio()
@@ -3687,51 +3688,40 @@ function flossMove(actor,u){
   low.rotation.x=-.14
  }
 }
-// Alternating knee drives with a planted support foot, then a lateral reach.
-function smeezeMove(actor,u){
+// The Blender rig uses half-beats for its internal clock.
+function lastWaveMove(actor,u){
  if(actor.blender)return actor.blender(u)
- // Two knee pumps over the same support foot, a quick gather, then switch sides.
- const t=((u%8)+8)%8,side=t<4?1:-1,b=t%4
- const ease=x=>{x=clamp(x,0,1);return x*x*(3-2*x)}
- const pulse=(start,peak,end)=>ease((b-start)/(peak-start))*ease((end-b)/(end-peak))
- const first=pulse(.02,.47,.95),second=pulse(.93,1.42,1.94)
- const swing=pulse(1.89,2.42,3.04),switchStep=pulse(2.83,3.32,3.98)
- const drive=first+.91*second+.97*swing
- const reach=pulse(1.67,2.27,3.12)
- // Lift the entire rig, leaving the contact shadow on the pavement.
- const flight=clamp((b-2.03)/.84,0,1)
- const jump=4*flight*(1-flight)
- const compression=pulse(1.58,1.84,2.03)+pulse(2.87,3.02,3.26)
- const hop=.105*first+.12*second+.48*jump+.085*pulse(3.18,3.48,3.86)
- const weight=ease(b/.31)-ease((b-2.65)/.45)
- const hip=side*(-.2*weight+.18*switchStep)
- const extension=pulse(1.84,2.03,2.39)+pulse(2.51,2.87,3.02)
- const h=.937+.073*(first+second)+.118*extension-.145*compression
+ // Lightweight fallback while the rig loads or the network is unavailable.
+ const t=u%64,phase=t*pi,shift=Math.sin(phase*.5)
+ const air=Math.max(0,1-((t-34)/.53)**2)*.31
+ const turn=t>=32&&t<44?Math.min(1,(t-32)/2,(44-t)/2):0
  const {body,head}=actor
- body.parent.position.set(hip,hop,0)
+ const h=1.01-.05*Math.cos(phase*2)
+ body.parent.position.set(.1*shift,air,0)
  body.position.set(0,h+.13,0)
- body.rotation.set(.15-.2*drive-.24*reach,side*(.29*first-.31*second+.58*swing-.27*switchStep),side*(.10*drive-.36*reach-.12*switchStep))
- head.rotation.set(.07*Math.sin(pi*2*t),-body.rotation.y*.68,-body.rotation.z*.55)
- for(const {i,leg,foot,shin,arm,low} of actor.limbs){
-  const lead=i===side
-  const lift=lead?drive:switchStep
-  const tuck=lead?swing:switchStep
-  const dx=.183*i-hip-leg.position.x-i*(.22*lift+.19*tuck)
-  const down=h-.49*lift-.07*tuck-.125*jump,forward=.39*lift-.35*tuck-.12*jump
-  const bend=Math.acos(clamp(Math.hypot(dx,down,forward)/1.10,0,1))
+ body.rotation.set(.06,1.2*turn+.14*shift,-.12*shift)
+ head.rotation.set(.045*Math.sin(phase),-.54*body.rotation.y,0)
+ for(const {i,leg,shin,foot,arm,low} of actor.limbs){
+  const dx=.32*i-leg.position.x-.1*shift
+  const bend=Math.acos(clamp(Math.hypot(dx,h)/1.10,0,1))
   leg.position.y=body.position.y
-  leg.rotation.set(-Math.atan2(forward,Math.hypot(dx,down))-bend,0,Math.atan2(dx,down),'ZXY')
+  leg.rotation.set(-bend,0,Math.atan2(dx,h),'ZXY')
   shin.rotation.x=2*bend
   foot.quaternion.copy(shin.quaternion).invert().multiply(leg.quaternion.clone().invert())
-  foot.rotateX(.4*lift+.33*tuck+.27*jump)
-  const point=lead?0:reach
-  const pump=(lead?1:-1)*(.64*first+.52*second+.32*swing-.58*switchStep)
-  arm.rotation.set(-.08+pump,0,i*(.22+.16*lift+1.84*point+.49*switchStep),'ZXY')
-  low.rotation.x=-(.91-.66*pump+.66*switchStep)*(1-point)-.09
+  const wave=i<0&&((t>=15&&t<24)||(t>=32&&t<40)||(t>=56&&t<63))
+  arm.rotation.set(wave?-.52:.42,0,i*(wave?1.58+.45*Math.cos(phase):.28+.18*shift),'ZXY')
+  low.rotation.x=wave?-1.75:-.49
  }
 }
+// The 32 music beats cover all 64 half-beats in the original Blender take.
+// Ease from the longer pattern demo into the recorded pace by count five.
+function goodbyePose(u){
+ const demo=Math.max(0,-4-u)
+ const pose=2*u+(demo<1?demo*demo/2:demo-.5)
+ return Math.max(-13,Math.min(64-1/8,pose))
+}
 function performMove(actor,move,u){
- if(move==='smeeze')return smeezeMove(actor,u)
+ if(move==='byeByeBye'||move==='lastWave')return lastWaveMove(actor,goodbyePose(u))
  if(move==='floss')return flossMove(actor,u)
  if(move===0)actor.twoStep(u+.85)
  else demonstrate(u+8,actor,move)
@@ -3769,6 +3759,37 @@ function plazaDancers(dt){
   else rehearse(actor,i,plazaBeat)
  }
 }
+// Use the ensemble's existing warm-up clips during the pattern and count-in.
+// Keep the final transition on the same audio clock as the first scored step.
+function rivalMove(actor,opponent,move,u){
+ if(u>=0||!(opponent===1||opponent===2||opponent===4))return performMove(actor,move,u)
+ const phase=opponent===1?0:opponent===2?2:1
+ const ease=x=>x*x*(3-2*x)
+ const mix=ease(Math.max(0,1+u/.75))
+ if(!actor.rig){
+  // A slow connection may leave the procedural dancer on screen for the intro.
+  resetMove(actor)
+  actor.animate((u+phase)*pi/2,false,true)
+  if(mix>0){
+   const pose=actor.introPose??=jointsOf(actor).map(b=>({b,p:b.position.clone(),q:b.quaternion.clone()}))
+   for(const {b,p,q} of pose){p.copy(b.position);q.copy(b.quaternion)}
+   resetMove(actor)
+   performMove(actor,move,u*mix)
+   for(const {b,p,q} of pose){b.position.lerp(p,1-mix);b.quaternion.slerp(q,1-mix)}
+  }
+  return
+ }
+ if(mix>0){
+  // Sample the actual opening step, including each routine's start offset.
+  performMove(actor,move,u*mix)
+  playAction(actor,9,u+phase-.5,1-mix)
+  return
+ }
+ // Start with loose side steps, then settle into the groove as the music comes up.
+ const count=ease(Math.min(1,Math.max(0,(u+5)/2)))
+ playAction(actor,0,u+phase+.85)
+ playAction(actor,9,u+phase-.5,.36+.64*count)
+}
 function streetView(w,h,u){
  const tall=w<h,d=tall?Math.max(9,6.55*h/w):Math.max(5.85,10.6*h/w)
  // Ease into the matchup during the demo. Lock the camera for the spoken count and scoring.
@@ -3776,10 +3797,66 @@ function streetView(w,h,u){
  lens.position.set(-d*.22*arc,2.1-.76*arc,2+d*(1+.07*arc));lens.lookAt(0,1.26,2)
  lens.near=clamp(d-9,.15,2.9);lens.setViewOffset(w,h,tall?0:.196*w,tall?.204*h:0,w,h)
  performMove(cast[0],battleMoves[0],u)
- performMove(cast[battle],battleMoves[1],u)
+ rivalMove(cast[battle],battle,battleMoves[1],u)
  r.render(s,lens)
 }
-// Compose four bars in a shared key. Every rematch modulates and reshuffles the rhythm section.
+// All battle edits start on the first count-in beat. Longer cuts carry the
+// next four bars of the source recording. Choose only one version per song.
+const battleVersions={"86":[13,2,1],"90":[17],"94":[2,19],"97":[13],"102":[1,15],"105":[7,21],"112":[5,6,20,22],"115":[8],"120":[12]}
+// Solo themes stay out of studio lessons and seeded multiplayer rounds.
+const backpackSong={title:'Swish Swish',slug:'instrumental-swish-swish-snl',bpm:120,bars:4,rate:1}
+// One four-beat count-in plus eight scored bars at the recording's pulse.
+const deadFoolSong={title:'Bye Bye Bye',slug:'instrumental-bye-bye-bye',bpm:86.28,bars:8,rate:1}
+function signatureBattle(tracks,opponent,duel){
+ if(!tracks.length||duel)return null
+ return opponent===4?backpackSong:opponent===5?deadFoolSong:null
+}
+// Dedicated solo cuts. Use the nearest pitch-preserved version so the
+// original random BPM ranges stay intact without changing the shared pool.
+function rivalEdit(tracks,opponent,bpm){
+ if(!tracks.length||(opponent!==1&&opponent!==2))return null
+ const song=tracks[opponent===1?1:7]
+ const tempos=opponent===1?[86,90,94,100]:[105,110,115,120]
+ const tempo=tempos.reduce((a,b)=>Math.abs(bpm/b-1)<Math.abs(bpm/a-1)?b:a)
+ const extended=tempo!==song.bpm
+ return {...song,slug:extended?song.slug+'-'+tempo:song.slug,
+  bpm:tempo,bars:extended?8:song.bars,rate:bpm/tempo}
+}
+const recentBattleSongs=[]
+function battleSong(tracks,bpm,bars,seed){
+ if(!tracks.length)return null
+ const options=[]
+ for(const t of tracks){
+  let tempo=t.bpm
+  for(const [value,levels] of Object.entries(battleVersions)){
+   if(levels.includes(t.level)&&Math.abs(bpm/value-1)<Math.abs(bpm/tempo-1))tempo=Number(value)
+  }
+  if(Math.abs(bpm-tempo)*100>4*tempo)continue
+  const extended=tempo!==t.bpm||bars>t.bars
+  options.push({level:t.level,title:t.title,slug:extended?t.slug+'-'+tempo:t.slug,
+   bpm:tempo,bars:extended?8:t.bars,rate:bpm/tempo})
+ }
+ if(!options.length)throw Error('No matching battle edit')
+ if(seed!=null){
+  // Higher seed digits vary independently of the server's tempo and tap mask.
+  // Never use local listening history for a shared round.
+  const n=Math.floor(seed/(23*2*8))
+  return options[n%options.length]
+ }
+ const fresh=options.filter(t=>!recentBattleSongs.includes(t.level))
+ const pool=fresh.length?fresh:options.filter(t=>t.level!==recentBattleSongs.at(-1))
+ const pick=pool[Math.floor(Math.random()*pool.length)]||options[0]
+ recentBattleSongs.push(pick.level)
+ if(recentBattleSongs.length>2)recentBattleSongs.shift()
+ return pick
+}
+async function readEdit(audio,track){
+ const response=await fetch('/groove/music/'+track.slug+'.mp3',{signal:AbortSignal.timeout?.(12000)})
+ if(!response.ok)throw Error('Music unavailable')
+ const buffer=await audio.decodeAudioData(await response.arrayBuffer())
+ if(Math.abs(buffer.duration-(track.bars+(track.countStride??1))*240/track.bpm)>.075)throw Error('Incomplete edit')
+ return buffer
+}
 // One bar of eighth-note slots. Keep beat one clear after the count-in.
 const battleRanges=[{minBpm:84,maxBpm:100,minScore:70,maxScore:85},{minBpm:104,maxBpm:120,minScore:80,maxScore:95}]
 const previousTempo=[]
@@ -4160,15 +4237,21 @@ let countAudio
 function loadCount(ctx){
  return countAudio??=Promise.all(countWords.map(data=>ctx.decodeAudioData(Uint8Array.from(atob(data),c=>c.charCodeAt(0)).buffer)))
 }
-function musicalIntro(ctx,src,words,base,beat,bars,continuous=false){
- const start=base-4*beat
+function musicalIntro(ctx,src,words,base,beat,bars,continuous=false,countStride=1){
+ const countBeat=countStride*beat,start=base-4*countBeat
  const gain=ctx.createGain()
  gain.gain.setValueAtTime(.45,start)
  gain.gain.linearRampToValueAtTime(.45,base-.08)
  gain.gain.linearRampToValueAtTime(1,base)
  src.connect(gain).connect(ctx.destination)
- // A studio edit includes the preceding bar. One continuous source keeps
- // the spoken count-in, first scored downbeat and end on the same clock.
+ // Fade shorter rounds before cutting off the unused bars of a longer edit.
+ const end=base+bars*4*beat
+ if(continuous&&src.buffer.duration>(bars+countStride)*4*beat*(src.playbackRate?.value||1)+.1){
+  gain.gain.setValueAtTime(1,end-.08)
+  gain.gain.linearRampToValueAtTime(0,end)
+ }
+ // The complete music edits include their musical lead-in. Never loop
+ // the first half of a full-length theme or replay the spoken count.
  if(continuous)src.start(start)
  else{
   src.loop=true
@@ -4180,14 +4263,15 @@ function musicalIntro(ctx,src,words,base,beat,bars,continuous=false){
  const word=ctx.createBufferSource()
  word.buffer=buffer
  // The trimmed clips include gapless playback metadata.
- word.playbackRate.value=Math.max(1,buffer.duration/(beat*.96))
+ word.playbackRate.value=Math.max(1,buffer.duration/(countBeat*.96))
  word.connect(ctx.destination)
- word.start(start+index*beat)
- word.stop(start+(index+1)*beat)
+ word.start(start+index*countBeat)
+ word.stop(start+(index+1)*countBeat)
  })
 }
 async function lesson(i,opponent=0,tempo,duel=null,legend=null){
  const special=opponent===4||opponent===5
+ const signature=signatureBattle(instrumentals,opponent,duel)
  if(!duel&&!readyToDance(legend?30:opponent?15:10))return
  if(!opponent&&!duel&&!canPlayLesson(i))return lessons()
  delete box.dataset.browsing
@@ -4196,23 +4280,27 @@ async function lesson(i,opponent=0,tempo,duel=null,legend=null){
  if(ac)ac.close()
  const audio=ac=new AudioContext(),id=++run
  audio.resume()
- const [name,bpm,mask,hint,pass]=duel?[duel.nickname||'Dancer',tempo,battlePatterns[Math.floor(duel.seed/23)%2][Math.floor(duel.seed/46)%8],'Match the pattern',0]:opponent?[opponent===5?'Dead Fool':opponent===4?'Backpack':legend?.name??(opponent===1?"Nova":"Rio"),tempo??nextTempo(opponent),battlePattern(legend||special?2:opponent),"Listen to the pattern",0]:catalog[i],beat=60/bpm
- const bars=duel?.bars??(opponent||i<12?4:8)
+ const [name,bpm,mask,hint,pass]=duel?[duel.nickname||'Dancer',tempo,battlePatterns[Math.floor(duel.seed/23)%2][Math.floor(duel.seed/46)%8],'Match the pattern',0]:opponent?[opponent===5?'Dead Fool':opponent===4?'Backpack':legend?.name??(opponent===1?"Nova":"Rio"),signature?.bpm??tempo??nextTempo(special?2:opponent),battlePattern(legend||special?2:opponent),"Listen to the pattern",0]:catalog[i],beat=60/bpm
+ const bars=duel?.bars??signature?.bars??(opponent===5?deadFoolSong.bars:opponent||i<12?4:8)
  const times=[...mask.repeat(bars)].flatMap((bit,j)=>bit==='1'?[j/2]:[]),points=times.map(()=>null),hits=times.map(()=>null)
  box.innerHTML='<small>'+(opponent?'Dance Battle':moves[studio]+' · Level '+(i+1))+'</small><h2 id=cue>Loading…</h2><div id=meter>'+'<i></i>'.repeat(times.length)+'</div><button class=gold id=tap>Tap · Space</button><p id=feedback>'+hint+'</p><button id=quit>'+(opponent?'Leave battle':'Leave lesson')+'</button>'
  $('quit').onclick=()=>box.close()
- let music,words
+ let music,words,track
  try{
- if(sound)words=await loadCount(audio)
- if(opponent)music=compose(audio,beat,bars,duel?.seed)
- else{
+ track=signature??(duel?null:rivalEdit(instrumentals,opponent,bpm))
+ if(!track)track=opponent?battleSong(instrumentals,bpm,bars,duel?.seed):instrumentals[i]
+ async function loadMusic(){
+  if(track)return readEdit(audio,track)
+  if(opponent)return compose(audio,beat,bars,duel?.seed)
   const response=await fetch('/groove/music/'+catalog[i][5]+'.mp3')
-  if(!response.ok)throw Error('Studio music unavailable')
-  music=await audio.decodeAudioData(await response.arrayBuffer())
-  if(instrumentals[i]&&Math.abs(music.duration-(bars+1)*4*beat)>.075)throw Error('Incomplete studio edit')
+  return audio.decodeAudioData(await response.arrayBuffer())
  }
+ [music,words]=await Promise.all([loadMusic(),sound?loadCount(audio):null])
  }catch{
- if(id===run){countAudio=null;if(duel){box.close();toast("Audio unavailable. Battle closed.")}else if(legend||special){box.close();toast("Audio unavailable")}else if(opponent)interact(opponent);else lessons()}
+ if(id===run){countAudio=null;if(duel){
+  // Keep the same round and seed on a network retry. No taps were scored.
+  duelPanel('inDuel','Music unavailable','Check your connection and retry this round.','Retry music',()=>lesson(i,opponent,tempo,duel))
+ }else if(legend||special){box.close();toast("Audio unavailable")}else if(opponent)interact(opponent);else lessons()}
  return
  }
  if(id!==run||!box.open)return
@@ -4234,26 +4322,28 @@ async function lesson(i,opponent=0,tempo,duel=null,legend=null){
  if(special){
   const base=cast[opponent].base
   base.position.set(opponent===5?1.08:1.43,0,2);base.rotation.y=-.21
-  battleMoves[1]=opponent===5?'smeeze':'floss'
+  battleMoves[1]=opponent===4?'floss':signature?'byeByeBye':'lastWave'
  }
  if(duel){battleMoves=[duel.seed%6,(duel.seed+1+Math.floor(duel.seed/6)%5)%6];if(!duel.sender)battleMoves.reverse()}
  resetMove(cast[0]);resetMove(cast[battle])
  $('quit').setAttribute('aria-label','Leave battle')
- box.querySelector('small').textContent=(duel?formatName(duel.format)+' · '+bars+' bars · Round '+(duel.wins+duel.losses+1):'Street battle')+' · '+bpm+' BPM'
+ box.querySelector('small').textContent=(duel?formatName(duel.format)+' · '+bars+' bars · Round '+(duel.wins+duel.losses+1):opponent===5?'Dead Fool · '+bars+' bars':'Street battle')+' · '+bpm+' BPM'
  $('feet').replaceChildren(...battleMoves.map((move,n)=>{
  const tag=document.createElement('span'),label=document.createElement('small')
  tag.textContent=n?name:'You'
- label.textContent=move==='floss'?'Floss':move==='smeeze'?'Smeeze':moves[move]
+ label.textContent=move==='floss'?'Floss':move==='byeByeBye'?'Bye Bye Bye':move==='lastWave'?'Last Wave':moves[move]
  tag.append(label)
  return tag
  }))
  cast[0].base.visible=cast[opponent].base.visible=true
  you.base.visible=npcs[0].base.visible=npcs[1].base.visible=false
  }else{coach.base.visible=studio!==0;teacher.base.visible=studio===0;you.base.visible=npcs[2].base.visible=false}
- const lead=8,base=audio.currentTime+.25+lead*beat,src=audio.createBufferSource()
+ const countStride=track?.countStride??1,countBeats=4*countStride
+ const lead=4+countBeats,base=audio.currentTime+.25+lead*beat,src=audio.createBufferSource()
  danceClock=()=> (audio.currentTime-base)/beat
  src.buffer=music
- if(sound&&words)musicalIntro(audio,src,words,base,beat,bars,!opponent&&!!instrumentals[i])
+ if(track?.rate)src.playbackRate.value=track.rate
+ if(sound&&words)musicalIntro(audio,src,words,base,beat,bars,!!track,countStride)
  const countBadge=document.createElement('div')
  countBadge.id='countIn';countBadge.hidden=true
  box.append(countBadge)
@@ -4287,7 +4377,10 @@ async function lesson(i,opponent=0,tempo,duel=null,legend=null){
  function step(){
  if(run!==id||!box.open)return
  let u=(audio.currentTime-base)/beat,k=Math.floor(u*2)
- if(u>=-4&&guide.isConnected)guide.remove()
+ if(u>=-countBeats&&guide.isConnected)guide.remove()
+ if(opponent===5&&u>=0&&u<bars*4&&Math.floor(k/8)!==Math.floor(last/8)){
+  box.querySelector('small').textContent='Dead Fool · Bar '+(1+Math.floor(u/4))+'/'+bars+' · '+bpm+' BPM'
+ }
  shown.push({at:performance.now(),u})
  if(shown.length>32)shown.shift()
  while(expired<times.length&&u-times[expired]>.4000000005){
@@ -4343,16 +4436,16 @@ async function lesson(i,opponent=0,tempo,duel=null,legend=null){
  $('back').textContent=onward?'Explore on My Own':'Levels'
  $('back').onclick=onward?explore:lessons;return}
  if(last!==k&&k>=-lead*2){last=k;let j=(k+lead*2)%8
- const counting=k>=-8&&k<0
+ const counting=k>=-2*countBeats&&k<0
  countBadge.hidden=!counting
  if(counting){
- const n=9+Math.floor(k/2)
+ const n=9+Math.floor(k/(2*countStride))
  if(countBadge.textContent!==String(n)){
  countBadge.textContent=n
  if(!matchMedia('(prefers-reduced-motion: reduce)').matches)countBadge.animate([{transform:'scale(1.15)'},{transform:'scale(1)'}],{duration:170})
  }
  $('feedback').textContent='Get ready'
- }else if(k<0)$('feedback').textContent='Listen to the pattern'
+ }else if(k<0)$('feedback').textContent=opponent&&track?'♫ '+track.title:'Listen to the pattern'
  if(!opponent)$('feet').textContent=studio?moves[studio]:['Step right','Together','Step left','Together'][Math.floor((k+lead*2)/2)%4]
  if(k===0&&points[0]==null)$('feedback').textContent='Tap on the line'
  $('cue').textContent=counting?'Count in':(k<0?'Listen · ':'Bar '+(1+Math.floor(k/8))+' · ')+(j%2?'&':j/2+1)
@@ -4894,12 +4987,13 @@ function challengeFlux(){
   const left=remaining.size
   popup('Backpack · '+(left?left+' question'+(left===1?'':'s')+' left':'Chat complete'),'The Floss',answer?.[1]||'I’m Backpack! Ask me two questions or challenge me to four bars. I score 80–95.','Battle · 15 stamina',()=>{
    if(club){stopMusic();change(false)}
-   lesson(0,4,nextTempo(2))
+   lesson(0,4)
   })
   const list=document.createElement('div')
   list.className='fluxChat'
   const credit=document.createElement('small')
-  credit.textContent='A fictional retelling of the Backpack Kid’s story.'
+  const song=signatureBattle(instrumentals,4)
+  credit.textContent=(song?'♫ '+song.title+' · Katy Perry (Live on SNL) · '+song.bpm+' BPM. ':'')+'A fictional retelling of the Backpack Kid’s story.'
   credit.style.cssText='font:12px/1.35 system-ui;letter-spacing:normal;text-transform:none;color:#cbc3dd'
   list.append(credit)
   if(answer){
@@ -4972,13 +5066,14 @@ for(const {arm,low,leg,shin,foot,i} of deal.limbs){
 tailor(deal.jacketFit,carbon,[[.024,.272,.188],[.112,.27,.18]])
 B(deal.jacketFit,visorTrim,0,.068,.19,.101,.041,.012,true)
 cast.push(deal)
-// GD20 packs the Blender rig as three material batches and an eight-beat pose loop.
+// Clip units are half-beats. Only the dance loops in town, excluding the intro.
 // Vertices are bone-local. Each pose is absolute, so no rest transforms are needed.
 function decodeDealRig(bytes){
+ const samples=8,introFrames=13*samples,danceFrames=64*samples
  const v=new DataView(bytes),word=i=>v.getUint32(i,true)
  const count=word(4),joints=word(8),frames=word(12),groups=[word(16),word(20),word(24)]
  const total=groups.reduce((a,b)=>a+b,0)
- if(word(0)!==0x30324447||!count||count>65535||!frames||!joints||28+13*count+2*total+14*joints*frames!==bytes.byteLength)throw Error('Invalid dancer asset')
+ if(word(0)!==0x30324447||!count||count>65535||frames!==introFrames+danceFrames||joints!==15||28+13*count+2*total+14*joints*frames!==bytes.byteLength)throw Error('Invalid dancer asset')
  let cursor=28
  const short=()=>{cursor+=2;return v.getInt16(cursor-2,true)}
  const g=new T.BufferGeometry()
@@ -5044,8 +5139,9 @@ function decodeDealRig(bytes){
   return joints
  })
  function pose(u,travel=0,mix=0){
-  const frame=((u%8+8)%8)*frames/8,i=Math.floor(frame),t=frame-i
-  const a=poses[i%frames],b=poses[(i+1)%frames]
+  const frame=u<0?Math.max(0,introFrames+u*samples):introFrames+(u*samples)%danceFrames
+  const i=Math.floor(frame),t=frame-i
+  const a=poses[i],b=poses[i+1]??poses[introFrames]
   const f=travel/strideLength%1*steps.length,j=Math.floor(f)
   for(let k=0;k<joints;k++){
    const bone=bones[k]
@@ -5079,9 +5175,10 @@ dealTag.style.setProperty('--c','#ff6b74')
 dealTag.hidden=true
 $('labels').append(dealTag)
 function challengeDeal(){
- popup('Groove District 2.0 · 4 bars','Dead Fool','Catch my Smeeze on the landing. I score 80–95.','Battle · 15 stamina',()=>{
+ const song=signatureBattle(instrumentals,5)
+ popup('Groove District 2.0 · '+deadFoolSong.bars+' bars','Dead Fool',song?'♫ '+song.title+' · *NSYNC<br>Eight bars. I score 80–95.':'Think you can keep up through the Last Wave? I score 80–95.','Battle · 15 stamina',()=>{
   if(club)change(false)
-  lesson(0,5,nextTempo(2))
+  lesson(0,5)
  })
 }
 dealTag.onclick=challengeDeal
@@ -5105,11 +5202,11 @@ function updateDeal(dt){
  deal.travel=(deal.travel||0)+distance
  const walking=moving||(snap&&v.walking)
  deal.walkMix=snap?+walking:(deal.walkMix||0)+(+walking-(deal.walkMix||0))*(1-Math.exp(-dt*19))
- // Complete whole dance loops at each stop. The battle always uses the audio clock.
- const u=v.walking?0:v.elapsed*8*Math.max(1,Math.round(v.wait*1.85/8))/v.wait
+ // Feature different phrases at each stop without rushing the routine.
+ const u=v.walking?0:[0,16,31,39][Math.round(v.wait)%4]+v.elapsed*1.9
  if(deal.blender)deal.blender(u,deal.travel,deal.walkMix)
  else if(walking){deal.body.parent.position.x=0;deal.animate(deal.travel*pi/1.18,true,false,1)}
- else smeezeMove(deal,u)
+ else lastWaveMove(deal,u)
  if(box.open||Math.hypot(pos.x-x,pos.z-z)>14||blocks.some(b=>crosses(pos,base.position,b)))return
  const screen=new V(x,3.12,z).project(cam)
  if(Math.abs(screen.x)>.94||Math.abs(screen.y)>.78||Math.abs(screen.z)>1)return

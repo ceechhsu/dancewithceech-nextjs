@@ -18,34 +18,44 @@ function publicLabels(source:string){
 }
 // Production beta and the isolated homepage preview use the same gift flow.
 const welcomeActive=(beta:boolean)=>beta||process.env.GROOVE_HOME_PREVIEW==='1'
-const compressedMeshes=new Set(['ensemble.bin','sprague.bin','town.bin','derby.bin','tophat.bin','tinsley.bin'])
-// A clean source checkout has only the original loops. Never select a partial pack.
+const compressedMeshes=new Set(['deal.bin','ensemble.bin','sprague.bin','town.bin','derby.bin','tophat.bin','tinsley.bin'])
+// Only the approved cuts can be served. A checkout without the full set
+// uses the original loops and generated beats for both sides of a battle.
+const studioSlugs=Array.from({length:24},(_,i)=>'instrumental-'+String(i+1).padStart(2,'0'))
+const battleSlugs=[
+ '01-102','01-86','01-92','02-100','02-86','02-90',
+ '02-94','03-108','04-116','05-112','05-118','06-112',
+ '06-120','07-105','07-110','08-105','08-110','08-115',
+ '08-120','09-112','10-112','11-114','12-114','12-120',
+ '13-86','13-97','15-102','17-90','19-94','20-112',
+ '21-105','22-112','bye-bye-bye','swish-swish-snl',
+].map(id=>'instrumental-'+id)
+const musicFiles=new Set([...studioSlugs,...battleSlugs].map(slug=>'music/'+slug+'.mp3'))
 let packagedCuts: Promise<string | null> | undefined
 function studioPlaylist(beta:boolean) {
  if (beta ? process.env.GROOVE_STUDIO_INSTRUMENTALS==='0' : process.env.GROOVE_INSTRUMENTALS_PREVIEW!=='1') return null
  return packagedCuts ??= (async()=>{
   const dir=path.join(process.cwd(),'district')
   const cuts=JSON.parse(await readFile(path.join(dir,'studio-cuts.json'),'utf8'))
-  if(!Array.isArray(cuts)||cuts.length!==24)return null
-  const ready=await Promise.all(cuts.map(async({slug,level},i)=>
-   level===i+1 && slug==='instrumental-'+String(level).padStart(2,'0') &&
-   (await stat(path.join(dir,'music',slug+'.mp3'))).size>0))
-  if(!ready.every(Boolean))return null
+  if(!Array.isArray(cuts)||cuts.length!==studioSlugs.length||
+     !cuts.every(({slug,level},i)=>level===i+1&&slug===studioSlugs[i]))return null
+  const sizes=await Promise.all(Array.from(musicFiles,file=>stat(path.join(dir,file))))
+  if(sizes.some(s=>!s.isFile()||!s.size))return null
   return JSON.stringify(cuts).replaceAll('<','\\u003c')
  })().catch(()=>null)
 }
 async function asset(file:string,req:Request,beta:boolean,guest=false){
- if(/^music\/instrumental-/i.test(file)&&(!/^music\/instrumental-(0[1-9]|1\d|2[0-4])\.mp3$/.test(file)||!await studioPlaylist(beta)))return error(404)
+ if(/^music\/instrumental-/i.test(file)&&(!musicFiles.has(file)||!await studioPlaylist(beta)))return error(404)
  if(!beta&&req.method==='GET'&&/^hall-preview\/(lockers\.webp|(?:rock-steady-crew|electric-boogaloos|elite-force-crew)\.jpg)$/.test(file)){
   const photo=await readFile(path.join(process.cwd(),'district',file)).catch(()=>null)
   return photo?new Response(new Uint8Array(photo),{headers:{...headers,'Content-Type':file.endsWith('.webp')?'image/webp':'image/jpeg'}}):error(404)
  }
- if(req.method!=='GET'||(!compressedMeshes.has(file)&&! /^(index\.html|city\.js|activity\.js|deal\.bin|(?:streets|facades)\.webp|three\.js|three-license\.txt|music\/[\w-]+\.mp3)$/.test(file)))return error(404)
+ if(req.method!=='GET'||(!compressedMeshes.has(file)&&! /^(index\.html|city\.js|activity\.js|(?:streets|facades)\.webp|three\.js|three-license\.txt|music\/[\w-]+\.mp3)$/.test(file)))return error(404)
  const data=await readFile(path.join(process.cwd(),'district',file)).catch(()=>null)
  if(!data)return error(404)
  if(file.endsWith('.webp'))return new Response(new Uint8Array(data),{headers:{...headers,'Content-Type':'image/webp'}})
  if(compressedMeshes.has(file))return new Response(new Uint8Array(data),{headers:{...headers,'Content-Type':'application/octet-stream','Content-Encoding':'gzip'}})
- const type=file==='deal.bin'?'application/octet-stream':file.endsWith('.mp3')?'audio/mpeg':file.endsWith('.js')?'text/javascript':file.endsWith('.txt')?'text/plain':'text/html'
+ const type=file.endsWith('.mp3')?'audio/mpeg':file.endsWith('.js')?'text/javascript':file.endsWith('.txt')?'text/plain':'text/html'
  if(file==='index.html'||file==='city.js'){
   let source=data.toString('utf8')
   if(!beta&&file==='index.html')source=source.replace('<meta charset','<meta name="groove-test-shop"><meta charset')

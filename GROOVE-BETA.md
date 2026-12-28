@@ -35,8 +35,10 @@ To disable the beta, remove GROOVE_BETA_ENABLED and redeploy or restore the prev
 
 Set the server-only production variable `GROOVE_OWNER_UNLIMITED_COINS` to `1` and redeploy to waive coin costs for the sole verified owner. Set it to `0` and redeploy to end the grant. Refresh an open game after either change. Claimed items remain owned, and previously earned coins and debits stay intact. Claims do not count as sales. Cash items and progression rewards keep their normal requirements.
 
-## Studio music
+## Studio and battle music
 
-The 24 edited MP3s are deployment assets outside the public Git repository. For a production build include the exact files from the studio release working copy in `district/music/instrumental-01.mp3` through `instrumental-24.mp3`. Keep the original WAVs and the audition page out of the deployment. The chart order and credits live in `district/studio-cuts.json`. Each file starts with four beats of music for the count-in.
+Production uses 58 edited MP3s in `district/music`. The pack includes 24 studio tracks, 32 tempo and length variations, and the two signature battle edits. These files stay outside the public Git repository. Use the full pack from the release working copy for deployments. The chart order and credits live in `district/studio-cuts.json`. Each edit starts with four musical beats for the count-in. Keep the source recordings and audition page out of the deployment.
 
-Deploy with the Vercel CLI using `--prod --skip-domain` and the linked production project. Before promotion, confirm that the guest page includes 24 tracks in `#studioCuts`, all 24 guest music responses match the edits, and the guest listening page returns 404. A checkout without the full set uses the original lesson loops. Setting `GROOVE_STUDIO_INSTRUMENTALS=0` at deployment also restores those loops. Preview deployments opt in with `GROOVE_INSTRUMENTALS_PREVIEW=1`.
+Run `node district-check.cjs` with the pack present to check every battle selection for guest and signed-in routes. Check the production build with the Vercel CLI using `--prod --skip-domain` and the linked production project. Before promotion, confirm that the guest page includes 24 tracks in `#studioCuts`, all 58 guest MP3s match the tested edits, `/groove/guest/deal.bin` decodes as gzip, and the guest listening page returns 404. Confirm the production domain stays on the verified deployment after pushing to main.
+
+A checkout without the full set uses the original lesson loops and generated battle music. Setting `GROOVE_STUDIO_INSTRUMENTALS=0` at deployment also restores that fallback. Preview deployments opt in with `GROOVE_INSTRUMENTALS_PREVIEW=1`.

@@ -17,7 +17,7 @@ test('Flux stays in the district, visits the patio and club, and walks clear of 
  assert.equal(stops.size,2)
 })
 test('Backpack offers two fresh questions per chat, then one, then only battle or exit',()=>{
- const script=src.slice(src.indexOf('const fluxSources='),src.indexOf('fluxTag.onclick=challengeFlux'))
+ const script=src.slice(src.indexOf('const backpackSong='),src.indexOf('const recentBattleSongs='))+src.slice(src.indexOf('const fluxSources='),src.indexOf('fluxTag.onclick=challengeFlux'))
  const box={open:false},go={before(el){list=el}},back={}
  const document={createElement:tag=>({tag,style:{},isConnected:true,children:[],append(child){this.children.push(child)}})}
  let list,mark,answer,battle,seed=7
@@ -27,14 +27,17 @@ test('Backpack offers two fresh questions per chat, then one, then only battle o
   for(const child of list?.children??[])child.isConnected=false
   mark=label;answer=desc;battle=cta
  }
- const {open,questions,sources}=Function('document','$','box','popup','Math',script+';return {open:challengeFlux,questions:fluxQuestions,sources:fluxSources}')(
-  document,id=>({go,back})[id],box,popup,{floor:Math.floor,random})
+ const tracks=[]
+ const {open,questions,sources}=Function('document','$','box','popup','Math','instrumentals',script+';return {open:challengeFlux,questions:fluxQuestions,sources:fluxSources}')(
+  document,id=>({go,back})[id],box,popup,{floor:Math.floor,random},tracks)
  const choices=()=>list.children.filter(el=>el.tag==='button')
  const seen=new Set()
  let prior=[]
  for(let i=0;i<40;i++){
   box.open=false
+  if(i===20)tracks.push({})
   open()
+  assert.equal(list.children[0].textContent.includes('Swish Swish'),i>=20)
   const pair=choices(),labels=pair.map(b=>b.textContent)
   assert.equal(pair.length,2)
   assert.equal(new Set(labels).size,2)

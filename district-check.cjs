@@ -117,8 +117,8 @@ assert.match(await (await req(undefined,'guest')).text(),/groove-test-shop/)
 assert.equal((await req(undefined,'guest/hall-preview/lockers.webp')).status,200)
 assert.match(await (await req(undefined,'guest')).text(),/guest\/city.js/)
 assert.match(await (await req(undefined,'guest/city.js')).text(),/guest\/music\/district.mp3/)
-for(const file of ['three.js','deal.bin','streets.webp','facades.webp','music/district.mp3','music/1970.mp3'])assert.equal((await req(undefined,'guest/'+file)).status,200)
-for(const file of ['town.bin','ensemble.bin','sprague.bin','derby.bin','tophat.bin','tinsley.bin']){
+for(const file of ['three.js','streets.webp','facades.webp','music/district.mp3','music/1970.mp3'])assert.equal((await req(undefined,'guest/'+file)).status,200)
+for(const file of ['deal.bin','town.bin','ensemble.bin','sprague.bin','derby.bin','tophat.bin','tinsley.bin']){
  const res=await req(undefined,'guest/'+file)
  assert.equal(res.status,200,file)
  assert.equal(res.headers.get('content-type'),'application/octet-stream',file)
@@ -201,24 +201,34 @@ const signedBeta=await (await req(undefined,'index.html')).text()
 assert.match(signedBeta,/groove-welcome/)
 assert.doesNotMatch(signedBeta,/groove-test-shop/)
 const studioTracks=require('./district/studio-cuts.json')
-const hasPack=studioTracks.every(t=>fs.existsSync('district/music/'+t.slug+'.mp3'))
+// Exhaust the same choices available to solo and multiplayer battles.
+const city=fs.readFileSync('district/city.js','utf8')
+const picker=Function(city.slice(city.indexOf('const battleVersions='),city.indexOf('async function readEdit('))+';return {battleSong,rivalEdit,signatureBattle}')()
+const slugs=new Set(studioTracks.map(t=>t.slug))
+for(const id of [4,5])slugs.add(picker.signatureBattle(studioTracks,id).slug)
+for(let bpm=84;bpm<=120;bpm++){
+ for(const bars of [4,8])for(let n=0;n<24;n++)slugs.add(picker.battleSong(studioTracks,bpm,bars,n*23*2*8).slug)
+ if(bpm<=100||bpm>=104)slugs.add(picker.rivalEdit(studioTracks,bpm<=100?1:2,bpm).slug)
+}
+assert.equal(slugs.size,58)
+const hasPack=[...slugs].every(slug=>fs.existsSync('district/music/'+slug+'.mp3'))
 for(const prefix of ['','guest/']){
  const home=await (await req(undefined,prefix+'index.html')).text()
  const playlist=home.match(/<script type="application\/json" id="studioCuts">([\s\S]*?)<\/script>/)
  if(hasPack){
   assert.deepEqual(JSON.parse(playlist[1]),studioTracks)
-  for(const t of studioTracks){
-   const clip=await req(undefined,prefix+'music/'+t.slug+'.mp3')
+  for(const slug of slugs){
+   const clip=await req(undefined,prefix+'music/'+slug+'.mp3')
    assert.equal(clip.status,200)
    assert.equal(clip.headers.get('Content-Type'),'audio/mpeg')
-   assert.deepEqual(Buffer.from(await clip.arrayBuffer()),fs.readFileSync('district/music/'+t.slug+'.mp3'))
+   assert.deepEqual(Buffer.from(await clip.arrayBuffer()),fs.readFileSync('district/music/'+slug+'.mp3'))
   }
  }else assert.equal(playlist,null)
- for(const path of ['listen','studio-listen.html','studio-cuts.json','music/instrumental-25.mp3'])assert.equal((await req(undefined,prefix+path)).status,404)
+ for(const path of ['listen','studio-listen.html','studio-cuts.json','music/instrumental-25.mp3','music/instrumental-01-500.mp3','music/instrumental-demo.mp3'])assert.equal((await req(undefined,prefix+path)).status,404)
 }
 process.env.GROOVE_STUDIO_INSTRUMENTALS='0'
 assert.doesNotMatch(await (await req(undefined,'guest')).text(),/studioCuts/)
-assert.equal((await req(undefined,'guest/music/instrumental-01.mp3')).status,404)
+for(const slug of slugs)assert.equal((await req(undefined,'guest/music/'+slug+'.mp3')).status,404)
 delete process.env.GROOVE_STUDIO_INSTRUMENTALS
 assert.deepEqual(await (await req({action:'claim'},'welcome',guestCookie)).json(),{item:'neon',saved:true,signed:true})
 const importSave={ownerKey:testKey,revision:0,state:empty,importWelcome:true}
