@@ -17,7 +17,7 @@ function game(stamina=true,available=true){
  })
  const els={},$=id=>els[id]??=node()
  const env={
-  instrumentals:tracks,log,$,careerData:{ghosts:[{...demo,house:true,id:"practice-nova"}]},document:{createElement:node},
+  instrumentals:tracks,rivalTracks:tracks,log,$,careerData:{ghosts:[{...demo,house:true,id:"practice-nova"}]},document:{createElement:node},
   box:$('box'),streetAudio:{pause(){}},quiet(){},readyToDance:cost=>stamina&&cost===15,
   AudioContext:class{currentTime=0;resume(){} createBufferSource(){return {}}},
   activity:{count:key=>log.activity.push(key)},requestAnimationFrame:f=>{log.step=f},

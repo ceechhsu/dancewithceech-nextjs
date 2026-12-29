@@ -13,7 +13,7 @@ function fixture(studio){
  return {...create(studio,(action,level)=>new Promise(resolve=>pending.push({action,level,resolve}))),pending}
 }
 test('studio Top 10 addresses all four lessons and ignores other studios',async()=>{
- for(let studio=0;studio<6;studio++){
+ for(let studio=0;studio<9;studio++){
   const board=fixture(studio)
   board.showRank(studio*4-1)
   board.showRank(studio*4+4)

@@ -6,6 +6,55 @@ Run `python bake.py` with bpy 4.5 from this directory to rebuild the project and
 
 The snapshot holds the original wardrobe surfaces, pose reference tracks, neutral joint transforms and fitted presets. The bake reduces geometry, preserves dye indices, blends the waist to the thighs, corrects ground contact and loop seams and samples the Blender actions. Keep partKey in city.js in sync with captured surface IDs. Run node --test tests/groove-ensemble.cjs from the project root to validate the asset. If a new part or library is unavailable the renderer keeps the original dancer for that outfit.
 
+## Top Rock
+
+The **Top-Rock.blend** action runs once across all eight bars of Levels 25–28.
+Its 512 poses follow the lead dancer in *Old School Dictionary / Sections /
+22 - Top Rock to Music* from 00:20.00 to 00:38.82 at 102 BPM. The first nine
+frames play during the count-in to align the first foot plant with beat one.
+The same clock drives the choreography and both lanes. The exit eases out.
+
+With Blender 4.5's bpy and NumPy installed, run `python art/ensemble/toprock.py`
+from the project root. The script opens the ensemble, saves a separate
+Blender file and exports the evaluated action to `district/toprock.bin`.
+Save manual Blender edits separately before rebuilding.
+
+`toprock-motion.npz` contains the fitted and corrected upper-body curves at 16
+samples per beat (yaw/pitch/roll, gaze, right upper and lower arm directions,
+then left upper and lower arm directions). The foot plants, kicks, turn and
+hip path are keyed in the script. The dancer stays inside the two-hand stage.
+Only the compressed action is served to these practice levels.
+
+## Tutting
+
+Levels 29–32 use `Tutting.blend`, an eight-bar study of the lead dancer in
+*Old School Dictionary / Sections / 43 - Tutting*, 01:03.00–01:21.24.
+The first 1.78 beats play over the count-in. The hands and feet follow
+the lesson clock, holding the final shape instead of looping.
+The reference video and audio stay outside the game.
+
+Run `python art/ensemble/tutting.py` with Blender 4.5 bpy and NumPy installed.
+This rebuilds the separate Blender file from the ensemble and writes
+`district/tutting.bin`. The first 13 channels use the ensemble action format.
+Two extra wrist quaternions (right then left, packed signed 16-bit XYZW per
+sample) follow all 512 body samples. Only the stage player's skeleton needs
+these joints. Leave their indices at 13 and 14. Verify the export with
+`node --test tests/groove-tutting.cjs tests/groove-toprock.cjs`.
+
+## Party Machine
+
+Levels 33–36 use `Party-Machine.blend`. The source is the lead dancer in
+*New School Dictionary / landscape / Party Machine*, 00:20.00–00:37.55
+(32 beats at 0.5484 seconds per beat). The first beat falls about 0.09 beats
+after the cut. Align that beat with the start of play and keep the existing
+lesson tempos. During the two close-ups, the lower body follows the matching
+steps from full-body shots. Each phrase has its own arm and travel accents.
+
+Run `python art/ensemble/party_machine.py` with Blender 4.5 bpy and NumPy.
+It writes the Blender study and `district/partymachine.bin` using the same
+15-joint layout as Tutting. The game loads only the motion data on demand.
+Check the export with `node --test tests/groove-party-machine.cjs`.
+
 ## Shop wardrobe
 
 Open Groove-Wardrobe.blend in Blender 4.5. The shop pieces are laid out on a display rack. Their origins are local to the matching head, foot, torso or arm bone. Keep the object transforms intact and edit the mesh in Edit Mode. The black hat meshes supply the geometry for every colour. The coloured copies are visual references. Material slot numbers are the runtime fabric indices.

@@ -49,7 +49,55 @@ export const studioCharts: [number,string][] = [
   [112, "11001110"],
   [114, "11100110"]
 ]
-export function studioScore(level:number,taps:unknown) {
+// Keep the original song catalog separate. The new studios reuse its eight-bar
+// cuts, and changing the catalog length would alter seeded multiplayer songs.
+const handCharts=[
+  {counts:'LRLR',track:13},{counts:'LRLB',track:17},{counts:'LLBB',track:21},{counts:'RRBB',track:18},
+  {counts:'L-LRL-B-',track:19},{counts:'R-RLR-B-',track:15},{counts:'L-LRL-BR',track:11},{counts:'R-RLR-BL',track:24},
+  {counts:'LRLRL-BR',track:1},{counts:'RLRLR-BL',track:3},{counts:'LRLRLRBR',track:10},{counts:'RLRLRLBL',track:9}
+]
+export function handChart(level:number,extendedStudios:boolean) {
+  return extendedStudios&&Number.isInteger(level)?handCharts[level-studioCharts.length]:undefined
+}
+
+// The client records only accepted notes and extra taps on rests, in beats.
+// Rejudge each lane independently. A chord contributes two notes to the
+// score but occupies one time slot in the daily-mission record.
+export function handPerformance(counts:string,taps:unknown) {
+  if(!taps||typeof taps!=='object'||Array.isArray(taps)||Object.keys(taps).length!==2)return null
+  const steps=counts.length/4
+  let total=0,possible=0
+  const hits=new Set<number>()
+  for(const side of ['L','R']){
+    const lane=(taps as Record<string,unknown>)[side]
+    if(!Array.isArray(lane)||lane.length>counts.length*8)return null
+    const targets=[...counts.repeat(8)].flatMap((mark,i)=>mark===side||mark==='B'?[i/steps]:[])
+    possible+=targets.length
+    const used=new Set<number>()
+    let previous=-1
+    for(const tap of lane){
+      if(typeof tap!=='number'||!Number.isFinite(tap)||tap<previous)return null
+      previous=tap
+      const nearest=targets.reduce((a,b)=>Math.abs(b-tap)<Math.abs(a-tap)?b:a)
+      const error=Math.abs(Math.round((tap-nearest)*1e9)/1e9)
+      if(error<=.4&&!used.has(nearest)){
+        used.add(nearest)
+        hits.add(nearest)
+        total+=error<.1?100:Math.round(100-error*205)
+        continue
+      }
+      const rest=Math.round(tap*steps)/steps
+      if(rest<0||rest>=32||Math.abs(tap-rest)>.4000000005||targets.includes(rest)||used.has(rest))return null
+      used.add(rest)
+      possible++
+    }
+  }
+  return {score:Math.round(total/possible),hits:[...hits].sort((a,b)=>a-b)}
+}
+
+export function studioScore(level:number,taps:unknown,extendedStudios=false) {
+  const chart=handChart(level,extendedStudios)
+  if(chart)return handPerformance(chart.counts,taps)?.score??null
   if(!Number.isInteger(level)||!studioCharts[level]||!Array.isArray(taps))return null
   return tapScore(studioCharts[level][1],level<12?4:8,taps)
 }

@@ -89,11 +89,13 @@ function mergeGuest(account,local,outfit){
  if(account.shopSpent!==undefined)merged.shopSpent=account.shopSpent
  return merged
 }
-// IDs 0–5 are the studio indices. March is always available.
+// Keep the original move IDs in older saves. 6 is March, 7 and 8 are
+// battle rewards, and the next studio moves begin at 9.
 function canDance(data,id){
  if(id===6)return true
  if(id===7||id===8)return !!data.rivalWins?.includes(id-3)
- return Number.isInteger(id)&&id>=0&&id<6&&[0,1,2,3].every(n=>data.passes.includes(4*id+n))
+ const studio=id>=9?id-3:id
+ return Number.isInteger(id)&&id>=0&&id<=11&&[0,1,2,3].every(n=>data.passes.includes(4*studio+n))
 }
 function activeDance(data){
  return canDance(data,data.style.dance)?data.style.dance:6
@@ -189,7 +191,7 @@ async function start(){
   if(!res.ok)throw Error('Progress unavailable')
   return res.json()
  }
- let paused=false,signingOut=false
+ let paused=false,signingOut=false,handSession=null
  function gate(title,detail,button){
   const modal=document.createElement('dialog')
   modal.innerHTML='<h2></h2><p></p><button></button><br><a href="/" style="color:#82ffe0">Return home</a>'
@@ -264,6 +266,7 @@ async function start(){
   if(paused)return
   activity?.stop()
   paused=true
+  handSession?.dispose()
   tour?.silence()
   clearTimeout(nextPoll)
   window.onkeydown=null
@@ -418,7 +421,7 @@ function readyToDance(cost){
  popup('Stamina · '+cost+' needed','Time for a break','Rest to regain 1 stamina every 6 seconds, even away from the game. A free café snack restores 40.','Go to Groove Café',()=>{
   box.close();goalStudio=null
   if(room)change(false)
-  const [x,z]=stops[8]
+  const [x,z]=marketStops[0]
   navigate({x,z,arrive:cafe},true)
  })
  $('back').textContent='Rest here'
@@ -440,7 +443,7 @@ s.fog=new T.FogExp2(0x76628d,.013)
 s.add(new T.HemisphereLight(0xddeaff,0x9286c4,1.74))
 const sun=new T.DirectionalLight(0xffdcaa,2.1);sun.position.set(-9,15,7);s.add(sun)
 
-const world=new T.Group();s.add(world)
+const world=new T.Group(),studioScene=new T.Group();s.add(world,studioScene)
 const cube=new T.BoxGeometry(),ball=new T.SphereGeometry(.5,18,12),tube=new T.CylinderGeometry(.5,.5,1,16),mat=new Map()
 const mint='#46ffdf',gold='#ffcc38',navy='#211937',pink='#ff467d',cream='#fff1c0'
 function shape(parent,geo,c,x,y,z,w,h,d,lit=false){
@@ -620,10 +623,108 @@ plazaLogo.position.set(0,.028,2)
 plazaLogo.rotation.x=-pi/2
 world.add(plazaLogo)
 const moves=['Two-Step','Roger Rabbit','Running Man','Twirl & Lock','Leo Walk','Skeeter Rabbit → Scooby Doo']
+const extendedStudios=!!$('studioCuts')
+const studioNames=extendedStudios?[...moves,'Top Rock','Tutting','Party Machine']:moves
 const xs=[-5,-15,-25,15,25,35]
+// Preview streets continue east and south. Slots follow the Blender export.
+const cityBounds=extendedStudios?{x0:-28,x1:82,z0:-4,z1:86}:{x0:-28,x1:38,z0:-4,z1:46}
+const outerLots=extendedStudios?[
+ [48,58,15,21],[67,78,15,21],[67,78,32,38],
+ [-26,-15,51,57],[29,39,51,57],[48,58,51,57],[67,78,51,57],
+ [-26,-15,70,76],[-8,3,70,76],[29,39,70,76],[48,58,70,76],[67,78,70,76]
+]:[]
+for(const [x0,x1,z0,z1] of outerLots)blocks.push({x0:x0-.63,x1:x1+.63,z0:z0-.65,z1:z1+.65,meshes:[]})
+const landmarks=extendedStudios?[
+ {name:'Pulse Circle',x:53,z:40.5},
+ {name:'Groove Park',x:6.5,z:54},
+ {name:'Sunset Stage',x:15.5,z:73}
+]:[]
+const gardens=[]
+const barriers=blocks.slice()
+if(extendedStudios){
+ // Low objects use the same navigation clearance as their visible footprints.
+ // Stepped corners keep the edges of the fountain walkable.
+ for(const [w,d] of [[3.08,1.5],[2.5,2.5],[1.5,3.08]])barriers.push({x0:53-w,x1:53+w,z0:35-d,z1:35+d})
+ for(const x of [3.68,9.32])barriers.push({x0:x-.41,x1:x+.41,z0:50.64,z1:51.46})
+ for(const x of [-5.5,1,12,18.5])for(const z of [50.95,57.65]){
+  gardens.push({x,z})
+  barriers.push({x0:x-1.65,x1:x+1.65,z0:z-1.19,z1:z+1.19})
+ }
+ barriers.push({x0:9.84,x1:21.16,z0:69.32,z1:70.99})
+}
+function onStage(p){
+ return extendedStudios&&Math.abs(p.x-15.5)<5.1&&p.z>71&&p.z<76.2
+}
+// A single doorstep drives touch targets, travel and the map.
+const westStudios=extendedStudios?[
+ {slot:11,side:1,tint:'#74edff'},
+ {slot:16,side:1,tint:'#ffb269'},
+ {slot:17,side:-1,tint:'#ff82ce'}
+].map(({slot,side,tint},i)=>{
+ const {x0,x1,z0,z1}=blocks[slot]
+ const wall=side>0?z1-.65:z0+.65
+ return {slot,side,tint,index:i+xs.length,x:(x0+x1)/2,wall,z:wall+(side>0?1.8:-1.7)}
+}):[]
+// One textured batch per storefront, parented to its building for camera
+// cutaways. Leave the base atlas and the rear street signs intact.
+function dressStudio(parent,{x,wall,side,index,tint}){
+ const name=studioNames[index].toUpperCase()
+ const texture=painted(768,320,a=>{
+  a.fillStyle='#100f21';a.fillRect(0,0,768,320)
+  a.textAlign='center';a.textBaseline='middle'
+  a.fillStyle=tint;a.shadowColor=tint;a.shadowBlur=11
+  a.font='italic 900 62px Arial';a.fillText(name+' STUDIO',384,49,576)
+  a.shadowBlur=0
+  for(const x of [45,723]){
+   a.save();a.translate(x,48);a.transform(1,0,-.24,1,0,0)
+   for(let i=-1;i<=1;i++)a.fillRect(14*i-4,-18,8,36)
+   a.restore()
+  }
+  // Window posters echo the steps, square arm frames and disco lights.
+  for(let i=0;i<2;i++){
+   a.save();a.translate(i*224+112,208)
+   a.fillStyle='#1b1732';a.fillRect(-104,-104,208,208)
+   a.strokeStyle=tint;a.lineWidth=3;a.strokeRect(-99,-99,198,198)
+   a.fillStyle=tint
+   a.save();a.translate(0,-22)
+   for(let k=0;k<5;k++){
+    a.globalAlpha=1-.16*k;a.lineWidth=6
+    if(index===6){
+     const dx=(k-2)*26
+     a.beginPath();a.moveTo(dx-10,36);a.lineTo(dx+8,0);a.lineTo(dx-10,-36);a.stroke()
+    }else if(index===7){
+     const r=47-6*k
+     a.rotate(i ? .32 : -.32);a.strokeRect(-r,-r,2*r,2*r)
+    }else{
+     for(let j=0;j<12;j++){
+      a.rotate(pi/6);a.fillRect(-4,16+10*k,8,8)
+     }
+    }
+   }
+   a.restore()
+   a.font='900 25px Arial';a.fillText(i?'LVL '+(index*4+1)+'–'+(index*4+4):'STUDIO 0'+(index+1),0,66)
+   a.restore()
+  }
+ })
+ const geometry=new T.BufferGeometry(),positions=[],uv=[],indices=[]
+ function panel(dx,y,z,w,h,u,v,tw,th){
+  const n=positions.length/3
+  for(const [a,b] of [[0,0],[1,0],[1,1],[0,1]]){
+   positions.push(x+side*(dx+(a-.5)*w),y+(b-.5)*h,wall+side*z)
+   uv.push((u+a*tw)/768,1-(v+(1-b)*th)/320)
+  }
+  indices.push(n,n+1,n+2,n,n+2,n+3)
+ }
+ panel(0,3.86,.68,8.6,1.06,2,2,764,92)
+ for(let i=0;i<2;i++)panel(i?2.59:-2.59,1.72,.16,1.83,1.83,i*224+2,98,220,220)
+ geometry.setAttribute('position',new T.Float32BufferAttribute(positions,3))
+ geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+ geometry.setIndex(indices)
+ parent.add(new T.Mesh(geometry,new T.MeshBasicMaterial({map:texture})))
+}
 // The district is exported from art/town/Midnight-Market.blend. A batch is a
 // visibility unit. Shops retain the same slot order as the navigation footprints.
-function decodeTown(data){
+function decodeTown(data,extraLots=0){
  const d=new DataView(data)
  let p=0
  const read=n=>{const offset=p;p+=n;return offset}
@@ -631,10 +732,10 @@ function decodeTown(data){
  const valid=ok=>{if(!ok)throw Error('Invalid district mesh')}
  // Baked tints are sRGB. Convert once so Three.js can multiply them in linear space.
  const linear=Uint8Array.from({length:256},(_,v)=>Math.round(255*(v<11?v/3294.6:((v/255+.055)/1.055)**2.4)))
- const limits=[0,7,10,4,1,1,3,3],seen=new Set(),result=[]
- valid(uint()===0x32544447&&word()===28)
- for(let b=0;b<28;b++){
-  const zone=byte(),slot=byte(),texture=byte(),count=word(),len=uint(),key=zone*16+slot
+ const limits=[0,7,10+extraLots,4,1,1,3,3],seen=new Set(),result=[]
+ valid(uint()===0x32544447&&word()===28+extraLots)
+ for(let b=0;b<28+extraLots;b++){
+  const zone=byte(),slot=byte(),texture=byte(),count=word(),len=uint(),key=zone*256+slot
   valid(slot<limits[zone]&&(zone!==6||slot!==1)&&!seen.has(key)&&texture===Number(zone===4))
   seen.add(key)
   valid(count&&len&&len%3===0&&p+13*count+2*len<=data.byteLength)
@@ -654,13 +755,13 @@ async function loadTown(){
  const folder=guest?'/groove/guest/':'/groove/'
  const loader=new T.TextureLoader()
  const models=async()=>{
-  const response=await fetch(folder+'town.bin')
+  const response=await fetch(folder+(extendedStudios?'town-wide.bin':'town.bin'))
   if(!response.ok)throw Error('District mesh unavailable')
   const data=await response.arrayBuffer()
   const raw=new Uint8Array(data)[0]===31?await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer():data
-  return decodeTown(raw)
+  return decodeTown(raw,outerLots.length)
  }
- const [parts,atlas,road]=await Promise.all([models(),loader.loadAsync(folder+'facades.webp'),loader.loadAsync(folder+'streets.webp')])
+ const [parts,atlas,road]=await Promise.all([models(),loader.loadAsync(folder+'facades.webp'),loader.loadAsync(folder+(extendedStudios?'streets-wide.webp':'streets.webp'))])
  const materials=[atlas,road].map((map,i)=>{
   map.colorSpace=T.SRGBColorSpace
   map.anisotropy=Math.min(i?4:2,r.capabilities.getMaxAnisotropy())
@@ -692,22 +793,277 @@ async function loadTown(){
    const x=slot===6?5:xs[slot]
    fronts.push({mesh,x0:x-6.03,x1:x+6.03,z0:-11,z1:-4.18})
   }
-  if(zone===2)blocks[slot].meshes.push(mesh)
+  if(zone===2){
+   blocks[slot].meshes.push(mesh)
+   const tenant=westStudios.find(b=>b.slot===slot)
+   if(tenant)dressStudio(mesh,tenant)
+  }
  }
- return function showTown(){
-  const street=!room||!!battle
+ return function showTown(practice=false){
+  const street=!practice&&(!room||!!battle)
   world.visible=street
   s.background=street?sky:ceiling
-  rooms[0].visible=!street&&!inHall&&!club
-  rooms[1].visible=!street&&club
-  rooms[2].visible=!street&&inHall
+  studioScene.visible=rooms[0].visible=practice||(!street&&!inHall&&!club)
+  rooms[1].visible=!practice&&!street&&club
+  rooms[2].visible=!practice&&!street&&inHall
   if(!street)return
+  // Only draw detailed façades near the active street camera. A battle
+  // uses a different camera, so ignore the walking frustum during battle.
   for(const f of fronts){
-   f.mesh.visible=!!battle||cam.position.z>f.z1||!crosses(pos,cam.position,f)
+   f.mesh.visible=!!battle||(!extendedStudios||pos.z<63)&&(cam.position.z>f.z1||!crosses(pos,cam.position,f))
   }
-  for(const b of blocks)b.meshes[0].visible=!!battle||!crosses(pos,cam.position,b)
+  for(const b of blocks){
+   const dx=(b.x0+b.x1)*.5-pos.x,dz=(b.z0+b.z1)*.5-pos.z
+   b.meshes[0].visible=!!battle||(!extendedStudios||dx*dx+dz*dz<65*65)&&!crosses(pos,cam.position,b)
+  }
  }
 }
+
+// Outdoor attractions share the street lighting and clock. Bake prop shading and
+// batch by sightline so a phone can hide a tree without hiding the whole park.
+function buildCommons(){
+ const paint=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
+ const solids=new Map(),cutaways=[]
+ let pts=[],inks=[],tris=[]
+ function primitive(g,tone,x,y,z,w,h,d,axis,angle=0,light=false){
+  const p=g.attributes.position,n=g.attributes.normal,offset=pts.length/3
+  const color=new T.Color(tone),v=new V(),normal=new V()
+  const axisVector=axis==='x'?new V(1,0,0):axis==='z'?new V(0,0,1):new V(0,1,0)
+  const quat=new T.Quaternion().setFromAxisAngle(axisVector,angle)
+  for(let i=0;i<p.count;i++){
+   v.fromBufferAttribute(p,i).set(v.x*w,v.y*h,v.z*d).applyQuaternion(quat)
+   normal.fromBufferAttribute(n,i).applyQuaternion(quat)
+   const shade=light?1:Math.max(.24,.62+.29*normal.y-.22*normal.x+.15*normal.z)
+   pts.push(v.x+x,v.y+y,v.z+z)
+   inks.push(color.r*shade,color.g*shade,color.b*shade)
+   if(!g.index)tris.push(offset+i)
+  }
+  if(g.index)for(const j of g.index.array)tris.push(offset+j)
+ }
+ const cuboid=(...a)=>primitive(cube,...a)
+ function cylinder(tone,x,y,z,r,h,lit=false,N=12){
+  if(!solids.has(N))solids.set(N,new T.CylinderGeometry(1,1,1,N))
+  primitive(solids.get(N),tone,x,y,z,r,h,r,null,0,lit)
+ }
+ const crown=new T.DodecahedronGeometry(1)
+ const blob=(c,x,y,z,w,h,d,t=0,lit=false)=>primitive(crown,c,x,y,z,w,h,d,'y',t,lit)
+ function finish(parent,cut){
+  const geo=new T.BufferGeometry()
+  geo.setAttribute('position',new T.Float32BufferAttribute(pts,3))
+  geo.setAttribute('color',new T.Float32BufferAttribute(inks,3))
+  geo.setIndex(tris);geo.computeBoundingSphere()
+  const mesh=new T.Mesh(geo,paint);parent.add(mesh)
+  if(cut)cutaways.push({mesh,cut})
+  pts=[];inks=[];tris=[]
+  return mesh
+ }
+ function billboard(parent,tex,x,y,z,w,h,flat=false){
+  const mesh=artPanel(tex,x,y,z,w,h,flat)
+  parent.add(mesh)
+  return mesh
+ }
+ function placard(parent,name,w,x,y,z,c){
+  const tex=painted(768,128,(a,W,H)=>{
+   a.fillStyle='#10132d';a.fillRect(0,0,W,H)
+   a.strokeStyle=c;a.lineWidth=5;a.strokeRect(8,8,W-16,H-16)
+   a.font='italic 900 85px Arial';a.textAlign='center';a.fillStyle=c
+   a.shadowColor=c;a.shadowBlur=10;a.fillText(name,W/2,H*.74,W-62)
+  })
+  return billboard(parent,tex,x,y,z,w,w/6)
+ }
+ // Pulse Circle, a lit record over a reflecting pool with sixteen jets.
+ const fountain=group(world,53,0,35)
+ const metal='#4b456d',ice='#9affff',pool='#1a89bb',hot='#ff699d'
+ for(const [h,rad,c,lit] of [[.16,2.83,metal],[.3,2.78,ice,true],[.45,2.74,'#6b6691'],[.52,2.6,'#c3acf6'],[.53,2.42,pool,true]]){
+  cylinder(c,0,h,0,rad,h===.3?.09:.16,lit,48)
+ }
+ for(let i=0;i<32;i++){
+  const a=i*pi/16
+  cuboid(i%2?hot:ice,Math.sin(a)*2.75,.41,Math.cos(a)*2.75,.14,.16,.1,'y',a,true)
+ }
+ cylinder('#30314d',0,1.16,0,.64,1.24,false,24)
+ cylinder(ice,0,1.77,0,.68,.11,true,24)
+ cylinder('#211939',0,1.92,0,.55,.28)
+ const vinyl=painted(512,512,(a,w,h)=>{
+  a.translate(w/2,h/2)
+  for(const [rad,color] of [[246,ice],[237,'#13132d'],[105,hot],[92,'#ff996e'],[32,'#121326'],[15,cream]]){
+   a.fillStyle=color;a.beginPath();a.arc(0,0,rad,0,2*pi);a.fill()
+  }
+  for(let i=112;i<=230;i+=6){
+   a.strokeStyle=i%4?'#564675':'#353053';a.lineWidth=2
+   a.beginPath();a.arc(0,0,i,0,2*pi);a.stroke()
+  }
+  for(let j=0;j<2;j++){
+   a.rotate(pi)
+   for(let i=0;i<15;i++){
+    a.lineWidth=18;a.strokeStyle='rgba(166,252,255,'+(.06+.024*i)+')'
+    a.beginPath();a.arc(0,0,169+i*1.1,.38+i*.019,.398+i*.019);a.stroke()
+   }
+  }
+  a.fillStyle=navy;a.font='900 36px Arial';a.textAlign='center';a.fillText('PULSE',0,-37);a.fillText('CIRCLE',0,64)
+ })
+ const disc=billboard(fountain,vinyl,0,3.29,0,3.35,3.35)
+ disc.material.alphaTest=.45;disc.material.side=T.DoubleSide
+ const rim=new T.TorusGeometry(1.68,.044,5,52)
+ primitive(rim,hot,0,3.29,0,1,1,1,'x',0,true)
+ finish(fountain)
+ const jets=group(fountain)
+ // A ring of water ribbons, each with a continuous parabolic centreline.
+ for(let i=0;i<16;i++){
+  const a=i*pi/8,sn=Math.sin(a),cs=Math.cos(a)
+  for(let j=0;j<=20;j++){
+   const t=j/20,rad=2.18-t*1.19,h=.61+4*t*(1-t)*(i%2===0?1.29:.76)
+   const n=pts.length/3
+   for(let k=0;k<5;k++){
+    const b=k*2*pi/5,w=.048+.018*t*t
+    pts.push(sn*rad+w*Math.cos(b),h,cs*rad+w*Math.sin(b))
+    inks.push(.19+.18*k,.63+.08*k,1)
+    if(j>0){
+     const u=n+k,v=n+(k+1)%5
+     tris.push(u,v,u-5,v,v-5,u-5)
+    }
+   }
+   if(j===20||j===0)blob('#c6fbff',sn*rad,.63,cs*rad,.21,.065,.16,a,true)
+  }
+ }
+ finish(jets)
+ // Flowering park with open paths and warm strings of lights.
+ const park=group(world)
+ for(const [k,{x,z}] of gardens.entries()){
+  const side=z<54?1:-1
+  const bark='#613f51',high=3.08+(k%3)*.4
+  cuboid('#47455b',x,.157,z,2.7,.3,1.52)
+  cuboid('#c8b5b0',x,.32,z,2.73,.09,1.56)
+  cuboid('#375555',x,.375,z,2.53,.09,1.39)
+  for(const j of [-1,1]){
+   for(const h of [.6,.84,1.08])cuboid('#db9063',x,h,z+side*.25,2.24,.17,.08)
+   cuboid('#383757',x+j*.9,.68,z+side*.2,.077,.9,.07)
+   cuboid('#312e40',x+j*1.05,.53,z+side*.58,.066,.22,.51)
+  }
+  cuboid('#efb273',x,.51,z+side*.55,2.26,.1,.54)
+  const tx=x+((k%3)-1)*.32,tz=z-.32*side
+  cylinder(bark,tx,high*.5,tz,.14,high)
+  for(const d of [-1,1])cuboid(bark,tx+d*.38,high-.4,tz,.125,1.54,.15,'z',d*-.61)
+  const pinkTree=[0,3,4,7].includes(k),leaves=pinkTree?['#ad3a76','#e56293','#ff976f','#fc8ac1']:['#205c65','#258476','#56bc8e','#99da91']
+  for(let j=0;j<10;j++){
+   const a=j*2.4+k,r=j===9?0:1.1
+   blob(leaves[j%4],tx+Math.cos(a)*r,high+(j===9?1.33:(j%3)*.45),tz+Math.sin(a)*r*.8,1.24,.88,1.02,a)
+  }
+  for(let j=0;j<13;j++){
+   const u=(j/12-.5)*2.22
+   blob(leaves[1],x+u,.5,z-side*.56,.23,.23,.22,j)
+   blob(j%2?cream:hot,x+u,.72,z-side*.55,.085,.089,.073,j,true)
+  }
+  for(let j=0;j<5;j++)blob('#ffdfad',tx+1.31*Math.cos(1.36*j),high-.54+.28*Math.sin(3.1*j),tz+Math.sin(1.36*j),.08,.12,.08,0,true)
+  finish(park,{x0:x-1.87,x1:x+1.87,z0:z-1.42,z1:z+1.42})
+ }
+ for(const x of [-5.5,1,12,18.5]){
+  for(let i=0;i<20;i++){
+   const t=i/20,v=t+.05,z=50.95+6.7*t
+   const y=5.45-4.9*t*(1-t),next=5.45-4.9*v*(1-v)
+   cuboid('#332845',x,(y+next)*.5,z+.1675,.034,.026,Math.hypot(.335,next-y)+.01,'x',Math.atan2(y-next,.335))
+   if(i%2)blob(i%3?'#ffe49c':'#fba7cc',x,y-.12,z,.082,.126,.082,0,true)
+  }
+ }
+ finish(park)
+ const arch=placard(park,'GROOVE PARK',5.86,6.5,4.51,51.11,'#9ffed1')
+ const back=arch.clone();back.rotation.y=pi;back.position.z-=.12;park.add(back)
+ for(const x of [3.68,9.32]){
+  cylinder('#305155',x,2.38,51.05,.098,4.75)
+  cylinder('#c2ffc4',x,4.96,51.05,.16,.19,true)
+ }
+ finish(park)
+ // Sunset Stage is flush to the sidewalk. The backline and the two speaker
+ // stacks cut away as one piece when the camera follows a dancer from behind.
+ const stage=group(world,15.5,0,73)
+ const wall=group(stage,0,0,-3)
+ for(const side of [-1,1]){
+  const x=side*4.45
+  cuboid('#16172d',x,1.46,0,1.48,2.9,.98)
+  for(const y of [.74,2.13]){
+   for(const [rad,tint,z] of [[.645,'#9c6078',.494],[.592,'#302845',.507],[.45,'#18192d',.52],[.215,hot,.534]]){
+    primitive(solids.get(24),tint,x,y,z,rad,.023,rad,'x',pi/2,rad===.215)
+   }
+  }
+  for(const x0 of [x-.62,x+.62])cuboid(cream,x0,3.91,0,.072,2.07,.08)
+  for(let i=0;i<4;i++)cuboid(cream,x,3.12+i*.49,0,1.32,.06,.07,'z',i%2?.36:-.36)
+ }
+ cuboid('#281637',0,5,0,10.4,.26,.45)
+ cuboid('#ffa068',0,4.96,.25,10.45,.06,.065,null,0,true)
+ for(let i=-4;i<=4;i++){
+  cylinder('#361435',i,4.7,.22,.176,.36)
+  cylinder(i%2?hot:ice,i,4.51,.22,.151,.05,true)
+ }
+ finish(wall)
+ const horizon=painted(1024,640,(a,W,H)=>{
+  const sky=a.createLinearGradient(0,0,0,H)
+  sky.addColorStop(0,'#211438');sky.addColorStop(.62,'#a32588');sky.addColorStop(1,'#ff844b')
+  a.fillStyle=sky;a.fillRect(0,0,W,H)
+  for(let i=0;i<100;i++){
+   a.fillStyle=i%3?'#fa9cdf':'#7eeafe';a.fillRect((139*i)%W,(77*i)%431,3,3)
+  }
+  a.save()
+  a.beginPath();a.arc(512,331,263,0,2*pi);a.clip()
+  const sun=a.createLinearGradient(0,78,0,553)
+  sun.addColorStop(0,'#fff9ab');sun.addColorStop(.5,'#ff925e');sun.addColorStop(1,'#ff46ad')
+  a.fillStyle=sun;a.fillRect(0,0,W,300)
+  for(let i=0;i<11;i++)a.fillRect(0,300+26*i,W,25-1.5*i)
+  a.restore()
+  for(let j=0;j<2;j++)for(let i=0;i<46;i++){
+   const h=38+Math.abs(i-23)*7+80*Math.sin(i*7.15+j)**2-j*40
+   a.fillStyle=j?'#201330':'#472156';a.fillRect(i*23-j*7,H-h,23,h)
+   a.fillStyle=j?'#9959a1':'#ff98a9'
+   for(let k=0;k<h/16;k++)if((i+k)%3===0)a.fillRect(i*23-j*7+5,H-h+8+k*16,11,3)
+  }
+  a.shadowBlur=16;a.shadowColor='#fc467d';a.lineJoin='round'
+  a.textAlign='center';a.font='italic 1000 112px Arial'
+  a.lineWidth=28;a.strokeStyle='#240c38';a.strokeText('SUNSET',512,149)
+  a.fillStyle='#fffcdb';a.fillText('SUNSET',512,149)
+  a.font='900 63px Arial';a.strokeText('S T A G E',512,220);a.fillStyle='#8dfaf9';a.fillText('S T A G E',512,220)
+ })
+ billboard(wall,horizon,0,2.32,0,7.62,4.65)
+ const floor=painted(1024,512,(a,W,H)=>{
+  a.fillStyle='#180f29';a.fillRect(0,0,W,H)
+  for(let y=0;y<8;y++)for(let x=0;x<16;x++){
+   const k=Math.sin(5*x+7*y)*.13
+   a.fillStyle='hsl('+(260+95*x/16)+' 57% '+(28+60*k)+'%)';a.fillRect(x*64+2,y*64+2,60,60)
+  }
+  a.lineWidth=6;a.strokeStyle='#ffbe8c';a.strokeRect(4,4,W-8,H-8)
+  for(const r of [116,132,195,201]){
+   a.lineWidth=r===132?6:2;a.strokeStyle=r<132?'#ffd0a8':'#f4a5d5'
+   a.beginPath();a.arc(512,256,r,0,pi*2);a.stroke()
+  }
+  a.textAlign='center';a.font='italic 900 44px Arial';a.fillStyle='#ffe7c4'
+  a.fillText('DANCE',512,250);a.fillText('HERE',512,295)
+ })
+ billboard(stage,floor,0,.043,.48,10.35,5.4,true)
+ for(let i=-10;i<=10;i++){
+  for(const side of [-1,1])cuboid(i%3?ice:hot,.46*i,.075,side*2.56+.48,.32,.045,.064,null,0,true)
+ }
+ const leds=finish(stage)
+ let inZone=''
+ return (player,camera,t)=>{
+  const distance=(x,z)=>Math.hypot(player.x-x,player.z-z)
+  const f=distance(53,35),g=distance(6.5,54),d=distance(15.5,73)
+  fountain.visible=f<53;park.visible=g<60;stage.visible=d<57
+  if(park.visible)for(const {mesh,cut} of cutaways)mesh.visible=!crosses(player,camera,cut)
+  if(stage.visible){
+   wall.visible=!crosses(player,camera,{x0:9.85,x1:21.15,z0:69.3,z1:70.9})
+   leds.position.y=.012*(1+Math.cos(t*2*pi))
+  }
+  if(fountain.visible){
+   disc.rotation.z=.16*Math.sin(t*.61)
+   jets.scale.y=1+.08*Math.cos(pi*t)
+   jets.position.y=.61*(1-jets.scale.y)
+  }
+  const zone=f<8?'Pulse Circle':Math.abs(player.x-6.5)<14.5&&Math.abs(player.z-54.5)<5?'Groove Park':d<7?'Sunset Stage':''
+  if(inZone!==zone||zone&&$('place').textContent!==zone){
+   $('place').textContent=zone||'Groove District'
+   inZone=zone
+  }
+ }
+}
+const drawCommons=extendedStudios?buildCommons():null
 
 const loadingTown=document.createElement('div')
 loadingTown.setAttribute('role','status')
@@ -715,7 +1071,7 @@ loadingTown.textContent='Loading Groove District…'
 loadingTown.style.cssText='position:fixed;inset:0;display:grid;place-items:center;background:#14152c;color:#8effe3;font-weight:700;z-index:9'
 document.body.append(loadingTown)
 const showTown=await loadTown().finally(()=>loadingTown.remove())
-const boards=moves.map(m=>sign(m.toUpperCase()+' STUDIO',90,4.96,-4.6,9,1.16,navy,mint))
+const boards=studioNames.map((m,j)=>sign(m.toUpperCase()+' STUDIO',90,4.96,-4.6,9,1.16,navy,westStudios[j-xs.length]?.tint??mint))
 boards.forEach((board,i)=>board.visible=i===0)
 function group(parent,x=0,y=0,z=0){let a=new T.Group();a.position.set(x,y,z);parent.add(a);return a}
 
@@ -904,20 +1260,41 @@ function decodeEnsemble(bytes){
   parts.set(key,{n,p,normal,dye,w,idx,hip})
  }
  for(let c=0;c<clips;c++){
-  const size=u16(),beats=u16()
-  requireFit(size>=2&&beats>0&&at+size*182<=bytes.byteLength)
-  const frames=new Float32Array(size*13*7)
-  for(let j=0;j<frames.length;j++)frames[j]=i16()/(j%7<3?18000:32767)
-  // Restore unit rotations after 16-bit packing, before interpolating across a loop.
-  for(let i=3;i<frames.length;i+=7){
-   const norm=Math.hypot(frames[i],frames[i+1],frames[i+2],frames[i+3])
-   requireFit(norm>0)
-   for(let k=i;k<i+4;k++)frames[k]/=norm
-  }
-  actions.push({size,beats,frames})
+  const action=decodeAction(d,at)
+  at+=4+action.size*182
+  actions.push(action)
  }
  requireFit(at===bytes.byteLength)
  return {parts,actions}
+}
+// One GDR1 action without the shared mesh table. Practice moves load separately.
+function decodeAction(d,at=0){
+ const size=d.getUint16(at,true),beats=d.getUint16(at+2,true)
+ at+=4
+ if(size<2||!beats||at+size*182>d.byteLength)throw Error('Invalid dance length')
+ const frames=new Float32Array(size*13*7)
+ for(let j=0;j<frames.length;j++,at+=2)frames[j]=d.getInt16(at,true)/(j%7<3?18000:32767)
+ // Restore unit rotations after 16-bit packing, before interpolating across a loop.
+ for(let i=3;i<frames.length;i+=7){
+  const norm=Math.hypot(frames[i],frames[i+1],frames[i+2],frames[i+3])
+  if(!norm)throw Error('Invalid dance rotation')
+  for(let k=i;k<i+4;k++)frames[k]/=norm
+ }
+ return {size,beats,frames}
+}
+function decodeWristClip(view,pickup){
+ const clip=decodeAction(view)
+ const bodyEnd=4+clip.size*182
+ if(clip.beats!==32||clip.size!==512||view.byteLength!==bodyEnd+clip.size*16)throw Error('Incompatible wrist clip')
+ // The two wrist quaternions follow the standard body track in the same request.
+ const wrists=new Float32Array(clip.size*8)
+ for(let j=0;j<wrists.length;j+=4){
+  for(let i=j;i<j+4;i++)wrists[i]=view.getInt16(bodyEnd+i*2,true)/32767
+  const norm=Math.hypot(wrists[j],wrists[j+1],wrists[j+2],wrists[j+3])
+  if(!norm)throw Error('Invalid wrist rotation')
+  for(let i=j;i<j+4;i++)wrists[i]/=norm
+ }
+ return {...clip,wrists,pickup}
 }
 let ensemble=null
 const wardrobeMaterial=new T.MeshStandardMaterial({vertexColors:true,roughness:.76,side:T.DoubleSide})
@@ -1459,8 +1836,13 @@ function tailoredLeg(raw,style){
   normal:mesh.attributes.normal.array,idx:mesh.index.array,dye:Uint8Array.from(dye),
   w:Uint8Array.from(w),second:Uint8Array.from(second)}
 }
+function skinJoints(a){
+ const nodes=jointsOf(a)
+ for(const limb of a.limbs)if(limb.wrist)nodes.push(limb.wrist)
+ return nodes
+}
 function bindEnsemble(a){
- const nodes=jointsOf(a),root=nodes[0],base=a.base,wasVisible=base.visible
+ const nodes=skinJoints(a),root=nodes[0],base=a.base,wasVisible=base.visible
  const old=a.rig,pose=nodes.map(n=>[n.position.clone(),n.quaternion.clone()])
  const parts=[],source=[],indices=[[],[],[],[]]
  let total=0,cloth=null
@@ -1559,7 +1941,9 @@ function bindEnsemble(a){
 }
 const clipRotation=new T.Quaternion(),nextRotation=new T.Quaternion(),offset=new V()
 function playAction(actor,id,t,mix=1){
- const {nodes,rest}=actor.rig,{frames,size,beats}=ensemble.actions[id]
+ playClip(actor.rig,ensemble.actions[id],t,mix)
+}
+function playClip({nodes,rest},{frames,size,beats,wrists},t,mix=1){
  const at=((t%beats+beats)%beats)*size/beats,frame=Math.floor(at)%size,f=at-Math.floor(at)
  let j=frame*91,k=((frame+1)%size)*91
  for(let i=0;i<13;i++,j+=7,k+=7){
@@ -1569,18 +1953,30 @@ function playAction(actor,id,t,mix=1){
   if(mix===1){bone.position.copy(offset);bone.quaternion.copy(clipRotation)}
   else{bone.position.lerp(offset,mix);bone.quaternion.slerp(clipRotation,mix)}
  }
+ if(wrists&&nodes.length>=15){
+  for(let hand=0;hand<2;hand++){
+   const q=nodes[13+hand].quaternion
+   clipRotation.fromArray(wrists,frame*8+hand*4)
+    .slerp(nextRotation.fromArray(wrists,((frame+1)%size)*8+hand*4),f).normalize()
+   if(mix===1)q.copy(clipRotation)
+   else q.slerp(clipRotation,mix)
+  }
+ }
 }
 async function loadEnsemble(){
- const response=await fetch(guest?'/groove/guest/ensemble.bin':'/groove/ensemble.bin')
- if(!response.ok)throw Error('Missing ensemble')
+ return decodeEnsemble(await danceData('ensemble.bin'))
+}
+async function danceData(file){
+ const response=await fetch((guest?'/groove/guest/':'/groove/')+file)
+ if(!response.ok)throw Error('Could not load dance')
  const bytes=await response.arrayBuffer()
  // Also accept compressed bytes on simple static preview servers.
  const data=new Uint8Array(bytes)[0]===31?await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer():bytes
- return decodeEnsemble(data)
+ return data
 }
 const ensembleReady=loadEnsemble().catch(error=>{console.warn('Using fallback dancers',error);return null})
 
-function dancer(x,z,c,skin,hair){
+function dancer(x,z,c,skin,hair,articulated=false){
  const base=group(s,x,0,z),person=group(base),body=group(person,0,1.15),limbs=[]
  body.scale.y=.95
  const shade=new T.Mesh(new T.PlaneGeometry(1.65,1.08),new T.MeshBasicMaterial({map:contactMap,transparent:true,depthWrite:false}))
@@ -1657,8 +2053,16 @@ function dancer(x,z,c,skin,hair){
  C(arm,thread,0,-.168,0,.214,.012,.236)
  tailor(low,c,[[-.333,.064,.065],[-.278,.079,.083],[-.255,.074,.075],[-.214,.083,.086],[-.086,.096,.096],[-.036,.093,.094],[.018,.091,.092],[.064,0,0]],.021)
  C(low,ink,0,-.327,0,.134,.062,.135)
- tailor(low,skin,[[-.567,0,0,.003],[-.55,.028,.04],[-.493,.042,.067],[-.413,.047,.065],[-.366,.039,.046],[-.34,.046,.041]])
- S(low,skin,-i*.027,-.435,.06,.046,.1,.052).rotation.x=-.45
+ const palm=tailor(low,skin,[[-.567,0,0,.003],[-.55,.028,.04],[-.493,.042,.067],[-.413,.047,.065],[-.366,.039,.046],[-.34,.046,.041]])
+ const thumb=S(low,skin,-i*.027,-.435,.06,.046,.1,.052)
+ thumb.rotation.x=-.45
+ // Dancers who can equip a two-hand move need wrist joints. Keep the bind
+ // positions and the original 13 joint indices used by other moves intact.
+ let wrist=null
+ if(articulated){
+  wrist=group(low,0,-.345)
+  for(const m of [palm,thumb]){wrist.add(m);m.position.y+=.345}
+ }
  tailor(leg,denim,[[-.557,.097,.101],[-.508,.109,.108],[-.39,.115,.124],[-.235,.127,.143]],.009).name="trouser"
  B(leg,'#333a4a',i*.126,-.245,.004,.022,.169,.175)
  B(leg,ink,i*.138,-.183,.004,.019,.042,.184)
@@ -1669,7 +2073,7 @@ function dancer(x,z,c,skin,hair){
  tailor(foot,rubber,[[-.13,0,0],[-.126,.09,.181,.072],[-.104,.101,.198,.072],[-.076,.101,.196,.072]])
  S(foot,c,i*.088,-.043,.044,.022,.049,.193).rotation.x=.24
  for(let n=0;n<4;n++)B(foot,thread,0,.046-n*.016,.088+n*.024,.107,.009,.012)
- limbs.push({arm,leg,shin,low,i,foot})
+ limbs.push({arm,leg,shin,low,i,foot,wrist})
  }
  // A separate rehearsal outfit fitted to the existing skeleton.
  const retro=group(jacketFit),coral='#f22b78',plum='#744095'
@@ -1909,6 +2313,7 @@ function dancer(x,z,c,skin,hair){
  low.rotation.x=-1.13+.31*Math.cos(pi*u)
  }
  },animate(t,walk,groove,mix=walk?1:0){
+ if(articulated)for(const limb of limbs)limb.wrist.quaternion.identity()
  if(actor.rig){
   if(!walk||mix<1)playAction(actor,groove?9:detail.visible?10:8,2*t/pi)
   if(walk)playAction(actor,7,t/pi,mix)
@@ -1936,8 +2341,9 @@ function dancer(x,z,c,skin,hair){
  }
  }}
 }
-const you=dancer(0,6,gold,'#af6349','#2a1724')
+const you=dancer(0,6,gold,'#af6349','#2a1724',extendedStudios)
 const npcs=[dancer(-3.5,1,mint,'#774035',navy),dancer(3.55,.6,pink,'#d68a5a','#492148'),dancer(90,-1,mint,'#945941',navy)]
+studioScene.add(npcs[2].base,...boards)
 npcs.push(dancer(-43.1,2,pink,'#834436',navy),dancer(-36.9,2,mint,'#cb8450',navy),dancer(-40,-3.9,gold,'#924729',navy))
 ;[2,1,0,1,2,0].forEach((k,i)=>setLook(npcs[i],k))
 const phones=group(you.head,0,.05,0);phones.scale.setScalar(.37)
@@ -1956,6 +2362,12 @@ points.push([-8.5,13.5,avatarLabel],...marketStops.map(([x,z],i)=>[x,z,venues[i]
 const spots=[[-11,6],[10,7],[15,18],[-16.5,28],[27.5,26],[0,35],[15,35],[7,41],[-10,29],[23,41]]
 const hallEntry=points.length
 points.push([8.5,30.3,hallName])
+// Keep all long-lived venue interaction IDs stable, including shops and the hall.
+const entries=[0,6,7,8,9,10]
+for(const {x,z} of westStudios){
+ entries.push(points.length)
+ points.push([x,z,studioNames[entries.length-1]+' Studio'])
+}
 const firstPanel=points.length
 exhibits.forEach((e,i)=>points.push([wallX(i),.1,'View · '+e.name]))
 const giftIndex=points.length
@@ -2151,7 +2563,7 @@ function paintBoard(){
   a.font='800 '+size+'px system-ui';a.textAlign=align;a.textBaseline='middle';a.fillStyle=color;a.fillText(str,x,y,width)
  }
  label('TOP 10',40,71,66,'#86ffdf')
- label(moves[studio].toUpperCase(),726,46,26,'#fff2dc','right',375)
+ label(studioNames[studio].toUpperCase(),726,46,26,'#fff2dc','right',375)
  label('LEVEL '+(boardLevel+1),726,91,47,'#86ffdf','right',380)
  topButton.setAttribute('aria-label','Open Top 10 for Level '+(boardLevel+1))
  for(let k=0;k<10;k++){
@@ -2262,7 +2674,7 @@ topButton.onclick=()=>{
  if(box.open)return
  dest=null;keys={};stick=[0,0]
  box.innerHTML='<section class="topSheet" aria-label="Lesson leaderboards"><div class="rankTitle"><div><small id="rankStudio"></small><h2>Top 10</h2></div><button id="rankClose" aria-label="Close leaderboard">✕</button></div><div id="rankTabs" role="tablist" aria-label="Lesson level"></div><div id="rankSheet" role="tabpanel" tabindex="0"><ol id="rankRows"></ol></div><span id="rankStatus" role="status"></span><div class="rankNote">Personal bests · Newest tied score ranks first</div></section>'
- $('rankStudio').textContent=moves[studio]+' Studio'
+ $('rankStudio').textContent=studioNames[studio]+' Studio'
  $('rankClose').onclick=()=>box.close()
  const tabs=$('rankTabs')
  for(let i=0;i<4;i++){
@@ -2326,7 +2738,14 @@ function change(on){
  galleryMenu.hidden=!inHall
  document.body.classList.toggle('touring',inHall)
  if(inHall){buildGallery();goalStudio=null}
- let prev=club;club=on===2;room=!!on;pos.set(club?-40:on?90:prev?5:xs[studio],0,on?4:-2.6);dest=null
+ const prev=club,west=westStudios[studio-xs.length]
+ club=on===2;room=!!on;dest=null
+ if(room)pos.set(club?-40:90,0,4)
+ else if(prev)pos.set(5,0,-2.6)
+ else if(west){
+  pos.set(west.x,0,west.z+.85*west.side)
+  if(west.side<0)yaw=pi
+ }else pos.set(xs[studio],0,-2.6)
  if(club&&!prev)discs=drawRecords(recordLibrary(),discs)
  if(inHall)pos.set(wallX(0),0,2.1)
  else if(fromHall&&!room){pos.set(8.5,0,30.3);yaw=pi}
@@ -2340,7 +2759,7 @@ function change(on){
  topButton.hidden=studioButton.hidden;scoreboard.visible=!studioButton.hidden
  ++boardSerial
  if(scoreboard.visible)showRank(studio*4)
- $('place').textContent=inHall?hallName:club?'Vinyl Club':room?moves[studio]:'Groove District'
+ $('place').textContent=inHall?hallName:club?'Vinyl Club':room?studioNames[studio]:'Groove District'
  $('help').setAttribute('aria-label',inHall?'Exit hall':club?'Exit club':room?'Exit studio':'Controls')
  $('help').textContent=inHall?'Exit hall':club?'Exit club':room?'Exit studio':'?'
  you.base.rotation.y=pi
@@ -2367,14 +2786,14 @@ function interact(i,teach=false,refreshed=false){
  if(i===0)return change(true)
  if(i==null)return
  const name=i===1?'Nova':'Rio'
- const song=rivalEdit(instrumentals,i,careerData)
+ const song=rivalEdit(rivalTracks,i,careerData)
  if(instrumentals.length&&(!song||(!refreshed&&Date.now()>=Date.parse(careerData.resetAt)))){
   popup('Street battle','You vs. '+name,'Loading today’s song…','Loading…',()=>{})
   const button=$('go')
   button.disabled=true
   readCareer().catch(()=>null).then(data=>{
    if(!box.open||$('go')!==button)return
-   if(rivalEdit(instrumentals,i,data))return interact(i,false,true)
+   if(rivalEdit(rivalTracks,i,data))return interact(i,false,true)
    popup('Street battle','Song unavailable','Check your connection and try again.','Retry',()=>interact(i))
   })
   return
@@ -2468,7 +2887,6 @@ for(const [i,track] of instrumentals.entries()){
  catalog[i][5]=track.slug
 }
 let studio=0
-const entries=[0,6,7,8,9,10]
 const perfectLessons=new Set(JSON.parse(vault.getItem('districtStars1')||'[]'))
 function starsFor(j,lessons=perfectLessons){
  return [0,1,2,3].filter(n=>lessons.has(4*j+n)).length
@@ -2484,8 +2902,8 @@ function starSummary(j){
  return n===4?' · 🥇 Gold star':n?' · '+n+' silver ★':''
 }
 const cleared=new Set(JSON.parse(vault.getItem('districtPasses1')||'[]'))
-const danceNames=[...moves,'March','Floss','Bye Bye Bye']
-const danceOrder=[6,0,1,2,3,4,5,7,8]
+const danceNames=[...moves,'March','Floss','Bye Bye Bye',...studioNames.slice(6)]
+const danceOrder=[6,0,1,2,3,4,5,...studioNames.slice(6).map((_,i)=>9+i),7,8]
 function moveName(id){
  return id==='floss'?'Floss':id==='byeByeBye'?'Bye Bye Bye':id==='lastWave'?'Last Wave':danceNames[id]
 }
@@ -2493,7 +2911,8 @@ const count=j=>[0,1,2,3].filter(n=>cleared.has(j*4+n)).length
 const unlocked=j=>j===0||count(j-1)===4
 function refreshDoors(){
  entries.forEach((id,j)=>{
- const title=unlocked(j)?(count(j)===4?'✓ ':'')+'Enter studio '+(j+1):'🔒 Studio '+(j+1)
+ const label=j<xs.length?'Studio '+(j+1):studioNames[j]
+ const title=unlocked(j)?(count(j)===4?'✓ ':'')+(j<xs.length?'Enter studio '+(j+1):label):'🔒 '+label
  points[id][2]=tags[id].textContent=title
  tags[id].style.setProperty('--c',unlocked(j)?mint:gold)
  })
@@ -2512,18 +2931,42 @@ const watchMenu=new ResizeObserver(()=>{
 })
 watchMenu.observe(toolbar)
 watchMenu.observe(compass)
+// Market Street is behind two rows of solid lots. Point toward the next
+// open corner during free exploration, refreshing only after a short walk.
+let compassPath=null
+function studioBearing(j){
+ const [x,z]=stops[j]
+ if(clearSegment(pos,{x,z}))return {x,z}
+ if(!compassPath||compassPath.j!==j||Math.hypot(compassPath.x-pos.x,compassPath.z-pos.z)>.65){
+  compassPath={j,x:pos.x,z:pos.z,route:pathTo(pos,{x,z})}
+ }
+ const route=compassPath.route
+ while(route.length>1&&clearSegment(pos,route[1]))route.shift()
+ return route[0]??{x,z}
+}
 function directions(sn,cs){
  compass.hidden=goalStudio==null||box.open||club
  if(compass.hidden)return
  const exit=room&&studio!==goalStudio,entry=room&&!exit
- const dx=(room?90:xs[goalStudio])-pos.x,dz=(exit?5:entry?-1:-3.45)-pos.z
+ const target=room?{x:90,z:exit?5:-1}:studioBearing(goalStudio)
+ const dx=target.x-pos.x,dz=target.z-pos.z
  const angle=Math.atan2(cs*dx-sn*dz,-sn*dx-cs*dz)
  const arrow=['↑','↗','→','↘','↓','↙','←','↖'][(Math.round(angle*4/pi)+8)%8]
- const label=(exit?'Exit for ':entry?'Entering ':'Go to ')+moves[goalStudio]+' Studio  '+arrow
+ const label=(exit?'Exit for ':entry?'Entering ':'Go to ')+studioNames[goalStudio]+' Studio  '+arrow
  if(compass.textContent!==label)compass.textContent=label
 }
 function travel(j,teach=false){
  if(box.open)box.close()
+ if(j?.landmark){
+  goalStudio=null
+  if(room)change(false)
+  navigate({x:j.x,z:j.z,arrive:()=>{
+   yaw=j.name==='Groove Park'?pi/2:0
+   you.base.rotation.y=yaw
+   toast(onStage(pos)?'Sunset Stage · Stand still to dance':j.name)
+  }},true)
+  return
+ }
  goalStudio=j;yaw=0
  if(room&&!club&&!inHall&&studio!==j){dest={x:90,z:5,arrive:()=>{change(false);street(j,teach)}};return}
  if(room&&!club&&!inHall&&studio===j){dest={x:90,z:-1,arrive:()=>{goalStudio=null;if(teach)lessons()}};return}
@@ -2531,7 +2974,8 @@ function travel(j,teach=false){
  street(j,teach)
 }
 function street(j,teach){
- navigate({x:xs[j],z:-3.45,arrive:()=>door(j,teach)},true)
+ const [x,z]=stops[j]
+ navigate({x,z,arrive:()=>door(j,teach)},true)
 }
 function door(j,teach){
  if(unlocked(j)){
@@ -2541,10 +2985,10 @@ function door(j,teach){
  return}
  const goal=entries.findIndex((_,k)=>count(k)<4)
  const missing=[0,1,2,3].find(n=>!cleared.has(goal*4+n))
- popup('🔒 Studio '+(j+1),moves[j]+' Studio','Earn your '+moves[j-1]+' pass to enter. '+count(j-1)+' of 4 levels cleared.','Go to '+moves[goal]+' · Level '+(1+goal*4+missing),()=>travel(goal,true))
+ popup('🔒 Studio '+(j+1),studioNames[j]+' Studio','Earn your '+studioNames[j-1]+' pass to enter. '+count(j-1)+' of 4 levels cleared.','Go to '+studioNames[goal]+' · Level '+(1+goal*4+missing),()=>travel(goal,true))
 }
 function insideBlock(x,z){
- return blocks.some(b=>x>b.x0&&x<b.x1&&z>b.z0&&z<b.z1)
+ return barriers.some(b=>x>b.x0&&x<b.x1&&z>b.z0&&z<b.z1)
 }
 function crosses(a,b,r){
  let lo=0,hi=1
@@ -2556,30 +3000,61 @@ function crosses(a,b,r){
  }
  return lo<hi
 }
-const corners=blocks.flatMap(b=>[b.x0-.18,b.x1+.18].flatMap(x=>[b.z0-.18,b.z1+.18].map(z=>({x,z})))).filter(p=>p.x>-28&&p.x<38)
-function pathTo(a,b){
- const nodes=[a,b,...corners],dist=nodes.map(()=>Infinity),prev=[],visited=new Set()
- dist[0]=0
- while(true){
-  let i=-1
-  for(let j=0;j<nodes.length;j++)if(!visited.has(j)&&Number.isFinite(dist[j])&&(i<0||dist[j]<dist[i]))i=j
-  if(i===-1)return []
-  if(i===1)break
-  visited.add(i)
-  nodes.forEach((p,j)=>{
-   if(visited.has(j))return
-   const cost=dist[i]+Math.hypot(nodes[i].x-p.x,nodes[i].z-p.z)
-   if(cost>=dist[j]||blocks.some(r=>crosses(nodes[i],p,r)))return
-   dist[j]=cost;prev[j]=i
-  })
+// Cache sightlines between static corners. Only the two endpoints change on
+// each new trip, even when the compass recomputes a path during a long walk.
+function inDistrict(x,z){
+ return x>=cityBounds.x0&&x<=cityBounds.x1&&z>=cityBounds.z0&&z<=cityBounds.z1
+}
+function clearSegment(a,b){
+ const x0=Math.min(a.x,b.x),x1=Math.max(a.x,b.x),z0=Math.min(a.z,b.z),z1=Math.max(a.z,b.z)
+ for(const r of barriers){
+  if(x0>=r.x1||x1<=r.x0||z0>=r.z1||z1<=r.z0)continue
+  if(crosses(a,b,r))return false
  }
- const route=[]
- for(let i=1;i;i=prev[i])route.unshift(nodes[i])
- return route
+ return true
+}
+const corners=barriers.flatMap(b=>[b.x0-.22,b.x1+.22].flatMap(x=>[b.z0-.22,b.z1+.22].map(z=>({x,z})))).filter(p=>inDistrict(p.x,p.z)&&!insideBlock(p.x,p.z))
+let sightlines
+function buildSightlines(){
+ const edges=corners.map(()=>[])
+ for(let i=0;i<corners.length;i++)for(let j=0;j<i;j++){
+  const a=corners[i],b=corners[j]
+  if(!clearSegment(a,b))continue
+  const d=Math.hypot(a.x-b.x,a.z-b.z)
+  edges[i].push([j,d]);edges[j].push([i,d])
+ }
+ return edges
+}
+function pathTo(a,b){
+ if(clearSegment(a,b))return [b]
+ sightlines??=buildSightlines()
+ const costs=[],left=[],prev=[],used=[]
+ for(const c of corners){
+  costs.push(clearSegment(a,c)?Math.hypot(c.x-a.x,c.z-a.z):Infinity)
+  left.push(Math.hypot(c.x-b.x,c.z-b.z))
+ }
+ // A straight line to the target is an admissible lower bound.
+ for(;;){
+  let i=-1,best=Infinity
+  for(let j=0;j<corners.length;j++){
+   if(!used[j]&&costs[j]+left[j]<best){i=j;best=costs[j]+left[j]}
+  }
+  if(i<0)return []
+  if(clearSegment(corners[i],b)){
+   const route=[b]
+   for(;i!==undefined;i=prev[i])route.unshift(corners[i])
+   return route
+  }
+  used[i]=true
+  for(const [j,d] of sightlines[i]){
+   if(costs[i]+d>=costs[j])continue
+   costs[j]=costs[i]+d;prev[j]=i
+  }
+ }
 }
 function navigate(target,guided=false){
  if(room){dest=target;return}
- if(insideBlock(target.x,target.z))return
+ if(!inDistrict(target.x,target.z)||insideBlock(target.x,target.z))return
  const path=pathTo(pos,target)
  function next(){
   const p=path.shift()
@@ -2589,14 +3064,16 @@ function navigate(target,guided=false){
  }
  next()
 }
-const stops=[...xs.map(x=>[x,-3.45]),[5,-3.45],[-8.5,13.5],...marketStops,[8.5,30.3]]
-const names=[...moves,'Vinyl Club',avatarLabel,...venues,hallName]
-const hallStop=names.length-1
+const stops=[...xs.map(x=>[x,-3.45]),...westStudios.map(({x,z})=>[x,z]),[5,-3.45],[-8.5,13.5],...marketStops,[8.5,30.3]]
+const names=[...studioNames,'Vinyl Club',avatarLabel,...venues,hallName]
+const clubStop=studioNames.length,editStop=clubStop+1,marketStart=editStop+1,hallStop=names.length-1
 function guide(){
  dest=null;keys={};stick=[0,0]
+ const [doorX,doorZ]=stops[inHall?hallStop:club?clubStop:studio]
+ const origin=room?{x:doorX,z:doorZ}:pos
+ if(extendedStudios)return districtMap(origin)
  const atlas=document.createElement('dialog')
  atlas.className='atlas'
- const origin=inHall?{x:8.5,z:30.3}:room?{x:club?5:xs[studio],z:-3.45}:pos
  const X=x=>(x+30)*10,Z=z=>(z+6)*10
  const parcels=blocks.map(b=>'<rect x="'+X(b.x0)+'" y="'+Z(b.z0)+'" width="'+10*(b.x1-b.x0)+'" height="'+10*(b.z1-b.z0)+'" rx="7" fill="#503e66" stroke="#78608b" stroke-width="2"/>').join('')
  atlas.innerHTML=`<div class="atop"><strong>Groove District</strong><small>${walletLabel()} Groove Coins</small><button aria-label="Close map">×</button></div>
@@ -2669,50 +3146,427 @@ function guide(){
   atlas.querySelector('#closetRoute').before(tips)
  }
  function pick(j){
-  const locked=j<6&&!unlocked(j)
-  const k=locked?moves.findIndex((_,n)=>count(n)<4):j
+  const locked=j<clubStop&&!unlocked(j)
+  const k=locked?studioNames.findIndex((_,n)=>count(n)<4):j
   const [x,z]=stops[k]
-  const details=j<6?(locked?'Earn the '+moves[j-1]+' pass to enter':'Levels '+(4*j+1)+'–'+(4*j+4)+' · '+count(j)+'/4 cleared'+starSummary(j)):['DJ listening station','Appearance, wardrobe and moves','Free fruit bowl · +40 stamina','Try on tops and jackets','Try on shoes','Try on hats','Try on pants and shorts','Six crew galleries · Under construction'][j-6]
+  const levels='Levels '+(4*j+1)+'–'+(4*j+4)+' · '
+  const details=j<clubStop?levels+(locked?'Earn the '+studioNames[j-1]+' pass to enter':count(j)+'/4 cleared'+starSummary(j)):['DJ listening station','Appearance, wardrobe and moves','Free fruit bowl · +40 stamina','Try on tops and jackets','Try on shoes','Try on hats','Try on pants and shorts','Six crew galleries · Under construction'][j-clubStop]
   buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===j)))
   atlas.querySelector('#routeLine').setAttribute('d',[origin,...pathTo(origin,{x,z})].map((p,i)=>(i?'L':'M')+X(p.x)+' '+Z(p.z)).join(' '))
-  atlas.querySelector('#summary').classList.toggle('mirrorLabel',j===7)
-  atlas.querySelector('#summary').textContent=names[j]+(j<6?' Studio':'')+' · '+details
+  atlas.querySelector('#summary').classList.toggle('mirrorLabel',j===editStop)
+  atlas.querySelector('#summary').textContent=names[j]+(j<clubStop?' Studio':'')+' · '+details
   const go=atlas.querySelector('#travelTo')
   go.textContent=locked?'Find next lesson':'Take Me There'
   go.onclick=()=>{
    atlas.close()
-   if(k<6)return travel(k,true)
-   goalStudio=null
-   if(club&&k===6)return
-   if(room)change(false)
-   navigate({x,z,arrive:()=>{yaw=k===7||k>=hallStop-1?pi:0;interact(k===6?4:k+4)}},true)
+   walkToStop(k)
   }
  }
- for(const j of [2,1,0,6,3,4,5,7,8,9,10,11,12,hallStop]){
-  const b=j===7?atlas.querySelector('#closetRoute'):document.createElement('button')
-  b.textContent=(j<6?(unlocked(j)?count(j)===4?'✓ ':'':'🔒 '):'')+names[j]
+ const northern=[2,1,0,clubStop,3,4,5]
+ const market=[...westStudios.map(w=>w.index),...venues.map((_,k)=>marketStart+k),hallStop]
+ for(const j of [...northern,editStop,...market]){
+  const b=j===editStop?atlas.querySelector('#closetRoute'):document.createElement('button')
+  b.textContent=(j<clubStop?(unlocked(j)?count(j)===4?'✓ ':'':'🔒 '):'')+names[j]
   b.onclick=()=>pick(j);buttons[j]=b
-  if(j<7)atlas.querySelector('.blocks').append(b)
-  if(j>=8){
+  if(northern.includes(j))atlas.querySelector('.blocks').append(b)
+  if(market.includes(j)){
    if(j===hallStop)b.style.cssText='left:43%;top:78%;width:32%;border-color:#ffcd62'
    else{
-    b.style.left=[13,38,63,87,74][j-8]+'%'
-    b.style.borderColor=marketColors[j-8]
+    b.style.left=[13,38,63,87,74][j-marketStart]+'%'
+    b.style.borderColor=marketColors[j-marketStart]
     if(j===hallStop-1){b.style.top='78%';b.style.width='27%'}
    }
    atlas.querySelector('.cityPlan').append(b)
   }
  }
- pick(inHall?hallStop:room?club?6:studio:goalStudio??8)
+ pick(inHall?hallStop:room?club?clubStop:studio:goalStudio??marketStart)
  atlas.showModal()
 }
+// The expanded district uses one world transform for the street plan, moving
+// dancers, route and buttons. The extra margin includes the northern marquees.
+function districtMap(origin){
+ const atlas=document.createElement('dialog')
+ atlas.className='atlas districtAtlas'
+ atlas.setAttribute('aria-label','Groove District map')
+ const X=x=>(x+33)*10,Z=z=>(z+12)*10
+ const place=(el,x,z)=>{
+  el.style.left=X(x)/12+'%'
+  el.style.top=Z(z)/10.4+'%'
+ }
+ const roads=[...[11,26.5,43,63.5,81].map(z=>'M45 '+Z(z)+'H1150'),
+  ...[-16.5,0,27.5].map(x=>'M'+X(x)+' 230V550'),
+  ...[43.5,62.5].map(x=>'M'+X(x)+' 100V930'),
+  ...[-11.5,25].map(x=>'M'+X(x)+' 550V930'),'M395 755V930'].join(' ')
+ const architecture=blocks.map(({x0,x1,z0,z1},i)=>{
+  const x=X(x0)+5,y=Z(z0)+5,w=10*(x1-x0)-10,h=10*(z1-z0)-10
+  const color=westStudios.find(w=>w.slot===i)?.tint??'#80709f'
+  return '<g transform="translate('+x+' '+y+')"><rect y="9" width="'+w+'" height="'+h+'" fill="#110f21" rx="7"/><rect width="'+w+'" height="'+h+'" fill="#41395e" stroke="'+color+'" stroke-width="3" rx="7"/><path d="M8 12H'+(w-8)+'" stroke="'+color+'" stroke-width="5"/><rect x="12" y="23" width="20" height="16" rx="2" fill="#63557c"/></g>'
+ }).join('')
+ const spots=[...stops,...landmarks.map(({x,z})=>[x,z])]
+ const types=['Studios','Shops','Explore']
+ const colors=['#7cf2e3','#deb0ff','#ffcf72']
+ const icons={
+  record:'M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0 M14 12a2 2 0 1 1-4 0 2 2 0 1 1 4 0 M8 12q0-3 3-4',
+  mirror:'M17 9a5 6 0 1 1-10 0 5 6 0 1 1 10 0 M4 9a8 9 0 1 0 16 0 M12 18v3M8 21h8',
+  cafe:'M4 6h13v7a6 5 0 0 1-6 5h-1a6 5 0 0 1-6-5z M17 7h2a3 3 0 0 1 0 6h-2 M4 21h14',
+  top:'M8 4a4 4 0 0 0 8 0l6 4-3 4-2-1v9H7v-9l-2 1-3-4Z',
+  shoe:'M4 6h3l3 3 3-1 3 4 5 1v5H3Z M3 15h18',
+  hat:'M4 14v-2a7 7 0 1 1 14 0v2 M4 14h14l4 3H4Z M11 5q3 4 2 9',
+  pants:'M6 4h12l2 16h-6l-2-9-2 9H4Z M6 8h12',
+  hall:'M3 9l9-6 9 6H3 M6 12v6M12 12v6M18 12v6M3 21h18',
+  fountain:'M12 16V5M12 11Q8 1 3 7M12 11q4-10 9-4M5 11q5-1 7 6M19 11q-5-1-7 6 M3 17h18l-4 4H7Z',
+  tree:'M12 2 5 11h3l-5 6h18l-5-6h3ZM12 17v5',
+  stage:'M2 12h4l3-8 5 16 3-8h5',
+  lock:'M6 10h12v10H6Z M8 10V7a4 4 0 0 1 8 0v3',
+  check:'M4 12l5 5L20 6'
+ }
+ const icon=id=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="'+icons[id]+'"/></svg>'
+ const glyphs=['record','mirror','cafe','top','shoe','hat','pants','hall','fountain','tree','stage']
+ const labels=[...names,...landmarks.map(p=>p.name)]
+ const other=['Vinyl listening station','Appearance and wardrobe','Free fruit bowl · +40 stamina','Tops and jackets','Shoes','Hats','Pants and shorts','Six crew galleries · Under construction','Roundabout fountain','Garden paths','Open-air dance floor']
+ const category=j=>j<clubStop?0:j>=editStop&&j<hallStop?1:2
+ const first=studioNames.findIndex((_,j)=>count(j)<4)
+ const current=inHall?hallStop:room?club?clubStop:studio:goalStudio??(first===-1?xs.length:first)
+ const plaza=xs.concat(5).map(x=>'<rect x="'+(X(x)-41)+'" y="32" rx="9" width="82" height="87" fill="#41365b" stroke="#716697" stroke-width="3"/>').join('')
+ const trees=[[285,645],[320,674],[348,635],[441,685],[473,635],[516,660],[264,692],[499,693]].map(([x,y])=>'<circle cx="'+x+'" cy="'+y+'" r="14" fill="#318470" stroke="#62bfa0" stroke-width="4"/>').join('')
+ atlas.innerHTML=`<div class="districtTitle"><h2>Groove District</h2><span>${walletLabel()} coins</span><button type="button" aria-label="Close map">×</button></div>
+ <section class="mapBlock">
+ <div class="cityPlan"><svg class="parcelMap" viewBox="0 0 1200 1040" preserveAspectRatio="none" aria-hidden="true">
+ <defs>
+ <pattern id="graphLines" width="29" height="29" patternUnits="userSpaceOnUse"><path d="M0 0H29V29" fill="none" stroke="#393257" stroke-width="2"/></pattern>
+ <path id="districtStreets" d="${roads}" stroke-linecap="round"/>
+ </defs>
+ <rect width="1200" height="1040" fill="url(#graphLines)"/>
+ <use href="#districtStreets" stroke="#524d70" stroke-width="58"/>
+ <use href="#districtStreets" stroke="#29263f" stroke-width="48"/>
+ <use href="#districtStreets" stroke="#aa8f62" stroke-width="3" stroke-dasharray="13 14"/>
+ ${plaza}${architecture}
+ <circle cx="330" cy="147" r="38" fill="#372843" stroke="#ffcf72" stroke-width="4"/>
+ <circle cx="330" cy="147" r="23" fill="none" stroke="#ffcf72" stroke-width="3"/>
+ <circle cx="860" cy="470" r="77" fill="#22283d" stroke="#836676" stroke-width="14"/>
+ <circle cx="860" cy="470" r="58" fill="#216682" stroke="#69dffb" stroke-width="6"/>
+ <circle cx="860" cy="470" r="34" fill="#213658" stroke="#46bde7" stroke-width="4"/>
+ <rect x="250" y="618" width="290" height="89" rx="34" fill="#1c524c" stroke="#64c49c" stroke-width="3"/>
+ <path d="M250 660H540M395 618V707" stroke="#7bc5a1" stroke-width="8"/>${trees}
+ <rect x="426" y="811" width="119" height="78" rx="7" fill="#6c355e" stroke="#ee8bb5" stroke-width="5"/>
+ <path d="M435 831H536M435 869H536M461 816V884M510 816V884" stroke="#b06194" stroke-width="4"/>
+ <g fill="#d1cced" font-size="19" font-weight="800" letter-spacing="4" text-anchor="middle">
+  <text x="308" y="391">MARKET STREET</text><text x="917" y="937">SOUTH AVE</text>
+ </g>
+ <path id="routeLine" fill="none" stroke="#7cf2e3" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="7 18"/>
+ </svg><span id="pin" aria-label="Your location"></span></div>
+ <div class="mapLegend"><span>You</span><span>Studios</span><span>Shops</span><span>Explore</span></div>
+ </section>
+ <section class="mapDirectory"><div class="mapTabs"></div><div class="mapOptions"></div></section>
+ <div class="mapFooter"><div id="summary" aria-live="polite"><b></b><span></span></div><button class="gold" id="travelTo">Take Me There</button></div>`
+ document.body.append(atlas)
+ atlas.onclose=()=>atlas.remove()
+ const find=q=>atlas.querySelector(q)
+ const plan=find('.cityPlan'),list=find('.mapOptions'),go=find('#travelTo')
+ place(find('#pin'),origin.x,origin.z)
+ find('button').onclick=()=>atlas.close()
+ const create=(parent,cls,html,click)=>{
+  const b=document.createElement('button')
+  b.className=cls;b.innerHTML=html;b.onclick=click;parent.append(b)
+  return b
+ }
+ const tabs=types.map((name,kind)=>create(find('.mapTabs'),'mapTab',name,()=>{
+  if(kind!==active)pick(kind===0?first<0?0:first:kind===1?marketStart:hallStop+1)
+ }))
+ let active=-1
+ const options=[],pins=[]
+ // Anchor the icon to the building or attraction. Route endpoints always
+ // use the exact walkable entry, including the front of the fountain.
+ spots.forEach(([x,z],j)=>{
+  const isStudio=j<clubStop,kind=category(j)
+  const locked=isStudio&&!unlocked(j),done=isStudio&&count(j)===4
+  const glyph=isStudio?j+1:icon(glyphs[j-clubStop])
+  const label=labels[j],title=label+(isStudio?' Studio':'')
+  const name=j===5?'Skeeter + Scooby':label
+  const pin=create(plan,'mapDot',glyph,()=>pick(j))
+  if(x<-19)pin.classList.add('edgeDot')
+  const option=create(list,'mapOption','<i>'+glyph+'</i><span>'+name+(isStudio?'<small>Levels '+(j*4+1)+'–'+(j*4+4)+'</small>':'')+'</span>'+(locked?icon('lock'):done?icon('check'):''),()=>pick(j))
+  pins.push(pin);options.push(option)
+  option.dataset.group=kind
+  if(j===editStop)option.id='closetRoute'
+  for(const control of [pin,option]){
+   control.style.setProperty('--mark',colors[kind])
+   control.classList.toggle('routeLocked',locked)
+   control.setAttribute('aria-label',title+(locked?' locked':done?' cleared':''))
+  }
+  const slot=j>=xs.length&&isStudio?westStudios[j-xs.length].slot:j===hallStop?7:j===hallStop-1?8:j>=marketStart&&j<hallStop?j-marketStart+1:null
+  const building=slot==null?null:blocks[slot]
+  // Offset the mirror label along Market Street to clear the café marker.
+  // Navigation still uses the actual storefront coordinates.
+  if(j===editStop)place(pin,x-5.5,9.5)
+  else place(pin,x,building?(building.z0+building.z1)/2:j===hallStop+1?35:z)
+  if(j>hallStop||isStudio&&j>=xs.length){
+   const caption=document.createElement('span')
+   caption.className='mapCaption'
+   caption.textContent=label
+   pin.append(caption)
+  }
+ })
+ function extra(kind,mark,name,action){
+  const btn=create(list,'mapOption','<i>'+mark+'</i><span>'+name+'</span>',()=>{atlas.close();action()})
+  btn.dataset.group=kind;btn.style.setProperty('--mark',colors[kind])
+  return btn
+ }
+ // The preview-only rehearsal shortcut skips locks and never saves scores.
+ if(testShop){
+  const practice=extra(0,'↻','Practice 25–36<small>No rewards</small>',()=>openHands())
+  practice.id='handsMap'
+ }
+ if(!room||club){
+  const moving=(letter,label,color,locate,visit)=>{
+   const btn=extra(2,letter,label,visit)
+   btn.style.setProperty('--mark',color)
+   const marker=document.createElement('span')
+   marker.className='walkerPin';marker.style.background=color;marker.textContent=letter
+   plan.append(marker)
+   function update(){
+    const v=locate(Date.now())
+    place(marker,v.inside?5:v.x,v.inside?-3.45:v.z)
+   }
+   update()
+   const timer=setInterval(update,600)
+   atlas.addEventListener('close',()=>clearInterval(timer),{once:true})
+  }
+  moving('B','Backpack Kid',mint,fluxVisit,challengeFlux)
+  moving('D','Dead Fool','#ff949e',dealVisit,challengeDeal)
+ }
+ if(tour)extra(2,'?','Ask Jazzy',()=>tour.help())
+ if(visits&&!room)for(const {crew} of walkers)extra(2,'★',tributeNames[crew],()=>visitBattle(crew))
+ function pick(j){
+  const kind=category(j)
+  if(active!==kind){
+   active=kind
+   tabs.forEach((tab,k)=>tab.setAttribute('aria-pressed',String(k===active)))
+   for(const row of list.children)row.hidden=Number(row.dataset.group)!==kind
+   list.scrollTop=0
+  }
+  const locked=kind===0&&!unlocked(j),k=locked?first:j
+  const [x,z]=spots[k]
+  options.forEach((btn,i)=>{
+   btn.setAttribute('aria-pressed',String(i===j))
+   pins[i].setAttribute('aria-pressed',String(i===j))
+  })
+  const points=[origin,...pathTo(origin,{x,z})]
+  find('#routeLine').setAttribute('d',points.map((p,i)=>(i?'L':'M')+X(p.x)+' '+Z(p.z)).join(' '))
+  find('#summary b').textContent=labels[j]+(kind===0?' Studio':'')
+  find('#summary span').textContent=kind===0?
+   locked?'Clear '+studioNames[j-1]+' first':'Levels '+(j*4+1)+'–'+(j*4+4)+' · '+count(j)+'/4 cleared'+starSummary(j):other[j-clubStop]
+  go.textContent=locked?'Find next lesson':k===clubStop&&club?'Return to club':'Take Me There'
+  go.onclick=()=>{
+   atlas.close()
+   if(k>hallStop)return travel({x,z,name:labels[k],landmark:true})
+   walkToStop(k)
+  }
+ }
+ pick(current)
+ atlas.showModal()
+}
+function walkToStop(k){
+ if(k<clubStop)return travel(k,true)
+ goalStudio=null
+ if(club&&k===clubStop)return
+ if(room)change(false)
+ const [x,z]=stops[k]
+ navigate({x,z,arrive:()=>{yaw=k===editStop||k>=hallStop-1?pi:0;interact(k===clubStop?4:avatarPoint+k-editStop)}},true)
+}
 $('map').onclick=guide
-function canPlayLesson(i){
- if(!Number.isInteger(i)||i<0||i>=catalog.length)return false
+// Load the same clips for lessons, earned moves, the fitting room and the club.
+// Keep rig state on the dancer so players can share motion data without sharing bones.
+const studyMoves=new Map()
+function loadStudy(id){
+ const current=studyMoves.get(id)
+ if(current&&!current.retryAt)return current.ready
+ const entry={}
+ entry.ready=(async()=>{
+  const file=['toprock.bin','tutting.bin','partymachine.bin'][id-9]
+  const view=new DataView(await danceData(file))
+  const clip=id===9?decodeAction(view):decodeWristClip(view,id===10?1.78:.09)
+  if(clip.beats!==32||clip.size!==512||id===9&&4+clip.size*182!==view.byteLength)throw Error('Invalid studio move')
+  entry.clip=clip
+  return clip
+ })().catch(error=>{
+  entry.retryAt=Date.now()+8000
+  throw error
+ })
+ studyMoves.set(id,entry)
+ return entry.ready
+}
+function studyRig(actor){
+ if(actor.rig)return actor.rig
+ if(!actor.studyRig){
+  resetMove(actor)
+  const nodes=skinJoints(actor)
+  actor.studyRig={nodes,rest:nodes.map(n=>n.position.clone())}
+ }
+ return actor.studyRig
+}
+function playStudy(actor,move,u){
+ const entry=studyMoves.get(move)
+ if(!entry?.clip){
+  if(!entry||entry.retryAt<Date.now()){
+   studyMoves.delete(move)
+   loadStudy(move).catch(()=>{})
+  }
+  return marchMove(actor,u)
+ }
+ const clip=entry.clip,rig=studyRig(actor)
+ if(!clip.wrists)for(const limb of actor.limbs)limb.wrist?.quaternion.identity()
+ const pickup=clip.pickup??9/16
+ const t=((u%clip.beats)+clip.beats)%clip.beats
+ // In free play the source cuts need a short blend at the loop seam.
+ const end=clip.beats-1/16
+ const at=Math.min(end,t+pickup)
+ playClip(rig,clip,at)
+ if(t>clip.beats-.5){
+  const x=(t-clip.beats+.5)*2
+  playClip(rig,clip,Math.max(0,t+pickup-clip.beats),x*x*(3-2*x))
+ }
+}
+
+// Practice deep links have their own personal bests and never submit scores.
+const handBests=new Map()
+// Both game modes commit through the same save path. The practice link
+// never calls this function or starts a server attempt.
+function commitLesson(i,won,score){
+ activity?.count((won?'pass':'fail')+i)
+ if(won&&!cleared.has(i)){
+  cleared.add(i)
+  vault.setItem('districtPasses1',JSON.stringify([...cleared]))
+  refreshDoors()
+ }
+ const stars=earnStar(i,score)
+ if(stars)refreshStars()
+ return stars
+}
+
+async function studioReaction(score,stars,studioClear){
+ const ctx=ac,token=playback
+ if(!sound||!ctx||ctx.state==='closed')return
+ const lines=score===100?[stars===4?'stargold':stars?'starsilver':'starrepeat']:
+  score>=95?['win',score]:[score,'need95']
+ if(score>=95)lines.unshift('applause')
+ if(studioClear)lines.push('unlock')
+ try{
+  const audio=await Promise.all(lines.map(line=>clip(ctx,line)))
+  if(playback!==token||!box.open||!box.classList.contains('hs-review'))return
+  let t=ctx.currentTime+.03
+  audio.forEach((buffer,index)=>{
+   const src=ctx.createBufferSource()
+   src.buffer=buffer;src.connect(ctx.destination);src.start(t)
+   playing.push(src)
+   t+=lines[index]==='applause'?1.22:buffer.duration+.05
+  })
+ }catch{ /* The review remains usable if a voice clip is unavailable. */ }
+}
+
+const handCuts=new Map(JSON.parse($('handCuts')?.textContent||'[]').map(t=>[t.level,t]))
+// Only daily rivals and their replays get the extra studio recordings.
+// Leave the shared playlist intact for existing multiplayer seeds.
+const rivalTracks=[...instrumentals,...handCuts.values()]
+// Practice, scored play and the career request must use the same recording.
+function handTrack(lesson){
+ return handCuts.get(lesson.level)??cutForBars(instrumentals[lesson.track-1],8)
+}
+
+const studioBests=new Map()
+function studioSession(group,charts){
+ const canPlay=i=>Math.floor(i/4)===group&&canPlayLesson(i,studioNames.length*4)
+ let attempt=null
+ return {
+  studio:group,bests:studioBests,canPlay,
+  passed:i=>cleared.has(i),perfect:i=>perfectLessons.has(i),
+  onMenu(){quiet();box.dataset.browsing='lessons'},
+  onLoad(){
+   quiet()
+   delete box.dataset.browsing
+   streetAudio.pause()
+   if(sound){
+    if(!ac||ac.state==='closed')ac=new AudioContext()
+    ac.resume().catch(()=>{})
+   }
+  },
+  startLesson(i){
+   if(paused||signingOut||blocked||!canPlay(i)||group!==studio||!room||club||inHall)return false
+   if(energyNow(state.energy,Date.now())<10)return 'You need 10 stamina. Rest here or get a free snack at Groove Café.'
+   const chart=charts.find(c=>c.level===i+1)
+   const track=handTrack(chart)
+   run++
+   const career=beginCareer({kind:'lesson',opponent:0,level:i,mask:chart.counts,bars:8,bpm:track.bpm,slug:track.slug,seed:null,target:null})
+   attempt={i,career,rank:rankRequest('start',i)}
+   activity?.count('start'+i)
+   return true
+  },
+  cancelLesson(){attempt=null},
+  finishLesson(i,score,taps){
+   if(!attempt||attempt.i!==i||paused||signingOut||!canPlay(i))return
+   const {career,rank}=attempt
+   attempt=null
+   const won=score>=95,earned=won&&!cleared.has(i)&&count(group)===3
+   changeEnergy(-10)
+   const stars=commitLesson(i,won,score)
+   recordRank(i,rank,taps)
+   finishCareer(career,taps)
+   studioReaction(score,stars,earned&&group<studioNames.length-1)
+   if(earned){
+    welcomeFit(model,wearingGift());dress(saved);celebrationStart=time
+    moveAward(group+3)
+   }
+  },
+  leaveStudio(next,guided){
+   if(guided&&next!=null&&unlocked(next))return travel(next,true)
+   box.close();goalStudio=next;change(false)
+  }
+ }
+}
+
+async function openHands(level,group=null){
+ if(!extendedStudios||!instrumentals.length||paused||signingOut||inDuel||match||tour?.active)return
+ dest=null;keys={};stick=[0,0]
+ if(club)stopMusic()
+ delete box.dataset.browsing
+ quiet();streetAudio.pause()
+ if(!box.open)box.showModal()
+ const version=++run
+ box.innerHTML='<p>Opening two-hand studio…</p><button>Close</button>'
+ box.querySelector('button').onclick=()=>box.close()
+ try{
+  const {openStudio,lessons:charts}=await import('/groove/guest/hands.js')
+  if(!box.open||run!==version)return
+  handSession=openStudio({
+   box,level,trackFor:handTrack,sound,reduceMotion,ensembleReady,
+   ...(group==null?{bests:handBests}:studioSession(group,charts)),
+   judgeTap,timingCell,roundScore,coaching,readEdit,loadCount,musicalIntro,
+   retryCount:()=>{countAudio=null},
+   loadTutting:()=>loadStudy(10),
+   loadPartyMachine:()=>loadStudy(11),
+   loadTopRock:()=>loadStudy(9),
+   startDancer:(clock,clip)=>{
+    stagePlayer(true)
+    if(clip){
+     handClip={...clip,rig:studyRig(cast[0])}
+    }
+    boards[studio].visible=false
+    you.base.visible=npcs[2].base.visible=false
+    danceClock=clock
+   },
+   stopDancer:()=>{boards[studio].visible=true;endStage()}
+  })
+ }catch{
+  if(box.open&&run===version)popup('Two-hand studio','Couldn’t open the studio','Check your connection and try again.','Retry',()=>openHands(level,group))
+ }
+}
+function canPlayLesson(i,total=catalog.length){
+ if(!Number.isInteger(i)||i<0||i>=total)return false
  for(let level=0;level<i;level++)if(!cleared.has(level))return false
  return true
 }
 function lessons(){
+ if(extendedStudios&&studio>=6)return openHands(undefined,studio)
  box.dataset.browsing='lessons'
  const start=studio*4
  const items=catalog.slice(start,start+4).map(([name,bpm,mask,hint,pass],n)=>{
@@ -2730,10 +3584,11 @@ function lessons(){
  $('go').insertAdjacentHTML('beforebegin','<p style="color:#55ffda;font-size:19px">'+[...mask].map((n,j)=>n==='0'?'·':j%2?'&':j/2+1).join('　')+'</p>')
  })
  box.querySelectorAll('.pick').forEach((button,n)=>{button.disabled=!canPlayLesson(start+n)})
+
 }
 
 let battle=0,lastKey=-1
-const cast=[dancer(-1.43,2,gold,'#af6349','#2a1724'),dancer(1.43,2,mint,'#774035',navy),dancer(1.43,2,pink,'#d68a5a','#492148'),dancer(1.43,2,gold,'#af6349','#2a1724')]
+const cast=[dancer(-1.43,2,gold,'#af6349','#2a1724',true),dancer(1.43,2,mint,'#774035',navy),dancer(1.43,2,pink,'#d68a5a','#492148'),dancer(1.43,2,gold,'#af6349','#2a1724',extendedStudios)]
 setLook(cast[1],2);setLook(cast[2],1)
 cast.forEach((a,j)=>{a.base.visible=false;a.base.rotation.y=j?-.21:.21})
 const starters=[
@@ -2822,7 +3677,7 @@ const mirror=new T.Scene(),glass=new T.PerspectiveCamera(39,1,.1,25)
 mirror.background=new T.Color('#30234b')
 mirror.add(new T.HemisphereLight(0xfff7ff,0xffbcbd,2))
 const keyLight=new T.DirectionalLight(0xffeccc,2.2);keyLight.position.set(3,5,4);mirror.add(keyLight)
-const model=dancer(0,0,gold,'#af6349',navy);mirror.add(model.base)
+const model=dancer(0,0,gold,'#af6349',navy,extendedStudios);mirror.add(model.base)
 // The animation library plants soles at zero. Keep the entire sandal visible.
 C(mirror,'#554274',0,-.072,0,6,.1,6)
 C(mirror,'#2c1f42',0,-.02,0,2.75,.04,2.75)
@@ -3355,7 +4210,7 @@ function jacket(actor){
 }
 const jackets=[you,model,cast[0]].map(jacket)
 function refreshStars(targets=jackets,lessons=perfectLessons){
- const earned=moves.map((_,j)=>starsFor(j,lessons)).filter(Boolean)
+ const earned=studioNames.map((_,j)=>starsFor(j,lessons)).filter(Boolean)
  for(const patch of targets){
  patch.clear()
  if(!earned.length)continue
@@ -4020,22 +4875,24 @@ function wardrobe(){
  hint.textContent='Earn clothes in studios and battles, or visit the shops on Market Street.'
  const stars=document.createElement('div')
  stars.className='closetStars'
- stars.textContent=moves.map((m,j)=>starsFor(j)?m+starSummary(j):'').filter(Boolean).join('  /  ')||'Score 100 in a lesson to earn your first silver star.'
+ stars.textContent=studioNames.map((m,j)=>starsFor(j)?m+starSummary(j):'').filter(Boolean).join('  /  ')||'Score 100 in a lesson to earn your first silver star.'
  clothes.append(hint,stars)
  const library=$('movesPanel'),rows=[]
  const available=danceOrder.filter(id=>canDance(state,id)).length
- library.innerHTML='<div class="danceSummary"><strong>Battle move</strong><span>'+available+' / 9 unlocked</span></div><p>Choose a move for battles and the Vinyl Club, then save.</p>'
+ library.innerHTML='<div class="danceSummary"><strong>Battle move</strong><span>'+available+' / '+danceOrder.length+' unlocked</span></div><p>Choose a move for battles and the Vinyl Club, then save.</p>'
  const glyphs=[
   'M4 7h16l-4-4m4 14H4l4 4','M5 19l6-14 2 14 6-14','M3 19l6-7-5-2 8-6m1 16 7-7-5-2 4-5',
   'M19 9a7 7 0 1 0-1 8m-3-8h5V4','M3 16l5-8 7 8 6-8','M4 17V7l8 10V7l8 10V7',
   'M7 14V4m10 16V10M5 6l2-2 2 2m6 6 2-2 2 2',
-  'M2 7c8 0 12 10 20 10M2 17C10 17 14 7 22 7','M3 12l5-8 4 16 4-16 5 8'
+  'M2 7c8 0 12 10 20 10M2 17C10 17 14 7 22 7','M3 12l5-8 4 16 4-16 5 8',
+  'M4 6l16 13h-5M20 6L4 19h5','M4 15V5h10v10h6V9M10 11v8h6','M3 8l5 5 4-9 5 15 4-6'
  ]
  for(const id of danceOrder){
   const open=canDance(state,id)
   const row=document.createElement('button')
   row.type='button';row.disabled=!open;row.dataset.dance=id
-  const detail=id===6?'Starter move':id<6?open?'Studio cleared':count(id)+' / 4 levels passed':(open?'Defeated ':'Beat ')+(id===7?'Backpack Kid':'Dead Fool')
+  const group=id>=9?id-3:id
+  const detail=id===6?'Starter move':id===7||id===8?(open?'Defeated ':'Beat ')+(id===7?'Backpack Kid':'Dead Fool'):open?'Studio cleared':count(group)+' / 4 levels passed'
   row.innerHTML='<span class="moveIcon">'+icon(glyphs[id])+'</span><span><b>'+danceNames[id]+'</b><span>'+detail+'</span></span><em></em>'
   row.onclick=()=>selectDance(id)
   rows.push(row);library.append(row)
@@ -4115,7 +4972,7 @@ function wardrobe(){
  }
  tab(0);update();box.showModal()
 }
-function previewTempo(id){return id===8?86.28/60:id===7?2:1.65}
+function previewTempo(id){return id===8?86.28/60:id===7?2:id===10?1/.57:id===11?1/.5484:1.65}
 function showMirror(){
  const stage=$('orbitStage'),w=stage.clientWidth,h=stage.clientHeight
  if(!w||!h)return
@@ -4138,6 +4995,7 @@ function chooseMoves(previous,total){
  return choices[Math.floor(Math.random()*choices.length)]
 }
 function resetMove(actor){
+ for(const limb of actor.limbs)limb.wrist?.quaternion.identity()
  actor.body.parent.position.set(0,0,0);actor.body.parent.quaternion.identity()
  actor.body.position.set(0,1.23,0);actor.head.rotation.set(0,0,0)
  actor.body.quaternion.identity()
@@ -4224,6 +5082,7 @@ function marchMove(actor,u){
  }
 }
 function performMove(actor,move,u){
+ if(move>=9&&move<=11)return playStudy(actor,move,u)
  if(move===6)return marchMove(actor,u)
  if(move===7)return flossMove(actor,u)
  if(move===8)return lastWaveMove(actor,u<0?goodbyePose(u):u*2%64)
@@ -4473,7 +5332,7 @@ function demonstrate(u,actor,move){
  for(let piece of shin.children.slice(1))piece.quaternion.copy(shin.quaternion).invert().multiply(leg.quaternion.clone().invert())
  }
 }
-let danceClock=null
+let danceClock=null,handClip=null
 const lens=new T.PerspectiveCamera(42,1,.1,35)
 // Reuse the dressed player, including gifts and stars, for every demonstration.
 function stagePlayer(inStudio){
@@ -4484,7 +5343,9 @@ function stagePlayer(inStudio){
  a.base.visible=true
 }
 function endStage(){
+ if(handClip?.wrists)for(const {wrist} of cast[0].limbs)wrist.quaternion.identity()
  if(battle){battle=0;cast.forEach(a=>a.base.visible=false);npcs[0].base.visible=npcs[1].base.visible=true;box.classList.remove('duel')}
+ handClip=null
  danceClock=null;cast[0].base.visible=false;box.classList.remove('stage');you.base.visible=true;npcs[2].base.visible=true
 }
 function judgeTap(times,points,u){
@@ -4515,12 +5376,12 @@ function timingCell(hit){
  const d=Math.abs(hit.delta),early=hit.delta<0
  return [d<.2?'slight':d<.3?'medium':'very',early?'←':'→',(d<.2?'Slightly ':d<.3?'':'Very ')+(early?'early':'late')]
 }
-function advance(i,won,newPass,passed){
+function advance(i,won,newPass,passed,studioCount=6){
  if(!won)return {label:'Retry This Level',target:i}
  const first=i-i%4
  if(!newPass&&i<first+3)return {label:'Try Next Level',target:i+1}
  for(let j=first;j<first+4;j++)if(!passed.has(j))return {label:'Try Level '+(j+1),target:j}
- return i<20?{label:'Take Me There',travelTo:first/4+1}:{label:'Explore the City',finished:true}
+ return first/4+1<studioCount?{label:'Take Me There',travelTo:first/4+1}:{label:'Explore the City',finished:true}
 }
 function coaching(hits){
  const early=hits.filter(h=>h?.delta<0).length,late=hits.filter(h=>h?.delta>0).length
@@ -4579,7 +5440,7 @@ function moveAward(id){
   '<div class="moveCopy"><div class="moveKicker">✦　New Move Unlocked　✦</div><h2 id="moveTitle"></h2><p></p>'+
   '<button id="equipDance" class="gold">Use in battles</button><button id="laterDance">View results</button></div>'
  panel.querySelector('h2').textContent=danceNames[id]
- panel.querySelector('p').textContent=(id<6?'All four levels passed.':'You beat '+(id===7?'Backpack Kid':'Dead Fool')+'!')+' Find this move in Edit Avatar → Moves.'
+ panel.querySelector('p').textContent=(id<6||id>=9?'All four levels passed.':'You beat '+(id===7?'Backpack Kid':'Dead Fool')+'!')+' Find this move in Edit Avatar → Moves.'
  const spot=panel.querySelector('.moveSpot')
  spot.dataset.move=id;spot.append(view.domElement)
  panel.querySelector('#equipDance').onclick=()=>{
@@ -4643,8 +5504,9 @@ function showReview(times,hits,beat,opts){
  const advice=coaching(hits),headline=opts.seriesTitle??(opponent?(pts===cpu?'Tie game':won?'You won!':'Keep going!'):starVoice?'Wow! Perfect 100!':unlock?'Studio cleared!':won?'You passed!':'Keep going!')
  const follow=unlock?unlock:won?opts.prompt||(opponent?'Nice battle!':next?'Let’s try the next level!':'Great work!'):advice
  const cue=advice.startsWith('Every')?'perfect':advice.startsWith('Listen')?'missing':advice.startsWith('Try')?'even':advice.includes('little early')?'slEarly':advice.includes('little late')?'slLate':advice.includes('ahead')?'early':'late'
- const lines=starVoice?[starVoice,...(opts.travelTo!=null?['guide'+opts.travelTo]:opts.finished?['all']:[])]:opponent?[pts===cpu?'tie':won?'battle':'loss',pts,...(won?[]:[cue])]:
- won?['win',pts,opts.travelTo!=null?'guide'+opts.travelTo:opts.finished?'all':unlock?(unlock.startsWith('All')?'all':'unlock'):next?'next':'great']:[pts,'need'+pass,cue]
+ const guide=opts.travelTo>=6?'unlock':'guide'+opts.travelTo
+ const lines=starVoice?[starVoice,...(opts.travelTo!=null?[guide]:opts.finished?['all']:[])]:opponent?[pts===cpu?'tie':won?'battle':'loss',pts,...(won?[]:[cue])]:
+ won?['win',pts,opts.travelTo!=null?guide:opts.finished?'all':unlock?(unlock.startsWith('All')?'all':'unlock'):next?'next':'great']:[pts,'need'+pass,cue]
  const info=box.querySelector('p'),mark=box.querySelector('small'),heading=box.querySelector('h2')
  const compact=info.innerHTML.split('<br>').pop()
  box.classList.add('results')
@@ -4833,7 +5695,7 @@ async function lesson(i,opponent=0,tempo,duel=null,legend=null,guided=false){
  const special=opponent===4||opponent===5
  const signature=signatureBattle(instrumentals,opponent,duel)
  const rival=!duel&&!legend&&(opponent===1||opponent===2)&&instrumentals.length
- const daily=rival?rivalEdit(instrumentals,opponent,careerData):null
+ const daily=rival?rivalEdit(rivalTracks,opponent,careerData):null
  if(rival&&!daily)return interact(opponent)
  if(!guided){if(!duel&&!readyToDance(legend?30:opponent?15:10))return}
  if(!opponent&&!duel&&!canPlayLesson(i))return lessons()
@@ -4846,7 +5708,7 @@ async function lesson(i,opponent=0,tempo,duel=null,legend=null,guided=false){
  const bars=duel?.bars??signature?.bars??(opponent===5?deadFoolSong.bars:opponent||i<12?4:8)
  // A replay keeps its exact recording, including a four-bar battle on a longer take.
  const track=ghost
-  ?duel.slug&&[...instrumentals,...instrumentals.map(t=>cutForBars(t,8)),backpackSong,deadFoolSong].find(t=>t.slug===duel.slug)
+  ?duel.slug&&[...rivalTracks,...instrumentals.map(t=>cutForBars(t,8)),backpackSong,deadFoolSong].find(t=>t.slug===duel.slug)
   :!opponent?instrumentals[i]:signature??daily??battleSong(instrumentals,bars,duel?.seed)
  const seed=duel?.seed??(!track&&opponent?Math.floor(Math.random()*2147483647):null)
  const [name,mask,hint,pass]=duel
@@ -5086,16 +5948,13 @@ async function lesson(i,opponent=0,tempo,duel=null,legend=null,guided=false){
  return}
  recordRank(i,rankingAttempt,acceptedTaps)
  const won=canPlayLesson(i)&&pts>=pass,first=won&&!cleared.has(i),newPass=won&&!cleared.has(i)&&count(studio)===3
- activity?.count((won?'pass':'fail')+i)
- if(won){cleared.add(i);try{vault.setItem('districtPasses1',JSON.stringify([...cleared]))}catch{}refreshDoors()}
- const stars=earnStar(i,pts)
- if(stars)refreshStars()
- const route=advance(i,won,newPass,cleared)
+ const stars=commitLesson(i,won,pts)
+ const route=advance(i,won,newPass,cleared,studioNames.length)
  const onward=route.travelTo!=null
  const explore=()=>{box.close();goalStudio=route.travelTo??null;change(false)}
  const proceed=()=>onward?travel(route.travelTo,true):route.finished?explore():lesson(route.target)
- const unlock=newPass?(onward?moves[route.travelTo]+' Studio unlocked! Let’s head over.':'All six studios complete!'):''
- const prompt=onward?'Let’s head over to '+moves[route.travelTo]+' Studio!':route.finished?'All six studios complete!':'Let’s try Level '+(route.target+1)+'!'
+ const unlock=newPass?(onward?studioNames[route.travelTo]+' Studio unlocked! Let’s head over.':'All six studios complete!'):''
+ const prompt=onward?'Let’s head over to '+studioNames[route.travelTo]+' Studio!':route.finished?'All six studios complete!':'Let’s try Level '+(route.target+1)+'!'
  popup(moves[studio]+' · '+name,won?'Passed!':'Try again',(first?'+25 Groove Coins · ':'')+(newPass?'Outfit earned · ':'')+count(studio)+'/4 cleared',route.label,proceed)
  showReview(times,hits,beat,{pts,pass,won,stars,guided,unlockDance:newPass?studio:null,next:!guided&&route.target!=null,unlock,prompt:guided?'Great work! Meet Jazzy outside for a practice battle.':prompt,travelTo:route.travelTo,finished:route.finished})
  if(guided){tour.review('battle');return}
@@ -5135,11 +5994,12 @@ function streetMusic(event){
  const active=streetEnabled&&sound&&!document.hidden&&!club&&(!box.open||browsing)&&!paused&&!signingOut&&!danceClock
  if(!active){if(!streetAudio.paused)streetAudio.pause();return}
  if(!event&&!requested)return
- const area=room&&!inHall?studioLoops[studio]:'district'
+ // Give each new room a different instrumental from the existing game library.
+ const area=room&&!inHall?(studioLoops[studio]?'studio-'+studioLoops[studio]:['copper-rush','blue-current','sunset-bounce'][studio-6]):'district'
  if(playingArea===area&&!streetAudio.paused)return
  if(playingArea!==area){
   playingArea=area
-  streetAudio.src=room&&!inHall?'/groove/music/studio-'+area+'.mp3':'/groove/music/district.mp3'
+  streetAudio.src='/groove/music/'+area+'.mp3'
  }
  requested=true
  const attempt=++playAttempt
@@ -5149,7 +6009,7 @@ for(const kind of ['pointerup','keydown','click'])document.addEventListener(kind
 document.addEventListener('visibilitychange',streetMusic)
 window.addEventListener('pagehide',()=>streetAudio.pause())
 
-box.onclose=()=>{delete box.dataset.browsing;quiet();box.classList.remove("results");box.classList.remove("closet");endStage();run++;tap=null;if(ac)ac.close();ac=null;tour?.closed()}
+box.onclose=()=>{handSession?.dispose();handSession=null;delete box.dataset.browsing;quiet();box.classList.remove("results");box.classList.remove("closet");endStage();run++;tap=null;if(ac)ac.close();ac=null;tour?.closed()}
 onkeydown=e=>{
  if(tour?.active&&!box.open){
   if(e.code==='Escape'){tour.skip();return}
@@ -5195,7 +6055,7 @@ surface.onpointerup=e=>{
   if(slot>=0)return approachGift(slot)
  }
  dest=ray.ray.intersectPlane(new T.Plane(new V(0,1,0),0),new V())
- if(dest){dest.x=clamp(dest.x,inHall?-93:club?-44.5:room?84:-28,inHall?-67:club?-35.5:room?96:38);dest.z=clamp(dest.z,inHall?-.8:club?-.85:room?-3.5:-4,room?5:46)
+ if(dest){dest.x=clamp(dest.x,inHall?-93:club?-44.5:room?84:cityBounds.x0,inHall?-67:club?-35.5:room?96:cityBounds.x1);dest.z=clamp(dest.z,inHall?-.8:club?-.85:room?-3.5:cityBounds.z0,room?5:cityBounds.z1)
  if(!room){const target=dest;dest=null;navigate(target)}}
 }
 const clock=new T.Clock(),clamp=T.MathUtils.clamp
@@ -5248,7 +6108,7 @@ function validGround(x,z){
  if(inHall)return x>=-93&&x<=-67&&z>=-.8&&z<=5
  if(club)return x>=-44.5&&x<=-35.5&&z>=-.85&&z<=5
  if(room)return x>=84&&x<=96&&z>=-3.5&&z<=5
- return x>=-28&&x<=38&&z>=-4&&z<=46&&!insideBlock(x,z)
+ return inDistrict(x,z)&&!insideBlock(x,z)
 }
 function clearAt(x,z,bodies){
  return validGround(x,z)&&bodies.every(p=>(x-p.x)**2+(z-p.z)**2>=clearance**2)
@@ -5294,7 +6154,40 @@ function placeDancer(base,x,z,bodies,limit){
  slideStep(p,(x-p.x)*step,(z-p.z)*step,bodies,true)
 }
 const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)').matches
-let throttle=0,followX=0,followZ=0
+let throttle=0,followX=0,followZ=0,lastPracticeFrame=-1,stagePull=0
+// The reference starts at 20.00 s, nine motion frames before the first
+// plant at 20.33 s. Lead into it from the count-in, then let the last step
+// settle rather than wrapping the exit into the opening pose.
+function topRockBeat(u){
+ const pickup=9/16
+ if(u<=31)return Math.max(0,u+pickup)
+ const t=Math.min(1,u-31)
+ return 31+pickup+(1-pickup)*t*(2-t)
+}
+function practiceDance(actor,clip,u){
+ // Start each study's pickup during the count-in at the lesson tempo.
+ const pickup=clip.pickup??9/16
+ const intro=Math.max(0,Math.min(1,(u+pickup+.75)/.75))
+ if(clip.wrists&&intro<1)for(const {wrist} of actor.limbs)wrist.quaternion.identity()
+ if(intro<1){
+  if(actor.rig)playAction(actor,9,u)
+  else actor.animate(u*pi/2,false,true)
+ }
+ if(intro>0){
+  const last=clip.beats*(clip.size-1)/clip.size
+  playClip(clip.rig,clip,Math.min(last,clip.wrists?Math.max(0,u+pickup):topRockBeat(u)),intro*intro*(3-2*intro))
+ }
+}
+function renderStudio(w,h,split){
+ const practice=split&&handClip
+ const framing=practice?.wrists?5.68:practice?5.27:3.98
+ const d=Math.max(5.65,framing*h/w)*Math.max(1,cast[0].base.scale.y)
+ lens.aspect=w/h;lens.position.set(90,1.65,-1+d);lens.lookAt(90,1.28,-1)
+ lens.near=d-1.3;lens.setViewOffset(w,h,split?0:.205*w,-.005*h,w,h)
+ if(practice)practiceDance(cast[0],handClip,danceClock())
+ else performMove(cast[0],split?activeDance(state):studio,danceClock())
+ r.render(s,lens)
+}
 function loop(){
  streetMusic()
  for(const g of parcels3D)if(g.visible){
@@ -5304,7 +6197,20 @@ function loop(){
  if(paused)return
  let dt=Math.min(.05,clock.getDelta());time+=dt
  for(const effect of welcomeEffects.values())effect.frame(motionSafe.matches?0:time)
- if(box.open&&box.classList.contains("results")){danceResult();requestAnimationFrame(loop);return}
+ if(box.open&&(box.classList.contains("results")||$('moveAward')?.open)){danceResult();requestAnimationFrame(loop);return}
+ // While practicing, skip offscreen city movement, projections and NPC animations.
+ if(danceClock&&box.classList.contains('handStage')){
+  // Keep the lanes on every display frame. Limit the background avatar to
+  // 30 fps while the music cues and count-in are playing on mobile.
+  const now=performance.now()
+  if(danceClock()>=0||now-lastPracticeFrame>=1000/30-1){
+   lastPracticeFrame=now
+   showTown(true)
+   renderStudio(innerWidth,innerHeight,true)
+  }
+  requestAnimationFrame(loop)
+  return
+ }
  let x=stick[0]+Number(!!(keys.KeyD||keys.ArrowRight))-Number(!!(keys.KeyA||keys.ArrowLeft)),z=stick[1]+Number(!!(keys.KeyS||keys.ArrowDown))-Number(!!(keys.KeyW||keys.ArrowUp))
  const sn=Math.sin(yaw),cs=Math.cos(yaw)
  ;[x,z]=[cs*x+sn*z,cs*z-sn*x]
@@ -5331,7 +6237,7 @@ function loop(){
  near=null
  let nearest=inHall?3.7:2.45
  points.forEach(([px,pz],i)=>{if(i>=giftIndex&&!parcels3D[i-giftIndex].visible)return;if(unavailable(i))return;let d=Math.hypot(pos.x-px,pos.z-pz);if(d<nearest){near=i;nearest=d}})
- act.hidden=!inHall&&(near===null||near===3);act.textContent=near===null?(inHall?'Start gallery tour →':''):(goalStudio!=null&&near===entries[goalStudio]?'Enter '+moves[goalStudio]+' Studio':points[near][2])+'  →'
+ act.hidden=!inHall&&(near===null||near===3);act.textContent=near===null?(inHall?'Start gallery tour →':''):(goalStudio!=null&&near===entries[goalStudio]?'Enter '+studioNames[goalStudio]+' Studio':points[near][2])+'  →'
  if(tour?.solid){
   const p=tour.actor.base.position,d=Math.hypot(pos.x-p.x,pos.z-p.z)
   if(d<Math.min(2.15,nearest)){nearest=d;near=-3;act.hidden=false;act.textContent='Ask Jazzy →'}
@@ -5349,7 +6255,7 @@ function loop(){
  strideTime+=traveled*pi/1.18
  if(traveled>0&&traveled<.4&&footPlant(strideTime)!==oldPlant)playStep(footPlant(strideTime))
  walkMix+=((traveled>.0001?1:0)-walkMix)*(1-Math.exp(-dt*17))
- if(club&&!box.open&&walkMix<=.01)performMove(you,activeDance(state),time*1.75)
+ if((club||!room&&onStage(pos))&&!box.open&&walkMix<=.01)performMove(you,activeDance(state),club?time*1.75:plazaBeat)
  else you.animate(walkMix>.01?strideTime:time*(phones.visible?4:2),walkMix>.01,box.open||phones.visible,walkMix)
  if(cup.visible){
   const hand=you.limbs[1]
@@ -5360,7 +6266,10 @@ function loop(){
  }
  plazaDancers(dt)
  for(let i=2;i<npcs.length;i++)npcs[i].animate(time*4+i*2,false,true)
- const mobile=cam.aspect<1,d=mobile?10.4:8.3
+ const mobile=cam.aspect<1
+ const wideShot=mobile&&!room&&onStage(pos)?2.65:0
+ stagePull=reduceMotion||room?wideShot:stagePull+(wideShot-stagePull)*(1-Math.exp(-dt*4))
+ const d=(mobile?10.4:8.3)+stagePull
  // Damped chase camera, including a small look into the direction of travel.
  const moving=!reduceMotion&&!room&&traveled>0&&traveled<.4,blend=1-Math.exp(-dt*6.8)
  if(room||traveled>.4){followX=followZ=0}
@@ -5372,30 +6281,70 @@ function loop(){
  cam.near=room?d-1.05:Math.max(.4,d*.54);cam.updateProjectionMatrix();cam.updateMatrixWorld()
  tour?.frame(dt)
  showTown()
+ if(!room&&!battle)drawCommons?.(pos,cam.position,reduceMotion?0:plazaBeat)
  positionLessons()
  if(!studioButton.hidden)rankFrame()
  tags.forEach((b,i)=>{
  if(b===studioButton)return
  if(inHall){b.hidden=true;return}
  if(i>=giftIndex&&!parcels3D[i-giftIndex].visible){b.hidden=true;return}
- let [px,pz]=points[i],v=new V(px,i?2.68:2.35,pz).project(cam)
+ const west=extendedStudios&&i>hallEntry&&i<firstPanel
+ let [px,pz]=points[i],v=new V(px,west?5.15:i?2.68:2.35,pz).project(cam)
+ // Nearby shops face one another. Do not float a tag over the avatar when
+ // the building behind them has already faded out for the chase camera.
+ if(extendedStudios&&i>=avatarPoint&&i<firstPanel&&sn*(px-pos.x)+cs*(pz-pos.z)>1.5){b.hidden=true;return}
  b.hidden=(!room&&(Math.hypot(pos.x-px,pos.z-pz)>19||blocks.some(b=>crosses(pos,{x:px,z:pz},b))))||unavailable(i)||v.z< -1||v.z>1||Math.abs(v.x)>1.18||Math.abs(v.y)>.86||near===i
  b.style.left=clamp((1+v.x)*innerWidth/2,70,innerWidth-70)+'px';b.style.top=clamp((1-v.y)*innerHeight/2,innerHeight<510?99:112,innerHeight-90)+'px'
  })
- if(!tags[4].hidden&&!tags[2].hidden){let a=tags[4].style,b=tags[2].style;if(Math.abs(parseFloat(a.left)-parseFloat(b.left))<125&&Math.abs(parseFloat(a.top)-parseFloat(b.top))<41){if(innerWidth>580&&parseFloat(b.left)<innerWidth-190)a.left=parseFloat(b.left)+120+"px";else a.top=parseFloat(b.top)-40+"px"}}
- if(!tags[0].hidden&&!tags[1].hidden){
- const [door,nova]=tags.map(t=>t.style)
- if(Math.abs(parseFloat(door.left)-parseFloat(nova.left))<130&&Math.abs(parseFloat(door.top)-parseFloat(nova.top))<48){if(innerWidth>580&&parseFloat(nova.left)>190)door.left=(parseFloat(nova.left)-120)+'px';else door.top=(parseFloat(nova.top)-40)+'px'}
- }
  updateLegends(dt)
  renderPeer(dt)
+ if(!room&&!box.open&&!danceClock&&!tour?.active){
+  // Street labels share one layer with Jazzy and visiting dancers. Reserve
+  // nameplates first, then fit the nearest labels beside their projected anchors.
+  const occupied=[],ceiling=menuHeight+innerHeight*(innerHeight<=510 ? .02 : .04)+2
+  const measure=el=>{
+   // Read layout only on first appearance, resize or label changes.
+   let size=el._tagSize
+   if(!size||size.w!==innerWidth||size.h!==innerHeight||size.text!==el.textContent){
+    const {width,height,left,bottom}=el.getBoundingClientRect()
+    size=el._tagSize={w:innerWidth,h:innerHeight,text:el.textContent,r:width/2,height,x:left+width/2,y:bottom}
+   }
+   const x=el.style.left?parseFloat(el.style.left):size.x,y=el.style.top?parseFloat(el.style.top):size.y
+   return {el,x,y,r:size.r,height:size.height}
+  }
+  const joystick=measure(pad)
+  if(joystick.r)occupied.push(joystick)
+  if(!act.hidden)occupied.push(measure(act))
+  if(!selfTag.hidden)occupied.push(measure(selfTag))
+  for(const {tag} of peers.values())if(!tag.hidden)occupied.push(measure(tag))
+  const labels=[...$('labels').children].filter(el=>!el.hidden).map(measure)
+  for(const label of labels.sort((a,b)=>b.y-a.y)){
+   const {el,r,height}=label
+   const x=label.x=clamp(label.x,r+4,innerWidth-r-4)
+   const y=label.y=clamp(label.y,ceiling+height,innerHeight-82)
+   const fits=(u,v)=>!occupied.some(p=>Math.abs(u-p.x)<r+p.r+5&&v>p.y-p.height-7&&v-height<p.y+7)
+   if(!fits(x,y)){
+    // Each free interval starts or ends at a neighboring label's edge.
+    const xs=[x],ys=[y,ceiling+height]
+    for(const p of occupied){
+     xs.push(p.x-p.r-r-5,p.x+p.r+r+5)
+     ys.push(p.y-p.height-7,p.y+height+7)
+    }
+    let best=Infinity
+    for(const v of ys)for(const u of xs){
+     if(u<r+4||u>innerWidth-r-4||v<ceiling+height||v>innerHeight-82)continue
+     const cost=Math.abs(u-x)*1.25+Math.abs(v-y)*(v>y?1.5:1)
+     if(cost<best&&fits(u,v)){best=cost;label.x=u;label.y=v}
+    }
+   }
+   el.style.left=label.x+'px';el.style.top=label.y+'px'
+   occupied.push(label)
+  }
+ }
  if(danceClock){
  const w=innerWidth,h=innerHeight
  if(battle)streetView(w,h,danceClock());else{
- const d=Math.max(5.65,3.98*h/w)*Math.max(1,cast[0].base.scale.y)
- lens.aspect=w/h;lens.position.set(90,1.65,-1+d);lens.lookAt(90,1.28,-1)
- lens.near=d-1.3;lens.setViewOffset(w,h,.205*w,-.005*h,w,h)
- performMove(cast[0],studio,danceClock());r.render(s,lens)}
+ renderStudio(w,h,false)}
  }else if(box.open&&box.classList.contains("closet"))showMirror();else r.render(s,cam)
  requestAnimationFrame(loop)
 }
@@ -5554,12 +6503,16 @@ if(crewVisitsEnabled){
 const fluxRoute=[
  [2,4,13],[5,-3.45,0],[-40,4,0,true],[-41.6,1,20,true],[-40,4,0,true],[5,-3.45,0],
  [8,9,8],[0,11,0],[0,25,0],[-8.5,25,0],[-8.5,22.8,23],[-8.5,26,0],
- [8,26,9],[15,26,0],[15,42,10],[0,42,0],[0,26,0],[-16.5,26,0],[-16.5,10,8],[-4,10,0]
+ [8,26,9],[15,26,0],[15,42,10],
+ ...(extendedStudios?[[6.5,43,0],[6.5,54,8],[6.5,73.4,0],[12.4,73.4,15],[6.5,73.4,0],[6.5,43,0]]:[]),
+ [0,42,0],[0,26,0],[-16.5,26,0],[-16.5,10,8],[-4,10,0]
 ]
 // Plaza, café patio, Hall of Fame, south alley, shops, Vinyl Club and back.
 const dealRoute=[
  [-2,4.5,13],[-7,10,0],[-16.5,11,0],[-16.5,24,0],[-7.1,23.8,12],
- [0,26,0],[8.5,29.3,11],[15,26,0],[15,41,0],[27.5,41,9],[27.5,25,0],
+ [0,26,0],[8.5,29.3,11],[15,26,0],[15,41,0],[27.5,41,9],
+ ...(extendedStudios?[[43.5,43,0],[56.5,40.5,10],[62.5,35,0],[62.5,26.5,0],[70.5,24,9],[62.5,26.5,0],[43.5,26.5,0]]:[]),
+ [27.5,25,0],
  [20.5,24,10],[15,24,0],[15,11,0],[8,8,9],[5,-3.45,0],
  [-40,4,0,true],[-38,1.5,16,true],[-40,4,0,true],[5,-3.45,0],[2,-1.6,0]
 ]
@@ -6176,7 +7129,7 @@ function online(text){
 }
 const areaNow=()=>document.hidden||tour?.active||room&&!club?'leave':club?'club':'city'
 function newPeer(){
- const actor=dancer(0,0,gold,'#af6349','#2a1724'),fit=customize(actor),badge=jacket(actor)
+ const actor=dancer(0,0,gold,'#af6349','#2a1724',extendedStudios),fit=customize(actor),badge=jacket(actor)
  const halo=new T.Mesh(haloShape,haloPaint)
  halo.rotation.x=-pi/2;halo.position.y=.065;actor.base.add(halo)
  const tag=document.createElement('button')
@@ -6195,7 +7148,7 @@ function selectDancer(id){
 function pickPeer(){
  let closest=Infinity,id=null
  for(const [key,p] of peers){
- if(!p.actor.base.visible)continue
+ if(!p.actor.base.visible||!room&&blocks.some(b=>crosses(pos,p.actor.base.position,b)))continue
  const hit=ray.intersectObject(p.actor.base,true).find(h=>{for(let m=h.object;m;m=m.parent)if(!m.visible)return false;return true})
  if(hit&&hit.distance<closest){closest=hit.distance;id=key}
  }
@@ -6305,7 +7258,7 @@ const missionsButton=$('careerBtn')
 function applyCareer(data){
  if(!data||!Array.isArray(data.missions))throw Error('Invalid progress')
  const titles=new Map(recordLibrary().map(t=>[t.slug,t.title]))
- for(const t of instrumentals)titles.set(t.slug,t.title)
+ for(const t of rivalTracks)titles.set(t.slug,t.title)
  for(const g of data.ghosts)g.title=titles.get(g.slug)||'District mix'
  careerVersion++
  careerData=data
@@ -6344,7 +7297,7 @@ function finishCareer(round,taps){
   if(!data?.ticket)throw Error()
   const before=careerData
   const after=applyCareer(await careerAPI('finish',{ticket:data.ticket,taps,share:round.allowShare}))
-  if(!taps.length){note('Land a tap to earn XP');return}
+  if(!(Array.isArray(taps)?taps.length:taps.L.length+taps.R.length)){note('Land a tap to earn XP');return}
   const earned=before?after.xp-before.xp:0
   const added=before?after.coins-before.coins:0
   const rank=rankFor(after.xp)
@@ -6421,7 +7374,9 @@ function renderPeer(dt){
  if(!selfTag.hidden){
   if(selfTag.textContent!==myName)selfTag.textContent=myName
   tagRank(selfTag,careerData?.xp)
-  selfAnchor.set(pos.x,pos.y+2.85*you.base.scale.y,pos.z).project(cam)
+  // Keep the overhead tag clear of the Sunset Stage marquee on narrow screens.
+  const tagHeight=!room&&cam.aspect<1&&onStage(pos)?2.49:2.85
+  selfAnchor.set(pos.x,pos.y+tagHeight*you.base.scale.y,pos.z).project(cam)
   const sx=(1+selfAnchor.x)*innerWidth/2,sy=(1-selfAnchor.y)*innerHeight/2
   const crowded=!studioButton.hidden&&Math.abs(sx-lessonX)<180&&sy>lessonY-4&&sy<lessonY+84
   const labelX=crowded&&innerWidth>=520?lessonX+(lessonX>innerWidth/2?-185:185):sx
@@ -6440,9 +7395,10 @@ function renderPeer(dt){
  occupied.push(v)
  base.rotation.y=r.facing
  const moving=Math.hypot(v.x-ox,v.z-oz)>dt*.62
- if(club&&!moving)performMove(actor,danceOrder.includes(r.outfit?.dance)?r.outfit.dance:6,time*1.75)
+ if((club||!room&&onStage(v))&&!moving)performMove(actor,danceOrder.includes(r.outfit?.dance)?r.outfit.dance:6,club?time*1.75:plazaBeat)
  else actor.animate(time*(moving?11:4),moving,false)
  waveHand(actor,p.until||0)
+ if(!room&&(Math.hypot(pos.x-v.x,pos.z-v.z)>26||blocks.some(b=>crosses(pos,v,b)))){tag.hidden=true;continue}
  const screen=new V(v.x,2.85*base.scale.y,v.z).project(cam)
  const sx=(screen.x+1)*innerWidth/2,sy=(1-screen.y)*innerHeight/2
  const compact=innerHeight<=510,margin=compact?55:72
@@ -6797,7 +7753,9 @@ if(!guest&&sessionStorage.getItem('groove.returnShop')!==null){
  shop(0)
  $('info').textContent=canceled?'Checkout canceled.':'Verified purchases show as Owned. Select one to wear it.'
 }
-if(location.hash==='#results')resultExample(0)
+const handLink=location.hash.match(/^#two-hands(?:-(2[5-9]|3[0-6]))?$/)
+if(testShop&&handLink&&!box.open&&instrumentals.length)openHands(Number(handLink[1])||25)
+else if(location.hash==='#results')resultExample(0)
 else if(tour&&!box.open&&shouldWelcome(state,initial.revision))tour.begin(true)
 
 }

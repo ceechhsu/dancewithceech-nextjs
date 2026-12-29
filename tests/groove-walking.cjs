@@ -3,12 +3,13 @@ const src=require('node:fs').readFileSync('district/city.js','utf8')
 const slice=(from,to)=>src.slice(src.indexOf(from),src.indexOf(to,src.indexOf(from)))
 const blocks=[]
 for(const [z0,z1] of [[15,21],[32,38]])for(const [x0,x1] of [[-29,-20],[-13,-4],[4,13],[17,24],[31,39]])blocks.push({x0:x0-.63,x1:x1+.63,z0:z0-.65,z1:z1+.65})
-const {slideStep,clearance,placeDancer,insideBlock,deadPatrol,dealVisit}=Function('blocks',[
- 'let inHall=false,club=false,room=false',
+const {slideStep,clearance,placeDancer,insideBlock,deadPatrol,dealVisit,fluxPeriod,fluxVisit}=Function('blocks',[
+ 'let inHall=false,club=false,room=false,extendedStudios=true',
+ slice('const cityBounds=','const westStudios='),
  slice('function insideBlock','const stops=[...xs'),
  slice('const clearance=','const reduceMotion='),
  slice('const fluxRoute=','const flux=dancer('),
- 'return {slideStep,clearance,placeDancer,insideBlock,deadPatrol,dealVisit}'
+ 'return {slideStep,clearance,placeDancer,insideBlock,deadPatrol,dealVisit,fluxPeriod,fluxVisit}'
 ].join('\n'))(blocks)
 test('Dead Fool walks a continuous loop, visits the café and club and stops to dance',()=>{
  const stops=new Set()
@@ -22,6 +23,18 @@ test('Dead Fool walks a continuous loop, visits the café and club and stops to 
   previous=p
  }
  assert.ok(stops.size>=6&&stops.has(-7.1)&&stops.has(-38))
+})
+test('extended roaming paths reach the park, stage, circle and east street without crossing a solid prop',()=>{
+ const stops=new Set()
+ for(const [visit,period] of [[fluxVisit,fluxPeriod],[dealVisit,deadPatrol.period]]){
+  for(let t=0;t<period*1000;t+=40){
+   const p=visit(t)
+   if(p.inside)continue
+   assert.ok(!insideBlock(p.x,p.z))
+   if(!p.walking)stops.add(p.x+','+p.z)
+  }
+ }
+ for(const key of ['6.5,54','12.4,73.4','56.5,40.5','70.5,24'])assert.ok(stops.has(key),key)
 })
 test('head-on manual motion stops and guided motion slides past at 20, 30 and 60 FPS',()=>{
  const bodies=[{x:0,z:6}]

@@ -16,3 +16,22 @@ def area(k):
  if k>=61:return ((k-61)*160,1952,160,96)
  i=k-21
  return ((i%8)*256,672+(i//8)*256,256,256)
+
+# Private preview. The exported zone 2 slot order starts at 10. Each row
+# carries its four perimeter coordinates, masonry treatment and light colour.
+annex=[
+ (48,58,15,21,'works','ff9661'), (67,78,15,21,'steps','74edff'),
+ (67,78,32,38,'arcade','a28dff'),
+ (-26,-15,51,57,'lofts','ffca7b'), (29,39,51,57,'arcade','5ce3b5'),
+ (48,58,51,57,'hangar','ee6c88'), (67,78,51,57,'frames','ffb269'),
+ (-26,-15,70,76,'disco','ff82ce'), (-8,3,70,76,'works','899fff'),
+ (29,39,70,76,'lofts','fc9171'), (48,58,70,76,'arcade','60deee'),
+ (67,78,70,76,'hangar','ffd06c')
+]
+entrances={11:1,16:1,17:-1}
+wide_bounds=(-33,87,-6,90)
+avenues=(11,26.5,43,63.5,81)
+north_roads=(-16.5,0,27.5,43.5,62.5)
+south_roads=(-11.5,25,43.5,62.5)
+# Put lantern posts on the block corners inside the navigation buffers.
+lanterns=[(x,z) for l,r,a,b,*_ in annex for x,z in [(l-.29,a-.29),(r+.29,b+.29)]]

@@ -1,0 +1,46 @@
+[
+  {
+    "level": 29,
+    "studio": "Tutting",
+    "artist": "Herbie Hancock",
+    "title": "Rockit",
+    "bpm": 110.80673,
+    "bars": 8,
+    "slug": "instrumental-tutting-29",
+    "cue": 125.682063,
+    "first": 127.848
+  },
+  {
+    "level": 30,
+    "studio": "Tutting",
+    "artist": "Kraftwerk",
+    "title": "The Robots",
+    "bpm": 114.87651,
+    "bars": 8,
+    "slug": "instrumental-tutting-30",
+    "cue": 330.138792,
+    "first": 332.228
+  },
+  {
+    "level": 31,
+    "studio": "Tutting",
+    "artist": "Midnight Star",
+    "title": "Freak-A-Zoid",
+    "bpm": 120.83,
+    "bars": 8,
+    "slug": "instrumental-tutting-31",
+    "cue": 47.539729,
+    "first": 49.526
+  },
+  {
+    "level": 32,
+    "studio": "Tutting",
+    "artist": "The Egyptian Lover",
+    "title": "Egypt Egypt",
+    "bpm": 127.10967,
+    "bars": 8,
+    "slug": "instrumental-tutting-32",
+    "cue": 293.364875,
+    "first": 295.253
+  }
+]

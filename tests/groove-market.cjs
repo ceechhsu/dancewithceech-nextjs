@@ -2,20 +2,45 @@ const assert=require('node:assert/strict'),fs=require('node:fs')
 const src=fs.readFileSync('district/city.js','utf8')
 const blocks=[]
 for(const [z0,z1] of [[15,21],[32,38]])for(const [x0,x1] of [[-29,-20],[-13,-4],[4,13],[17,24],[31,39]])blocks.push({x0:x0-.63,x1:x1+.63,z0:z0-.65,z1:z1+.65})
-const {pathTo,insideBlock,crosses,stops}=Function('blocks','xs',src.match(/^const marketStops=.*/m)[0]+'\n'+src.slice(src.indexOf('function insideBlock'),src.indexOf('const names=[...moves'))+';return {pathTo,insideBlock,crosses,stops}')(blocks,[-5,-15,-25,15,25,35])
+const layout=Function('blocks','extendedStudios',[
+ src.match(/^const marketStops=.*/m)[0],
+ src.match(/^const xs=.*/m)[0],
+ src.slice(src.indexOf('const cityBounds='),src.indexOf('function dressStudio(')),
+ src.slice(src.indexOf('function insideBlock'),src.indexOf('const names=[...studioNames')),
+ 'return {pathTo,insideBlock,crosses,stops,westStudios,cityBounds,landmarks,barriers,onStage}'
+].join('\n'))
+const base=layout(blocks.slice(),false)
+const original=base.stops
+const {pathTo,insideBlock,crosses,stops,westStudios,cityBounds,landmarks,barriers,onStage}=layout(blocks,true)
+const area=({x0,x1,z0,z1})=>(x1-x0)*(z1-z0)
+assert.equal(area(cityBounds),3*area(base.cityBounds))
+assert.equal(base.landmarks.length,0)
+assert.equal(blocks.length,22)
+assert.ok(insideBlock(53,35))
+assert.ok(onStage(landmarks[2]))
+assert.ok(!onStage(landmarks[1]))
+assert.ok(!insideBlock(6.5,54))
 const venues=Function(src.match(/^const blocks=\[\], venues=.*/m)[0]+';return venues')()
 assert.deepEqual(venues,['Groove Café','Above the Belt','Fancy Footwork','Off The Top','Below the Belt'])
-assert.deepEqual(stops[12],[20.5,30.3])
-assert.deepEqual(stops[13],[8.5,30.3])
+assert.equal(original.length,14)
+assert.deepEqual(original[12],[20.5,30.3])
+assert.deepEqual(original[13],[8.5,30.3])
+assert.deepEqual(stops,[...original.slice(0,6),[72.5,22.8],[72.5,58.8],[-20.5,68.3],...original.slice(6)])
+for(const {index,x,z,side} of westStudios){
+ assert.deepEqual(stops[index],[x,z])
+ assert.ok(insideBlock(x,z-2*side),'A real building sits behind each new door')
+ assert.ok(!insideBlock(x,z+.85*side),'Each exit lands on open pavement')
+}
 let count=0
-for(let x=-28;x<=38;x+=3)for(let z=-4;z<=46;z+=3){
+const allStops=stops.concat(landmarks.map(l=>[l.x,l.z]))
+for(let x=-28;x<=82;x+=3)for(let z=-4;z<=86;z+=3){
  if(insideBlock(x,z))continue
- for(const [u,v] of stops){
+ for(const [u,v] of allStops){
  let p={x,z}
  const path=pathTo(p,{x:u,z:v})
  assert.ok(path.length)
  for(const q of path){
- assert.ok(!blocks.some(b=>crosses(p,q,b)))
+ assert.ok(!barriers.some(b=>crosses(p,q,b)))
  p=q
  }
  count++

@@ -2,7 +2,7 @@ const bounds={look:2,skin:5,height:2,build:3,hair:11,hat:15,outfit:22,shoes:8,ch
 // Numeric measurements are optional so legacy height/build slots still round-trip.
 const optionalBounds={
  hairTone:[0,8],kitTone:[0,8],bottom:[0,5],face:[0,5],baseKit:[0,1],
- heightInches:[60,84],weightLb:[90,300],dance:[0,8]
+ heightInches:[60,84],weightLb:[90,300],dance:[0,11]
 } as const
 // Tour is absent until the player dismisses (1) or completes (2) Jazzy's introduction.
 export type Save={rivalWins?:number[],tour?:1|2,energy?:{value:number,at:number,meal:number},owned?:number[],shopSpent?:number,stars:number[],passes:number[],points:number,style:Record<keyof typeof bounds,number> & Partial<Record<keyof typeof optionalBounds,number>>}
@@ -24,9 +24,11 @@ export function purchaseTotal(owned:number[],previous:Save=empty,unlimitedCoins=
  if(unlimitedCoins)return spent
  return owned.reduce((sum,i)=>sum+(before.includes(i)?0:costs[i]),spent)
 }
-export function valid(v:Save,rare:string[]=[],wear:string[]=[],bonus=0,previous:Save=empty,unlimitedCoins=false):boolean{
+export function valid(v:Save,rare:string[]=[],wear:string[]=[],bonus=0,previous:Save=empty,unlimitedCoins=false,extendedStudios=false):boolean{
  if(!v||!Number.isSafeInteger(v.points)||v.points<0||v.points>10000000||v.points%5)return false
- for(const a of [v.stars,v.passes])if(!Array.isArray(a)||a.length>24||new Set(a).size!==a.length||!a.every(i=>Number.isInteger(i)&&i>=0&&i<24))return false
+ const lessons=extendedStudios?36:24
+ for(const a of [v.stars,v.passes])if(!Array.isArray(a)||a.length>lessons||new Set(a).size!==a.length||!a.every(i=>Number.isInteger(i)&&i>=0&&i<lessons))return false
+ if(v.passes.some(i=>i>=24&&!v.passes.includes(i-1)))return false
  if(!v.stars.every(i=>v.passes.includes(i)))return false
  const wins=v.rivalWins===undefined?[]:v.rivalWins
  if(!Array.isArray(wins)||wins.length>2||new Set(wins).size!==wins.length||
@@ -69,6 +71,10 @@ export function valid(v:Save,rare:string[]=[],wear:string[]=[],bonus=0,previous:
  if(v.shopSpent!==undefined&&(!owned.length||v.shopSpent!==spent))return false
  if((o.hat===3&&total<50)||(o.chain===2&&total<100))return false
  const complete=(j:number)=>[0,1,2,3].every(n=>v.passes.includes(j*4+n))
- if(o.dance!==undefined&&(o.dance<6?!complete(o.dance):o.dance!==6&&!wins.includes(o.dance-3)))return false
+ // March (6) and the two rival rewards (7–8) retain their original IDs.
+ if(o.dance!==undefined&&o.dance!==6){
+  if(o.dance>=9){if(!extendedStudios||!complete(o.dance-3))return false}
+  else if(o.dance<6?!complete(o.dance):!wins.includes(o.dance-3))return false
+ }
  return (o.outfit<4||o.outfit>=10||complete(o.outfit-4))&&v.passes.every(n=>n<4||complete(Math.floor(n/4)-1))
 }

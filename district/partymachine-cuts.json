@@ -1,0 +1,46 @@
+[
+  {
+    "level": 33,
+    "studio": "Party Machine",
+    "artist": "Naughty by Nature",
+    "title": "Hip Hop Hooray",
+    "bpm": 99.128,
+    "bars": 8,
+    "slug": "instrumental-partymachine-33",
+    "cue": 214.600896,
+    "first": 217.022
+  },
+  {
+    "level": 34,
+    "studio": "Party Machine",
+    "artist": "Montell Jordan",
+    "title": "This Is How We Do It",
+    "bpm": 103.546,
+    "bars": 8,
+    "slug": "instrumental-partymachine-34",
+    "cue": 119.731188,
+    "first": 122.049
+  },
+  {
+    "level": 35,
+    "studio": "Party Machine",
+    "artist": "Bell Biv DeVoe",
+    "title": "Poison",
+    "bpm": 111.84,
+    "bars": 8,
+    "slug": "instrumental-partymachine-35",
+    "cue": 118.092083,
+    "first": 120.238
+  },
+  {
+    "level": 36,
+    "studio": "Party Machine",
+    "artist": "Heavy D & The Boyz feat. Aaron Hall",
+    "title": "Now That We Found Love",
+    "bpm": 119.817,
+    "bars": 8,
+    "slug": "instrumental-partymachine-36",
+    "cue": 118.199938,
+    "first": 120.203
+  }
+]

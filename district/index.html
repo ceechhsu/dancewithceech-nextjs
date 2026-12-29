@@ -346,6 +346,114 @@ dialog.exhibition[open]{display:flex;flex-direction:column}
 .cityPlan button[aria-pressed=true]{color:#18152a;background:#76ffda}
 .cityPlan #pin{pointer-events:none;z-index:1;width:15px;height:15px;color:transparent;background:#42ffc2;box-shadow:0 0 0 5px #47ffdb42}
 .atlas #travelTo{min-height:40px}
+/* Extended atlas. Full-size duplicate controls keep dense map points usable on a phone. */
+dialog.atlas.districtAtlas[open]{
+ width:min(97vw,1050px);height:min(96dvh,625px);max-height:96dvh;max-width:97vw;padding:16px;display:grid;
+ grid-template-columns:minmax(0,1.5fr) minmax(302px,1fr);grid-template-rows:auto minmax(0,1fr) auto;
+ grid-template-areas:"title title" "city list" "city footer";gap:12px 18px;background:linear-gradient(128deg,#261d40,#161229 60%);
+ border:1px solid #695788;border-radius:22px;overflow:hidden;box-shadow:0 14px 70px #0c091960
+}
+.districtTitle{grid-area:title;display:flex;align-items:center;gap:14px}
+.districtTitle h2{font:italic 1000 clamp(19px,4vw,27px)/1 Arial,sans-serif;letter-spacing:-.8px;margin:0 auto 0 0}
+.districtTitle span{font-size:13px;color:#ffcf72}
+.districtTitle button{width:36px;height:36px;border-radius:50%;padding:0;margin:0;background:#413452;font-size:20px}
+.mapBlock{grid-area:city;min-width:0;min-height:0;display:grid;grid-template-rows:minmax(0,1fr) auto;gap:8px}
+.districtAtlas .cityPlan{height:auto;margin:0;background:#1a172c;box-shadow:inset 0 0 0 1px #71669777;container-type:size}
+.districtAtlas .parcelMap{position:absolute;inset:0}
+.districtAtlas .mapDot,.mapOption i{display:grid;place-items:center;background:#241f39;color:var(--mark);border:2px solid var(--mark);font-size:13px;font-weight:850;font-style:normal;border-radius:50%;width:28px;height:28px;flex:none;line-height:1;min-height:0}
+.districtAtlas .mapDot{padding:0;--diam:clamp(18px,min(7.7cqw,9cqh),38px);width:var(--diam);height:var(--diam);font-size:calc(.51 * var(--diam));box-shadow:0 3px 6px #131124}
+.districtAtlas .mapDot svg,.mapOption i svg{width:80%;height:80%}
+.districtAtlas .mapDot[aria-pressed=true]{background:var(--mark);color:#181329;border-color:white;box-shadow:0 0 0 3px #ffffff44,0 0 15px var(--mark);z-index:2}
+.districtAtlas .mapDot.routeLocked:not([aria-pressed=true]),.mapOption.routeLocked i{background:#393250;border-color:#958caa;color:#ddd6f1}
+.mapCaption{position:absolute;top:calc(100% + 3px);font-size:clamp(9px,2.9cqw,14px);border-radius:6px;padding:3px 4px;color:white;white-space:nowrap;background:#161229ed}
+@container (max-width:510px){.mapDot.edgeDot .mapCaption{transform:translateX(12px)}}
+/* Keep the numbered markers and the adjacent names legible on compact phones. */
+@container (max-width:250px){.mapCaption{display:none}}
+@media(max-width:540px) and (orientation:landscape){
+ .mapBlock .mapLegend{display:grid;grid-template-columns:1fr 1fr;gap:3px}
+ .mapBlock .mapDot{--diam:clamp(12px,7.7cqw,18px)}
+}
+.districtAtlas .cityPlan #pin,.walkerPin{position:absolute;transform:translate(-50%,-50%);border-radius:50%;pointer-events:none}
+.districtAtlas .cityPlan #pin{height:clamp(11px,3.4cqw,16px);width:clamp(11px,3.4cqw,16px);background:#508bff;border:2px solid white;box-shadow:0 0 0 5px #6496ff4d;z-index:3}
+.walkerPin{color:#161229;font-size:clamp(9px,2.8cqw,11px);font-weight:900;line-height:1.45;width:1.45em;box-shadow:0 0 0 2px #18122e}
+.mapLegend{display:flex;align-items:center;justify-content:center;gap:clamp(10px,3vw,22px);font-weight:700;font-size:12px;color:#ddd6f0}
+.mapLegend span:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#508bff;margin-right:5px}
+.mapLegend span:nth-child(2):before{background:#7cf2e3}
+.mapLegend span:nth-child(3):before{background:#deb0ff}
+.mapLegend span:nth-child(4):before{background:#ffcf72}
+.mapDirectory{grid-area:list;display:grid;grid-template-rows:auto minmax(0,1fr);gap:10px;min-height:0}
+.mapTabs{display:flex;gap:2px;border-radius:14px;background:#0e0b1f;padding:4px}
+.mapTabs .mapTab{flex:1;padding:6px 1px;min-height:34px;font-size:14px;background:none;color:#e6e0ff;margin:0;border-radius:10px;box-shadow:none}
+.mapTabs .mapTab[aria-pressed=true]{background:#8df5df;color:#17142b}
+.mapOptions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:minmax(50px,1fr);gap:7px;overflow-y:auto;overscroll-behavior:contain}
+.mapOptions .mapOption,.mapOptions #handsMap{display:flex;align-items:center;gap:7px;border:1px solid #514567;border-radius:12px;margin:0;background:#2b2443;color:white;text-align:left;padding:6px;font-size:14px;line-height:1.15;font-weight:750;box-shadow:none;min-height:0}
+.mapOptions #handsMap{background:#211d39;color:#8ef3df;border-style:dashed;border-color:#8ef3df88}
+.mapOptions .mapOption[hidden],.mapOptions #handsMap[hidden]{display:none}
+.mapOptions .mapOption[aria-pressed=true]{background:color-mix(in srgb,var(--mark) 14%,#1b1733);color:var(--mark);border-color:var(--mark)}
+.mapOptions .mapOption small{display:block;font-size:11px;text-transform:none;letter-spacing:0;font-weight:550;color:#c8beda;margin-top:3px}
+.mapOption>svg{width:15px;height:15px;flex:none;margin-left:auto;color:var(--mark)}
+.mapOption.routeLocked>svg{color:#baafce}
+.mapFooter{grid-area:footer;text-align:left;display:grid;gap:10px}
+.districtAtlas #summary{margin:0;line-height:1.25;display:grid;gap:3px}
+.districtAtlas #summary b{font-size:18px}
+.districtAtlas #summary span{font-size:13px;color:#c7bfdc}
+.districtAtlas #travelTo{font-size:16px;margin:0;min-height:44px;padding:6px 12px;border-radius:14px}
+@media(max-width:920px),(max-height:540px){
+ .mapOptions .mapOption,.mapOptions #handsMap{font-size:12px;gap:5px;padding:4px}
+ .mapOption i{width:23px;height:23px;font-size:12px;border-width:1px}
+ .mapOption>svg{width:13px;height:13px}
+ .mapOptions .mapOption small{font-size:10px;margin-top:1px}
+}
+@media(max-width:730px) and (orientation:portrait){
+ dialog.atlas.districtAtlas[open]{width:min(98vw,560px);padding:clamp(7px,2.6vw,15px);grid-template-columns:minmax(0,1fr);grid-template-areas:"title" "city" "list" "footer";grid-template-rows:auto minmax(0,1fr) min(39dvh,350px) auto;height:min(97dvh,980px);max-height:97dvh;gap:9px}
+ .mapDirectory{gap:6px}
+ .mapOptions{grid-auto-rows:minmax(40px,1fr);gap:5px}
+ .mapBlock{gap:4px}
+ .districtTitle{gap:8px}
+ .districtTitle span{font-size:11px}
+ .mapLegend{font-size:11px}
+ .mapFooter{display:flex;gap:4px;align-items:center;justify-content:space-between}
+ .districtAtlas #travelTo{font-size:13px;flex:0 0 auto;padding-inline:9px}
+ .districtAtlas #summary b{font-size:14px}
+ .districtAtlas #summary span{font-size:11px}
+ .districtAtlas #summary{gap:2px}
+}
+@media(max-height:710px){
+ dialog.atlas.districtAtlas[open]{padding:8px;gap:6px}
+ .districtTitle button{width:30px;height:30px}
+ .mapTabs .mapTab{min-height:28px;font-size:12px;padding:3px}
+ .mapDirectory{gap:5px}
+ .mapOptions{grid-auto-rows:minmax(36px,1fr);gap:4px}
+ .mapOptions .mapOption,.mapOptions #handsMap{font-size:11px}
+ .mapOptions .mapOption small{font-size:10px}
+ .mapOption i{width:21px;height:21px}
+ .mapCaption{padding:2px 3px}
+ .mapBlock{gap:2px}
+}
+@media(max-height:625px) and (orientation:portrait){
+ dialog.atlas.districtAtlas[open]{grid-template-rows:auto minmax(0,1fr) 238px auto}
+}
+@media(max-height:510px) and (orientation:landscape){
+ dialog.atlas.districtAtlas[open]{grid-template-columns:minmax(0,1.45fr) minmax(291px,1fr);height:97dvh;max-height:97dvh}
+ .districtTitle h2{font-size:19px}
+ .mapFooter{display:flex;align-items:center;justify-content:space-between;gap:5px}
+ .districtAtlas #summary b{font-size:14px}
+ .districtAtlas #summary span{font-size:11px}
+ .districtAtlas #travelTo{font-size:12px;padding-inline:8px;flex:none}
+ .mapLegend{font-size:10px}
+}
+@media(max-width:365px),(max-height:380px) and (orientation:landscape){
+ .mapOptions .mapOption,.mapOptions #handsMap{font-size:10.5px;gap:3px;padding:3px}
+ .mapOption>svg{width:11px;height:11px}
+ .districtAtlas #travelTo{max-width:110px;font-size:12px;padding-inline:5px}
+ .mapCaption{font-size:9px;letter-spacing:-.2px}
+}
+@media(max-height:350px){
+ .mapOptions{grid-auto-rows:minmax(31px,1fr);gap:2px}
+ .mapTabs{padding:2px}
+ .mapCaption{font-size:8px;padding:1px 2px}
+ .mapDot.edgeDot .mapCaption{transform:translateX(10px)}
+}
 .shopTools{display:flex;align-items:center;justify-content:space-between;gap:5px;margin:3px 0}
 .shopTools #pairedShop{flex:none;color:#82ffe0;background:#23333e;border:1px solid #4f9f99;padding:7px 10px;margin:0 4px 0 0;font-size:12px;line-height:1.25;border-radius:10px}
 .shopTools #pairedShop:hover,.shopTools #pairedShop:focus-visible{background:#76ffda;color:#17142b}

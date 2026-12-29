@@ -124,17 +124,22 @@ test('Reputation is separate from the shop balance and tops out at 100',()=>{
  assert.deepEqual(rank(12000),{level:100,title:'Hall of Famer',remaining:0,progress:100})
 })
 
-test('Pacific mission dates rotate both rivals together without repeating either song across resets',async()=>{
+const extended=['toprock','tutting','partymachine'].flatMap(name=>require('../district/'+name+'-cuts.json'))
+for(const [mode,preview,cuts] of [['live',false,extended],['preview',true,extended],['one missing edit',true,extended.slice(1)]]){
+test('Daily rivals rotate together without repeating either song across Pacific resets: '+mode,async()=>{
+ const pool=preview?[...tracks,...cuts]:tracks
+ const period=pool.length%2===0?pool.length/2:pool.length
+ const first=Math.floor(21000/period)*period
  const seen=[new Set(),new Set()],deck=new Set()
  const visitor=crypto.randomUUID()
  const street=(g,n)=>({...nova,opponent:n+1,mask:g.mask,bpm:g.bpm,slug:g.slug})
  const recording={...nova,id:'saved',seed:0,score:85,taps:[.01,.49]}
  let previous=[]
- // Begin on a 12-day boundary, including leap day and changes of Pacific offset.
+ // Start at the shuffle boundary and cross leap day and changes of Pacific offset.
  for(let n=0;n<744;n++){
-  const day=new Date((21000+n)*86400000).toISOString().slice(0,10)
+  const day=new Date((first+n)*86400000).toISOString().slice(0,10)
   const request=(action,chart={},guest=false)=>careerRequest({action,visitor,...chart},guest?bob:alice,guest?tablet:phone,guest,bpms,
-   async(_,op,body)=>op==='read'?{day,ghosts:[recording]}:{ticket:body.ticket})
+   async(_,op,body)=>op==='read'?{day,ghosts:[recording]}:{ticket:body.ticket},preview,guest?[...cuts].reverse():cuts)
   const [saved,...pair]=(await request('read')).ghosts
   assert.deepEqual(saved,recording)
   assert.ok((await request('begin',replay(saved))).ticket)
@@ -147,7 +152,7 @@ test('Pacific mission dates rotate both rivals together without repeating either
   for(const [i,g] of pair.entries()){
    assert.equal(g.bars,4)
    assert.equal(hits(g).length,16+i*4)
-   assert.equal(g.bpm,tracks.find(t=>t.slug===g.slug).bpm)
+   assert.equal(g.bpm,pool.find(t=>t.slug===g.slug).bpm)
    assert.equal(g.score,scoring.tapScore(g.mask,4,g.taps))
    assert.ok(g.score>0)
    seen[i].add(g.slug)
@@ -162,8 +167,9 @@ test('Pacific mission dates rotate both rivals together without repeating either
     assert.equal(await request('begin',replay(previous[i])),409)
    }
   }
-  if(n%12===11){assert.equal(deck.size,24);deck.clear()}
+  if(n%period===period-1){assert.equal(deck.size,pool.length);deck.clear()}
   previous=pair
  }
- assert.deepEqual(seen.map(set=>set.size),[24,24])
+ assert.deepEqual(seen.map(set=>set.size),[pool.length,pool.length])
 })
+}

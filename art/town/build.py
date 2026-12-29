@@ -1,8 +1,16 @@
-"""Groove District • Midnight Market. Run with Blender 4.5 bpy in this directory."""
-import bpy, math, struct, os, gzip, random
+"""Groove District • Midnight Market. Use Blender 4.5 bpy for the mesh.
+
+For the private preview, run streets.py --wide with Pillow and NumPy first,
+then build.py --wide with bpy. Both write to district/ directly. The wide
+export shares facades.webp and leaves the original Blender scene intact.
+"""
+import bpy, math, struct, os, gzip, random, sys
 from pathlib import Path
 from math import sin,cos,pi,sqrt
 from plan import *
+wide='--wide' in sys.argv
+art=Path(__file__).resolve().parent
+district=art.parents[1]/'district'
 b=bpy
 b.ops.wm.read_factory_settings(use_empty=True)
 scene=b.context.scene
@@ -13,7 +21,8 @@ b.context.preferences.filepaths.save_version=0
 def mat(name):
  m=b.data.materials.new(name);m.use_nodes=True
  tree=m.node_tree;nodes=tree.nodes;nodes.clear()
- tex=nodes.new('ShaderNodeTexImage');tex.image=b.data.images.load(os.path.abspath(name+'.webp'));tex.image.pack()
+ location=(district/'streets-wide.webp') if wide and name=='streets' else art/(name+'.webp')
+ tex=nodes.new('ShaderNodeTexImage');tex.image=b.data.images.load(str(location));tex.image.pack()
  dye=nodes.new('ShaderNodeVertexColor');dye.layer_name='Baked'
  mix=nodes.new('ShaderNodeMixRGB');mix.blend_type='MULTIPLY';mix.inputs[0].default_value=1
  out=nodes.new('ShaderNodeOutputMaterial')
@@ -179,7 +188,7 @@ def facade(width,height,style,hue,sign,display,shop=False):
  box(0,4.471,.335,width,.093,.84,steel)
  box(0,4.532,.328,width-.13,.041,.826,'ac8772')
  box(0,3.852,.301,width-.11,1.11,.69,black)
- panel(0,3.86,.651,width-.43,1.05,sign)
+ if sign is not None:panel(0,3.86,.651,width-.43,1.05,sign)
  for y in [3.34,4.392]:box(0,y,.695,width-.18,.039,.069,color(hue,.88),True)
  for y in [4.518,height-.34,height]:box(0,y,.13,width+.055,.134,.47,'685665')
  box(0,height+.146,.01,width+.095,.16,.42,steel)
@@ -282,6 +291,165 @@ for j,z in enumerate([15,32]):
    origin(x+side*w/2,z+3,side*pi/2);endwall(h,i)
   roof(x,z+3,w,h,i==9)
   finish()
+
+# The wider streets use the original atlas, with custom masonry, glazing and
+# roof silhouettes. Only the three playable fronts have an OPEN door. Their
+# blank marquees take the live titles and posters from dressStudio().
+def ribbon(x,y,z,r,w,start,end,c,n=14):
+ def rim(t,r):return (x+r*cos(t),y+r*sin(t),z)
+ for j in range(n):
+  u=start+(end-start)*j/n;v=start+(end-start)*(j+1)/n
+  face([rim(u,r),rim(v,r),rim(v,r-w),rim(u,r-w)],c)
+
+def gallery(w,h,hue,kind,slot):
+ # Ground floor art walls alternate with lit windows in the upper floors.
+ bays=4 if kind in ('works','lofts','steps') else 3
+ bay=w/bays
+ brick={'works':21,'lofts':23,'arcade':24,'hangar':22}.get(kind,22)
+ accent=tint(hue,'526782',.63)
+ for j in range(bays):
+  x=bay*(j+.5)-w/2
+  for floor in range(2):
+   panel(x,h*(.25+.5*floor),.008,bay,h/2,brick,'877586','d2bccd')
+  box(x,1.73,.028,bay-.19,2.97,.13,black)
+  # No door or shop signs on decorative buildings.
+  if kind=='arcade':
+   r=bay*.41
+   disc(x,2.3,.102,r,black,18)
+   ribbon(x,2.3,.119,r,.098,0,pi,hue)
+   for k in range(1,6):
+    t=k*pi/6
+    face([(x-.033,2.3,.116),(x+.033,2.3,.116),(x+r*cos(t)+.042,2.3+r*sin(t),.116),(x+r*cos(t)-.042,2.3+r*sin(t),.116)],brass)
+   panel(x,1.41,.119,bay-.58,1.78,25+(j+slot)%4)
+   pole(x-bay/2+.13,.02,.28,.112,3.63,'846f7b',7)
+   box(x,2.33,.24,bay-.12,.074,.4,brass)
+  elif kind in ('lofts','frames'):
+   panel(x,1.82,.111,bay-.47,2.42,25+(slot+j)%4)
+   box(x,.51,.21,bay-.28,.16,.35,brass)
+   box(x,2.48,.14,bay-.38,.04,.073,steel)
+   face([(x-bay*.46,2.84,.53),(x+bay*.46,2.84,.53),(x+bay*.46,3.29,.05),(x-bay*.46,3.29,.05)],hue,51)
+   panel(x,2.76,.53,bay*.92,.16,51,hue)
+  else:
+   # Staggered record sleeves over slatted wall panels.
+   panel(x,1.78,.111,bay-.36,2.59,46,accent)
+   panel(x,1.86,.125,bay-.77,1.86,53+(j+slot)%5)
+   box(x,2.96,.25,bay-.66,.09,.35,steel)
+   panel(x,2.915,.435,bay-.78,.037,60,'ffe8bc')
+  for level in range(int((h-3.8)/2.34)):
+   y=4.93+level*2.34
+   if kind=='hangar':
+    panel(x,y,.074,bay-.05,1.7,59,accent)
+    for j2 in (-1,1):panel(x+j2*bay/5,y,.085,.072,1.7,60,steel)
+   else:
+    panel(x,y,.051,bay-.23,1.9,60,black)
+    panel(x,y,.062,bay-.36,1.73,choice([25,26,26,27,28]))
+   box(x,y-.95,.167,bay-.085,.124,.32,'796d78')
+  box(x-bay/2+.08,h/2,.089,.177,h,.222,accent)
+ for y in [.2,3.54,h-.23,h+.09]:
+  box(0,y,.139,w+.052,.23,.372,steel)
+  if y>1:panel(0,y,.341,w-.14,.048,60,hue)
+ if kind=='lofts':
+  # Cantilevered balcony and fine iron balusters.
+  box(0,6.314,.334,w-.19,.17,.69,'4c5868')
+  box(0,7.16,.652,w-.23,.054,.056,black)
+  for j in range(26):panel((j/25-.5)*(w-.29),6.77,.66,.049,.84,60,black)
+ elif kind=='works':
+  for j in range(4):
+   x=w*(j/4-.5)
+   face([(x,h+.15,.024),(x+w/4,h+.15,.024),(x+w/4,h+1.51,.024)],accent,top='cdb0a0')
+   face([(x,h+.15,.029),(x+w/4,h+1.51,.029),(x+w/4,h+1.39,.029),(x,h+.035,.029)],hue)
+ elif kind=='hangar':
+  # Horizontal fins and glazed vents with a rhythm of coloured slats.
+  for k in range(4):
+   box(0,3.61+.087*k,.24,w+.1,.052,.64,accent)
+  for k in range(27):
+   height=.3+.66*abs(cos(k*.44))
+   panel((k-13)*.32,1.79,.154,.116,height,60,hue)
+
+def studio_trim(w,h,hue,style):
+ # Three different crowns visible when approaching along the avenues.
+ for side in (-1,1):
+  edge=side*(w/2-.52)
+  if style=='steps':
+   for j in range(4):
+    x=edge-side*j*.31
+    box(x,h+.37-.27*j,.16,.287,2.12,.48,'24384a')
+    panel(x,h+.37-.27*j,.412,.12,1.99,60,hue)
+   for j in range(3):box(side*(4.61+.11*j),3.85,.69,.086,.32+.22*j,.054,hue,True)
+  if style=='frames':
+   for k in range(4):
+    size=1.58-.36*k
+    for d in (-1,1):
+     box(edge+d*size/2,h-.08,.54,.085,size+.08,.08,hue,True)
+     box(edge,h-.08+d*size/2,.54,size,.08,.08,hue,True)
+    box(edge,3.85,.682,.062,.85-.14*k,.035,hue,True)
+    edge-=side*.12
+  if style=='disco':
+   for j in range(3):
+    box(edge,6.03,.261,.31,4.02-j*.45,.49,'6d415f')
+    panel(edge,6.03,.52,.104,3.94-j*.45,60,hue)
+    edge-=side*.3
+   for j in range(5):disc(side*4.85,3.5+.174*j,.69,.057,gold,8)
+ if style=='disco':
+  disc(0,h,.48,1.48,'211e39',28)
+  for i in range(3):ribbon(0,h,.51,1.41-i*.25,.085,0,2*pi,hue if i!=1 else gold,28)
+  for i in range(8):
+   u=i*pi/4
+   disc(.65*sin(u),h+.65*cos(u),.52,.12,hue if i%2 else gold,8)
+  disc(0,h,.53,.34,'fff1e1')
+ elif style=='steps':
+  for j in range(3):
+   for d in (-1,1):
+    x=j*.54-.54
+    face([(x-.16,h+.18,.56),(x+.16,h+.18,.56),(x+.16-.35,h+.18+.63*d,.56),(x-.16-.35,h+.18+.63*d,.56)],hue)
+
+def annex_end(h,slot,hue):
+ for side in (-1,1):
+  panel(side*1.5,h/2,.012,3,h,21+slot%4,'8a7994','aba7b5')
+  pole(2.76*side,.04,.112,.07,h,steel,6)
+  panel(side*1.48,h-1.3,.043,2.16,.97,25+slot%4)
+ # Different wall paintings face the alleys, with a single sconce above.
+ box(0,2.54,.09,4.94,3.72,.16,black)
+ if slot%3==0:
+  panel(0,2.55,.189,4.72,3.47,47+(slot//3)%2)
+ else:
+  for k in range(3):
+   x=-1.47+k*1.47;y=2.47+.46*cos(k*2+slot)
+   disc(x,y,.192+.034*k,.896,hue if k!=1 else gold,20)
+   disc(x,y,.196+.034*k,.787,steel,20)
+   disc(x,y,.204+.034*k,.275,hue if k!=1 else gold,16)
+   disc(x,y,.21+.034*k,.056,black,8)
+  for k in range(23):
+   height=.08+.35*abs(cos(slot+.54*k))
+   panel((k-11)*.196,1.15,.272,.115,height,60,'ffcd83')
+ box(0,4.49,.26,3.89,.102,.41,steel)
+ box(0,4.41,.358,3.46,.056,.15,'ffe3b0',True)
+
+if wide:
+ saved=random.getstate()
+ for i,(l,r,z0,z1,kind,hue) in enumerate(annex,10):
+  x=(l+r)/2;z=(z0+z1)/2;w=r-l
+  h=[6.37,9.72,8.68,11.04,6.38,8.76,9.72,7.44,8.81,11.06,8.72,6.42][i-10]
+  start('Annex %02d %s'%(i,kind),2,i)
+  origin(x,z);box(0,h/2,0,w-.01,h,5.99,steel)
+  for side in (-1,1):
+   origin(x,z+3*side,0 if side>0 else pi)
+   if entrances.get(i)==side:
+    facade(w,h,i,hue,None,41)
+    studio_trim(w,h,hue,kind)
+   else:gallery(w,h,hue,kind,i)
+   origin(x+side*w/2,z,side*pi/2)
+   annex_end(h,i+int(side==1),hue)
+  roof(x,z,w,h,kind in ('lofts','hangar'))
+  if kind=='works':
+   for k in range(4):
+    x1=w*(k/4-.5);x2=x1+w/4
+    face([(x1,h+.15,3.02),(x2,h+1.51,3.02),(x2,h+1.51,0),(x1,h+.15,0)],blue)
+    face([(x2,h+.15,3.02),(x2,h+1.51,3.02),(x2,h+1.51,0),(x2,h+.15,0)],'668fa3')
+    face([(-x1,h+.15,-3.02),(-x2,h+1.51,-3.02),(-x2,h+1.51,0),(-x1,h+.15,0)],blue)
+    face([(-x2,h+.15,-3.02),(-x2,h+1.51,-3.02),(-x2,h+1.51,0),(-x2,h+.15,0)],'668fa3')
+  finish()
+ random.setstate(saved)
 def tower(x,z,a,w,h,i):
  origin(x,z,a)
  box(0,h/2,-2,w,h,4,steel)
@@ -297,25 +465,33 @@ def tower(x,z,a,w,h,i):
   pole(0,h,-1.96,.081,2.7,black,5)
   pole(0,h+2.72,-1.96,.105,.127,'ff4a56',5)
  if i%4==0:box(0,h-.08,.08,w,.08,.13,'ef8a76',True)
-for j,(x,z,a) in enumerate([(4,-18,0),(5,52,pi),(-34,19,pi/2),(44,20,-pi/2)]):
+skyline=[(4,-18,0),(5,52,pi),(-34,19,pi/2),(44,20,-pi/2)]
+if wide:skyline=[(4,-18,0),(27,92,pi),(-34,39,pi/2),(88,39,-pi/2)]
+sky_random=random.Random(535)
+for j,(x,z,a) in enumerate(skyline):
  start('Skyline '+str(j),3,j)
- for i in range(-7,8):
+ # Keep the rear row within 102 metres to fit GDT2's packed positions.
+ depth=6 if wide and j in (1,3) else 11
+ edges=[(-7,15),(-10,11),(-9,10),(-9,10)]
+ for i in range(*edges[j]) if wide else range(-7,8):
+  noise=R if -7<=i<=7 else sky_random.random
   u=x+cos(a)*5.82*i;v=z-sin(a)*5.82*i
-  tower(u,v,a,5.66,6.2+R()*9,i)
-  tower(u-11*sin(a)+2,v-11*cos(a)+1,a,6.1,14+12*R(),i+1)
+  tower(u,v,a,5.66,6.2+noise()*9,i)
+  tower(u-depth*sin(a)+2,v-depth*cos(a)+(0 if wide else 1),a,6.1,14+12*noise(),i+1)
  finish()
 start('Boulevard',4,0,1)
 # UV mapped street tiles share a single nonrepeating lighting map.
-for k in range(19):
- for j in range(9):
-  x=-33+k*4;z=-6+j*6
+left,right,top,bottom=wide_bounds if wide else (-33,43,-6,48)
+for x in range(left,right,4):
+ for z in range(top,bottom,6):
   q=[(x,-.009,z+6),(x+4,-.009,z+6),(x+4,-.009,z),(x,-.009,z)]
-  face(q,white,uv=[((X+33)/76,1-(Z+6)/54) for X,Y,Z in q])
+  face(q,white,uv=[((X-left)/(right-left),1-(Z-top)/(bottom-top)) for X,Y,Z in q])
 finish()
 start('Plaza & street lights',5)
 pole(0,-.008,2,4.702,.024,'1c1d33',80)
 # Pavement returns out to the horizon below the skyline.
-box(5,-.16,14,87,.17,81,'292f40')
+if wide:box(27,-.16,36,134,.17,124,'292f40')
+else:box(5,-.16,14,87,.17,81,'292f40')
 for z in [11,26.5,43]:
  for x in [-16.5,0,27.5]:
   for i in [-1,1]:
@@ -346,12 +522,27 @@ for z in [15,32]:
   box(0,3.85,.39,.133,1.68,.23,black)
   box(0,3.82,.488,.345,.893,.118,'dd9746')
   for j in [-1,0,1]:panel(0,3.82+j*.247,.556,.165,.153,60,'75ffbf' if j==-1 else '31243e')
+if wide:
+ saved=random.getstate()
+ for i,(x,z) in enumerate(lanterns):
+  origin(x,z,pi if not i%2 else 0)
+  lamp(0,0,'ffdb94')
+  # Backlit station pennant hangs above the pedestrian edge.
+  box(0,3.35,.43,.058,.073,.86,steel)
+  panel(0,2.87,.74,.39,.84,53+(i%5))
+ # Suspended festival lights leave the promenade clear for walking.
+ origin(0,0)
+ for x in range(44,85,8):lamp(x,-4.51,'ffad6b' if x%16==12 else '91ccff')
+ cable(64,3.45,-4.22,40,.64,72,0)
+ for x,z in [(43.5,18),(62.5,54),(43.5,73),(62.5,73)]:
+  for offset in (-1.8,1.8):cable(x,4.53,z+offset,9,.63,18,0)
+ random.setstate(saved)
 finish()
-def palm(x,z,h,scale):
+def palm(x,z,h,scale,small=False):
  origin(x,z)
  pole(0,0,0,.245,h,'72514c',7,.108)
  for j in range(12):pole(0,h*j/12,0,.257-.127*j/12,.052,'4f3939',7)
- for j in range(16):
+ for j in range(10 if small else 16):
   a=j*2.4
   length=scale*(1.4+R()*1)
   slope=R()*1.68-.95
@@ -359,16 +550,25 @@ def palm(x,z,h,scale):
   def leaf(t,k):
    w=.23*k*sin(t*pi)**.62
    return (cos(a)*length*t-sin(a)*w,h+slope*t+.55*scale*sin(t*pi)-abs(w)*.7,sin(a)*length*t+cos(a)*w)
-  for k in range(5):
-   t,u=k/5,(k+1)/5
+  segments=3 if small else 5
+  for k in range(segments):
+   t,u=k/segments,(k+1)/segments
    face([leaf(t,-1),leaf(t,1),leaf(u,1),leaf(u,-1)],color(hue,.6+.13*k))
 for side in [-1,1]:
  start('Palm walk '+str(side),6,side+1)
  for z in [-1,6,12,19,26,34,41,47]:
-  x=5+side*34.8
+  x=83.8 if wide and side>0 else 5+side*34.8
   palm(x,z,4.18+R()*2.85,1.26)
   origin(x,z);pole(0,0,0,.86,.47,'744442',10,.92)
   lamp(-side*.91,1.9,gold)
+ if wide:
+  saved=random.getstate()
+  for z in [53,60,67,74,82]:palm(x,z,4.3+R()*1.7,1.12,True)
+  for dx in range(4,55,9):palm(27+side*dx,87.7,4.1+R()*2.1,1.25,True)
+  if side>0:
+   for dx in range(48,85,8):
+    palm(dx,-5.6,4.6+R()*2,1.14,True)
+  random.setstate(saved)
  finish()
 # Interior shells are separate from the town to cull them while outdoors.
 start('Dance studio',7,0)
@@ -479,11 +679,12 @@ def export():
   total+=len(idx)//3
   ev.to_mesh_clear()
  encoded=gzip.compress(data,compresslevel=8,mtime=0)
- Path('town.bin').write_bytes(encoded)
+ output=district/'town-wide.bin' if wide else Path('town.bin')
+ output.write_bytes(encoded)
  print(len(scene.objects),'objects',total,'triangles',len(data),'bytes',len(encoded),'gz')
 export()
 for screen in b.data.screens:
  for area in screen.areas:
   if area.type=='VIEW_3D':
    space=area.spaces.active;space.shading.color_type='TEXTURE';space.region_3d.view_distance=66
-b.ops.wm.save_as_mainfile(filepath=os.path.abspath('Midnight-Market.blend'),compress=True)
+if not wide:b.ops.wm.save_as_mainfile(filepath=os.path.abspath('Midnight-Market.blend'),compress=True)

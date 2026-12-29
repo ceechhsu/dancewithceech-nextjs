@@ -1,0 +1,46 @@
+[
+  {
+    "level": 25,
+    "studio": "Top Rock",
+    "artist": "James Brown",
+    "title": "Give It Up or Turnit a Loose",
+    "bpm": 110.30088,
+    "bars": 8,
+    "slug": "instrumental-toprock-25",
+    "cue": 70.517125,
+    "first": 72.693
+  },
+  {
+    "level": 26,
+    "studio": "Top Rock",
+    "artist": "Babe Ruth",
+    "title": "The Mexican",
+    "bpm": 112.025,
+    "bars": 8,
+    "slug": "instrumental-toprock-26",
+    "cue": 221.379625,
+    "first": 223.522
+  },
+  {
+    "level": 27,
+    "studio": "Top Rock",
+    "artist": "Incredible Bongo Band",
+    "title": "Apache",
+    "bpm": 118.28098,
+    "bars": 8,
+    "slug": "instrumental-toprock-27",
+    "cue": 153.673937,
+    "first": 155.703
+  },
+  {
+    "level": 28,
+    "studio": "Top Rock",
+    "artist": "Herman Kelly & Life",
+    "title": "Dance to the Drummer’s Beat",
+    "bpm": 119.80033,
+    "bars": 8,
+    "slug": "instrumental-toprock-28",
+    "cue": 101.609667,
+    "first": 103.613
+  }
+]

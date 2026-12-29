@@ -215,18 +215,23 @@ test('Dead Fool moves through the demo, count-in and four phrases without wrappi
  for(const end of [31.99,32,33])assert.equal(fn(end),63.875)
 })
 
-test('Nova and Rio replay their daily street and ghost picks at native speed across all 24 tracks',async()=>{
+test('Nova and Rio replay all 36 daily street and ghost songs at native speed without changing seeded duels',async()=>{
  const setup=source.slice(source.indexOf('function tempoLabel('),source.indexOf('function compose('))
  const start=source.indexOf('async function lesson(')
  const init=source.slice(start,source.indexOf(' if(id!==run||!box.open)return',start))
  const careerData={ghosts:[]}
- const play=Function('instrumentals','catalog','careerData',setup+`
+ const extra=['toprock','tutting','partymachine'].flatMap(name=>require('../district/'+name+'-cuts.json'))
+ const all=[...tracks,...extra]
+ assert.equal(new Set(all.map(t=>t.slug)).size,36)
+ const catalogSetup=source.slice(source.indexOf('const handCuts='),source.indexOf('function handTrack('))
+ const play=Function('instrumentals','catalog','careerData','extra',catalogSetup+setup+`
  let run=0,ac=null
  const canPlayLesson=()=>true,moves=[],studio=0,sound=false,box={dataset:{},classList:{remove(){}}},streetAudio={pause(){}}
- const $=()=>({}),readyToDance=()=>true,quiet=()=>{}
+ function $(id){return id==='handCuts'?{textContent:JSON.stringify(extra)}:{}}
+ const readyToDance=()=>true,quiet=()=>{}
  class AudioContext{resume(){} close(){} async decodeAudioData(duration){return {duration}}}
  async function fetch(path){
-  const t=instrumentals.find(t=>path.endsWith(t.slug+'.mp3')||path.endsWith(t.slug+'-8.mp3'))
+  const t=rivalTracks.find(t=>path.endsWith(t.slug+'.mp3')||path.endsWith(t.slug+'-8.mp3'))
   if(!t)throw Error('unexpected edit '+path)
   return {ok:true,arrayBuffer:async()=>240*(1+(path.endsWith('-8.mp3')?8:t.bars))/t.bpm}
  }
@@ -234,11 +239,11 @@ test('Nova and Rio replay their daily street and ghost picks at native speed acr
  return {bpm,bars,beat,track,times,music}
  }
  return {lesson,rivalEdit,tempoLabel}
- `)(tracks,catalog,careerData)
+ `)(tracks,catalog,careerData,extra)
  assert.equal(play.rivalEdit([],1),null)
  for(const id of [0,3,4,5,6])assert.equal(play.rivalEdit(tracks,id),null)
  for(const id of [1,2]){
-  for(const t of tracks){
+  for(const t of all){
    const g={id:id===1?'practice-nova':'practice-rio',house:true,ghost:true,slug:t.slug,bpm:t.bpm,bars:4,mask:id===1?'10101100':'10101101'}
    careerData.ghosts=[g]
    const {track,bars,bpm,times,beat,music}=await play.lesson(0,id,88)
@@ -267,4 +272,30 @@ test('Nova and Rio replay their daily street and ghost picks at native speed acr
  const guided=await play.lesson(0,6,92,null,null,true)
  assert.equal(guided.bpm,guided.track.bpm)
  assert.equal(play.tempoLabel(99.373604),'99.37 BPM')
+})
+
+// The music itself stays local. Each entry records the measured first scored
+// barline (ms, 20 ms detection frames) and the digest of that exact audition.
+// The timestamps come from listening and downbeat detection, never from BPM.
+test('the spoken count leads to the verified musical one in each packaged edit',()=>{
+ const markers=require('./groove-downbeats.json')
+ const {createHash}=require('node:crypto')
+ const {signatureBattle,cutForBars}=Function(source.slice(source.indexOf('function tempoLabel('),source.indexOf('async function readEdit('))+';return {signatureBattle,cutForBars}')()
+ const clips=[...tracks,...tracks.filter(t=>t.bars===4).map(t=>cutForBars(t,8)),signatureBattle(tracks,4),signatureBattle(tracks,5)]
+ const file=t=>__dirname+'/../district/music/'+t.slug+'.mp3'
+ const packaged=clips.some(t=>fs.existsSync(file(t)))
+ assert.deepEqual(clips.map(t=>t.slug).sort(),Object.keys(markers).sort())
+ for(const t of clips){
+  const [oneMs,digest]=markers[t.slug]
+  const beat=60/t.bpm
+  const src=schedule(t.bpm,t.bars,(t.bars+1)*4*beat,true,t.rate??1,t.countStride??1)
+  const {when:start,offset}=src.starts[0]
+  const one=src.stops[0]-t.bars*4*beat
+  const position=(one-start)*src.playbackRate.value+offset
+  assert.ok(Math.abs(position-oneMs/1000)<beat*.1,t.slug+' first tap outside the Perfect window')
+  if(packaged){
+   assert.ok(fs.existsSync(file(t)),t.slug+' missing from local pack')
+   assert.equal(createHash('sha256').update(fs.readFileSync(file(t))).digest('hex'),digest,t.slug+' changed. Recheck the downbeat before updating its marker.')
+  }
+ }
 })

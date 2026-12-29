@@ -1,6 +1,6 @@
 const test=require('node:test'),assert=require('node:assert/strict')
 const src=require('node:fs').readFileSync('district/city.js','utf8')
-const {visit,period}=Function(src.slice(src.indexOf('const fluxRoute='),src.indexOf('const flux=dancer('))+';return {visit:fluxVisit,period:fluxPeriod}')()
+const {visit,period}=Function('extendedStudios',src.slice(src.indexOf('const fluxRoute='),src.indexOf('const flux=dancer('))+';return {visit:fluxVisit,period:fluxPeriod}')(true)
 test('Flux stays in the district, visits the patio and club, and walks clear of buildings',()=>{
  const stops=new Set()
  const {lots,rows}=Function(src.match(/const rows=\[\[15,21\].*/)[0]+';return {lots,rows}')()

@@ -18,7 +18,7 @@ const from=()=>{
  return {data:row?{revision:row.revision}:files[id]}
  }}
 }
-let rpcArgs,dailyCalls=0,missingTable
+let rpcArgs,dailyCalls=0,missingTable,careerRun
 const welcomeCalls=[]
 const studioClient=()=>({
  from(name){
@@ -28,8 +28,22 @@ const studioClient=()=>({
   }}
  },
  async rpc(_,args){rpcArgs=args.args
- if(_==='groove_career')return {error:missingTable==='groove_career',data:args.op==='balance'?{coins:0}:null}
- if(_==='groove_studio_board'){rpcArgs=args;return {data:args.op==='start'?true:[]}}
+ if(_==='groove_career'){
+  if(args.op==='begin'){careerRun=rpcArgs=args.payload;return {data:true}}
+  if(args.op==='get')return {data:careerRun?.ticket===args.payload.ticket?careerRun:null}
+  if(args.op==='finish'){
+   rpcArgs=args.payload
+   careerRun=null
+   return {data:{ghosts:[]}}
+  }
+  return {error:missingTable==='groove_career',data:args.op==='balance'?{coins:0}:null}
+ }
+ if(_==='groove_studio_board'){
+  // The old function returns null for level 36 even though both tables exist.
+  if(missingTable==='groove_studio_board'&&args.op==='read'&&args.lvl===35)return {data:null}
+  rpcArgs=args
+  return {data:args.op==='start'?true:[]}
+ }
  if(_==='groove_welcome'){
   welcomeCalls.push(args)
   assert.match(args.ticket,/^[a-f0-9]{64}$/)
@@ -61,20 +75,104 @@ const studioTracks=require('./district/studio-cuts.json')
 // Exhaust the same choices available to solo and multiplayer battles.
 const city=fs.readFileSync('district/city.js','utf8')
 const picker=Function(city.slice(city.indexOf('function tempoLabel('),city.indexOf('async function readEdit('))+';return {battleSong,rivalEdit,signatureBattle}')()
+assert.equal(studioTracks.length,24) // Keep the multiplayer seed-to-song mapping stable.
 const slugs=new Set(studioTracks.map(t=>t.slug))
 for(const id of [4,5])slugs.add(picker.signatureBattle(studioTracks,id).slug)
 for(const bars of [4,8])for(let n=0;n<24;n++)slugs.add(picker.battleSong(studioTracks,bars,n*368).slug)
 assert.equal(slugs.size,38)
 const hasPack=[...slugs].every(slug=>fs.existsSync('district/music/'+slug+'.mp3'))
+const handStudios=['toprock','tutting','partymachine']
+const handManifest=handStudios.flatMap(studio=>require('./district/'+studio+'-cuts.json'))
+const handCuts=hasPack?handManifest.filter(c=>fs.statSync('district/music/'+c.slug+'.mp3',{throwIfNoEntry:false})?.size):[]
+assert.deepEqual(handManifest.map(c=>c.level),Array.from({length:12},(_,i)=>25+i))
+async function checkStudioAssets(prefix){
+ const home=await (await req(undefined,prefix+'index.html')).text()
+ assert.doesNotMatch(home,/groove-test-shop|private preview/i)
+ if(hasPack)assert.match(home,/href="\/groove\/(?:guest\/)?hands\.css"/)
+ const scripts=['hands.js','hands.css','streets-wide.webp','town-wide.bin',...handStudios.map(studio=>studio+'.bin')]
+ for(const file of scripts){
+  const path=prefix+file
+  const res=await req(undefined,path)
+  assert.equal(res.status,200,path)
+  const ext=file.split('.').pop()
+  const type={js:'text/javascript',css:'text/css',webp:'image/webp',bin:'application/octet-stream'}[ext]
+  assert.equal(res.headers.get('content-type'),type,path)
+  if(ext==='bin')assert.equal(res.headers.get('content-encoding'),'gzip',path)
+  assert.deepEqual(Buffer.from(await res.arrayBuffer()),fs.readFileSync('district/'+file),path)
+  assert.equal((await req({},path)).status,404,path)
+ }
+}
+// The production routes must score the same lesson, at the same tempo, for both kinds of player.
+async function checkStudioRounds(prefix,ownerKey){
+ const {lessons,makeLanes}=await import('data:text/javascript;base64,'+fs.readFileSync('district/hands.js').toString('base64'))
+ const identity=ownerKey?{ownerKey}:{visitor:tab}
+ for(let level=0;level<(hasPack?36:24);level++){
+  const song=lessons.find(l=>l.level===level+1)
+  const bars=level<12?4:8
+  const mask=song?song.counts:scoring.studioCharts[level][1]
+  const cut=song?handCuts.find(c=>c.level===song.level)??studioTracks[song.track-1]:studioTracks[level]
+  const bpm=hasPack?cut.bpm:scoring.studioCharts[level][0]
+  const slug=hasPack?cut.slug+(bars>cut.bars?'-8':''):null
+  const duration=Math.floor(bars*4*60000/bpm)
+  const taps=song?Object.fromEntries(makeLanes(mask).map(l=>[l.hand,l.times])):
+   [...mask.repeat(bars)].flatMap((v,i)=>v==='1'?[i/2]:[])
+  const rank=fields=>req({ownerKey,level,...fields},prefix+'ranking')
+  assert.equal((await rank({action:'read'})).status,200,'read level '+(level+1))
+  assert.equal(rpcArgs.lvl,level)
+  const start=await rank({action:'start'})
+  assert.equal(start.status,200)
+  const {attempt}=await start.json()
+  assert.equal(rpcArgs.ticket,attempt)
+  const finish={action:'finish',attempt,score:0,taps}
+  assert.equal((await rank(finish)).status,200)
+  assert.equal(rpcArgs.points,100)
+  assert.equal(rpcArgs.duration_ms,duration)
+  if(song)assert.equal((await rank({...finish,taps:[0,1]})).status,400)
+  const chart={...identity,action:'begin',kind:'lesson',level,opponent:0,mask,bars,slug,bpm,seed:null,target:null}
+  const api=prefix+'career'
+  assert.equal((await req({...chart,bpm:bpm+.01},api)).status,400)
+  const begin=await req(chart,api)
+  assert.equal(begin.status,200,'career level '+(level+1))
+  const {ticket}=await begin.json()
+  assert.equal(rpcArgs.durationMs,duration)
+  assert.equal(rpcArgs.slug,slug)
+  assert.equal((await req({...identity,action:'finish',ticket,taps},api)).status,200)
+  assert.equal(rpcArgs.score,100)
+  assert.equal(rpcArgs.ticket,ticket)
+ }
+}
+async function checkHandCuts(prefix,expected){
+ const home=await (await req(undefined,prefix+'index.html')).text()
+ const cuts=home.match(/<script type="application\/json" id="handCuts">([\s\S]*?)<\/script>/)
+ if(expected.length){
+  assert.deepEqual(JSON.parse(cuts[1]),expected)
+  assert.deepEqual(JSON.parse(home.match(/id="studioCuts">([\s\S]*?)<\/script>/)[1]),studioTracks)
+ }else assert.equal(cuts,null)
+ for(const studio of handStudios){
+  assert.equal((await req(undefined,prefix+studio+'-cuts.json')).status,404)
+  for(let level=24;level<=37;level++){
+   const name='music/instrumental-'+studio+'-'+level+'.mp3'
+   const clip=await req(undefined,prefix+name)
+   if(!expected.some(c=>'music/'+c.slug+'.mp3'===name)){
+    assert.equal(clip.status,404)
+    continue
+   }
+   assert.equal(clip.status,200)
+   assert.equal(clip.headers.get('Content-Type'),'audio/mpeg')
+   assert.deepEqual(Buffer.from(await clip.arrayBuffer()),fs.readFileSync('district/'+name))
+  }
+ }
+}
 ;(async()=>{
 delete process.env.GROOVE_STUDIO_INSTRUMENTALS
+delete process.env.GROOVE_INSTRUMENTALS_PREVIEW
 process.env.VERCEL_ENV='production'
 delete process.env.GROOVE_BETA_ENABLED
 assert.equal((await req()).status,404)
 process.env.GROOVE_BETA_ENABLED='1'
 delete process.env.GROOVE_HOME_PREVIEW
 assert.equal((await req(undefined,'ready')).status,204)
-for(const name of ['groove_welcome_gifts','groove_welcome_visitors','groove_studio_runs','groove_studio_top','groove_career']){
+for(const name of ['groove_welcome_gifts','groove_welcome_visitors','groove_studio_runs','groove_studio_top','groove_studio_board','groove_career']){
  missingTable=name
  assert.equal((await req(undefined,'ready')).status,502)
 }
@@ -125,7 +223,11 @@ assert.equal((await req({},'guest/name')).status,404)
 const ranking={action:'read',level:0}
 assert.equal((await req(ranking,'ranking')).status,401)
 assert.equal((await req(ranking,'guest/ranking',{origin:'https://unrelated.example'})).status,403)
-assert.equal((await req({...ranking,level:24},'guest/ranking')).status,400)
+assert.equal((await req({...ranking,level:36},'guest/ranking')).status,400)
+await checkStudioRounds('guest/')
+const newDancer={...empty,passes:Array.from({length:36},(_,i)=>i),stars:[24,30,35],style:{...empty.style,dance:11}}
+assert.equal((await req({...meet,appearance:newDancer},'guest/meet')).status,200)
+assert.equal((await req({...meet,appearance:{...newDancer,passes:newDancer.passes.slice(0,35)}},'guest/meet')).status,400)
 assert.equal((await req({...ranking,ownerKey:'fake'},'guest/ranking')).status,403)
 assert.deepEqual(await (await req(ranking,'guest/ranking')).json(),[])
 const rankedStart=await (await req({...ranking,action:'start'},'guest/ranking')).json()
@@ -141,7 +243,19 @@ assert.equal((await req(undefined,'guest/activity.js')).status,200)
 assert.equal((await req(beat,'activity')).status,401)
 assert.equal((await req(beat,'guest/activity')).status,204)
 assert.equal((await req({...beat,counters:{buy0:1}},'guest/activity')).status,400)
-assert.equal((await req({...beat,counters:{start24:1}},'guest/activity')).status,400)
+// One extended studio count must not invalidate a cumulative activity snapshot.
+const allStudios={...beat.counters}
+for(let i=0;i<36;i++){
+ allStudios['studio'+Math.floor(i/4)]=1
+ for(const event of ['start','fail','pass'])allStudios[event+i]=1
+}
+async function checkAllStudios(){
+ assert.equal((await req({...beat,counters:allStudios},'guest/activity')).status,204)
+ for(const key of ['studio9','start36','fail36','pass36']){
+  assert.equal((await req({...beat,counters:{[key]:1}},'guest/activity')).status,400)
+ }
+}
+await checkAllStudios()
 assert.equal((await req({...beat,ms:-1},'guest/activity')).status,400)
 assert.equal((await req({...beat,ownerKey:tab},'guest/activity')).status,403)
 assert.equal((await req({},'guest/gifts')).status,200)
@@ -156,7 +270,25 @@ assert.match(await (await req(undefined,'index.html')).text(),/Play as guest/)
 assert.match(await (await req(undefined,'guest')).text(),/groove-test-shop/)
 await checkGallery('guest/')
 assert.match(await (await req(undefined,'guest')).text(),/guest\/city.js/)
-assert.match(await (await req(undefined,'guest/city.js')).text(),/guest\/music\/district.mp3/)
+const guestCity=await (await req(undefined,'guest/city.js')).text()
+assert.ok(guestCity.includes("streetAudio.src='/groove/guest/music/'+area+'.mp3'"))
+assert.ok(!guestCity.includes("'/groove/music/'"))
+await checkAllStudios()
+assert.equal((await req({...meet,appearance:newDancer},'guest/meet')).status,200)
+assert.equal((await req({...ranking,level:36},'guest/ranking')).status,400)
+await checkHandCuts('guest/',[])
+if(hasPack){
+ process.env.GROOVE_INSTRUMENTALS_PREVIEW='1'
+ await checkHandCuts('guest/',handCuts)
+ const listen=await req(undefined,'guest/listen')
+ if(fs.existsSync('district/studio-listen.html')){
+  assert.equal(listen.status,200)
+  assert.doesNotMatch(await listen.text(),/id="handCuts"/)
+ }else assert.equal(listen.status,404)
+ await checkStudioRounds('guest/')
+ delete process.env.GROOVE_INSTRUMENTALS_PREVIEW
+ await checkHandCuts('guest/',[])
+}
 for(const file of ['three.js','streets.webp','facades.webp','music/district.mp3','music/1970.mp3'])assert.equal((await req(undefined,'guest/'+file)).status,200)
 for(const file of ['deal.bin','town.bin','ensemble.bin','sprague.bin','derby.bin','tophat.bin','tinsley.bin']){
  const res=await req(undefined,'guest/'+file)
@@ -198,6 +330,14 @@ assert.equal((await req()).status,403)
 user.googleEmailVerified=true
 assert.equal((await req()).status,200)
 assert.equal(access.ownerAccess({user}),403)
+process.env.GROOVE_INSTRUMENTALS_PREVIEW='1'
+await checkHandCuts('',handCuts)
+delete process.env.GROOVE_INSTRUMENTALS_PREVIEW
+// A full preview guest import persists all the new lessons and equipped move.
+user.googleSub='two-hand-transfer'
+const transferKey=(await (await req()).json()).ownerKey
+assert.equal((await req({ownerKey:transferKey,revision:0,state:newDancer})).status,200)
+assert.deepEqual((await (await req()).json()).state,newDancer)
 // First signed-in save (including guest appearance import) needs no daily clothing grant.
 user.googleSub='starter'
 const first=await (await req()).json()
@@ -237,6 +377,31 @@ assert.equal((await req()).status,403)
 user.googleEmailVerified=true
 testKey=(await (await req()).json()).ownerKey
 assert.ok(testKey)
+await checkStudioRounds('',testKey)
+assert.equal((await req({...beat,ownerKey:testKey,visitor:null,counters:allStudios},'activity')).status,204)
+// A returning beta player keeps the first 24 lessons and can equip all three new moves.
+user.googleSub='beta-two-hand-progress'
+const betaKey=(await (await req()).json()).ownerKey
+for(let revision=0;revision<=3;revision++){
+ const n=24+revision*4
+ const saved={...newDancer,passes:newDancer.passes.slice(0,n),stars:newDancer.stars.filter(i=>i<n),
+  style:{...empty.style,dance:revision?8+revision:6}}
+ if(revision<3){
+  const locked={...saved,style:{...empty.style,dance:9+revision}}
+  assert.equal((await req({ownerKey:betaKey,revision,state:locked})).status,400)
+ }
+ assert.equal((await req({ownerKey:betaKey,revision,state:saved})).status,200)
+ assert.deepEqual((await (await req()).json()).state,saved)
+}
+const latestSave=(await (await req()).json())
+for(const stale of [
+ {...latestSave.state,stars:[24,30]},
+ {...latestSave.state,passes:newDancer.passes.slice(0,24),stars:[],style:{...empty.style,dance:6}}
+]){
+ assert.equal((await req({ownerKey:betaKey,revision:latestSave.revision,state:stale})).status,409)
+ assert.deepEqual((await (await req()).json()).state,latestSave.state)
+}
+user.googleSub='test'
 const signedBeta=await (await req(undefined,'index.html')).text()
 assert.match(signedBeta,/groove-welcome/)
 await checkGallery('')
@@ -300,6 +465,8 @@ assert.equal((await (await req()).json()).state.points,0)
 user.googleSub=originalSub
 for(const prefix of ['','guest/']){
  const home=await (await req(undefined,prefix+'index.html')).text()
+ await checkHandCuts(prefix,handCuts)
+ await checkStudioAssets(prefix)
  const playlist=home.match(/<script type="application\/json" id="studioCuts">([\s\S]*?)<\/script>/)
  if(hasPack){
   assert.deepEqual(JSON.parse(playlist[1]),studioTracks)
@@ -314,6 +481,7 @@ for(const prefix of ['','guest/']){
 }
 process.env.GROOVE_STUDIO_INSTRUMENTALS='0'
 assert.doesNotMatch(await (await req(undefined,'guest')).text(),/studioCuts/)
+await checkHandCuts('guest/',[])
 for(const slug of slugs)assert.equal((await req(undefined,'guest/music/'+slug+'.mp3')).status,404)
 delete process.env.GROOVE_STUDIO_INSTRUMENTALS
 assert.deepEqual(await (await req({action:'claim'},'welcome',guestCookie)).json(),{item:'neon',saved:true,signed:true})

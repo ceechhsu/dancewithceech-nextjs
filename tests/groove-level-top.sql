@@ -33,17 +33,17 @@ begin
  insert into groove_guests(actor,nickname,outfit,medals) values(g,'Guest0001','{"hat":5}','[]');
 
  -- Each lesson keeps a separate best, including the first and last in each studio.
- for i in 0..23 loop
+ for i in 0..35 loop
   if groove_studio_board(a,sid,'read',i,null,null,0) is distinct from '[]'::jsonb then
    raise exception 'another lesson leaked into level %',i+1;
   end if;
-  b:=pg_temp.post_score(a,sid,i,75+i);
+  b:=pg_temp.post_score(a,sid,i,65+i);
   if b is distinct from jsonb_build_array(jsonb_build_object(
-   'level',i+1,'score',75+i,'name','Blue Sky','style','{"hat":3}'::jsonb)) then
+   'level',i+1,'score',65+i,'name','Blue Sky','style','{"hat":3}'::jsonb)) then
    raise exception 'wrong public fields or result on level %: %',i+1,b;
   end if;
  end loop;
- if groove_studio_board(a,sid,'read',24,null,null,0) is not null
+ if groove_studio_board(a,sid,'read',36,null,null,0) is not null
  or groove_studio_board(a,sid,'read',-1,null,null,0) is not null then raise exception 'invalid lesson'; end if;
 
  -- A ticket for level 5 cannot post on level 6, or from a second device.
@@ -93,11 +93,11 @@ begin
  or b is distinct from groove_studio_board(g,peer,'read',4,null,null,0) then
   raise exception 'incorrect level 5 top ten %',b;
  end if;
- for i in 0..23 loop
+ for i in 0..35 loop
   if i=4 then continue; end if;
   b:=groove_studio_board(g,peer,'read',i,null,null,0);
   if jsonb_array_length(b) is distinct from 1 or b->0->>'name' is distinct from 'Sky Blue' or (b->0->>'level')::int<>i+1
-   or (b->0->>'score')::int<>75+i then raise exception 'level % affected by level 5: %',i+1,b; end if;
+   or (b->0->>'score')::int<>65+i then raise exception 'level % affected by level 5: %',i+1,b; end if;
  end loop;
 end $$;
 rollback;

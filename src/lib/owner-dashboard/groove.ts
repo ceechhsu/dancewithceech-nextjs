@@ -84,8 +84,11 @@ export function grooveReport(rows:Activity[],today:string,end:string,length:numb
    return {offset,eligible,returned}
  })
  const amount=(key:string)=>counters[key]||0
- const levels=Array.from({length:24},(_,i)=>({
-  level:i+1,studio:studios[Math.floor(i/4)],attempts:amount('start'+i),passes:amount('pass'+i),finished:amount('pass'+i)+amount('fail'+i)
+ // Only extend reports containing activity from the new studios.
+ const extended=Object.keys(counters).some(k=>/^(?:studio[6-8]|(?:start|pass|fail)(?:2[4-9]|3[0-5]))$/.test(k))
+ const activeStudios=extended?[...studios,'Top Rock','Tutting','Party Machine']:studios
+ const levels=Array.from({length:activeStudios.length*4},(_,i)=>({
+  level:i+1,studio:activeStudios[Math.floor(i/4)],attempts:amount('start'+i),passes:amount('pass'+i),finished:amount('pass'+i)+amount('fail'+i)
  }))
  const shops=['Above the Belt','Fancy Footwork','Off The Top','Below the Belt'].map((name,i)=>({name,visits:amount('shop'+i)}))
  const items=catalog.map(([name,prices])=>{
@@ -99,7 +102,7 @@ export function grooveReport(rows:Activity[],today:string,end:string,length:numb
  }).sort((a,b)=>b.quantity-a.quantity)
  return {days,first,end,today,people,totals:totals(all),daily:days.map(day=>({day,...totals(daily.get(day)!)})),
   hours,retention,levels,shops,items,
-  studios:studios.map((name,i)=>({name,visits:amount('studio'+i)})).sort((a,b)=>b.visits-a.visits),
+  studios:activeStudios.map((name,i)=>({name,visits:amount('studio'+i)})).sort((a,b)=>b.visits-a.visits),
   opponents:opponents.map((name,i)=>({name,visits:amount('battle'+(i+1)),finished:amount('round'+(i+1))})).sort((a,b)=>b.visits-a.visits)}
 }
 export type GrooveReport=ReturnType<typeof grooveReport>
