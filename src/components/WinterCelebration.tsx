@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { ticketDay, drawDay, type GiveawayMode } from "@/lib/golden-ticket-window";
+import GoldenTicket from "./GoldenTicket";
 import { winterSchedule, type WinterPhase } from "@/lib/winter-season";
 import { useWinterToy } from "./useWinterToy";
 import styles from "./WinterCelebration.module.css";
@@ -34,7 +36,7 @@ function subscribe(notify: () => void) {
     clearTimeout(timer);
     notify();
     const { delay } = winterSchedule(new Date());
-    if (delay !== null) timer = setTimeout(refresh, delay);
+    if (delay !== null || ticketDay() <= drawDay) timer = setTimeout(refresh, delay ?? 3600000);
   }
   refresh();
   window.addEventListener(change, refresh);
@@ -73,7 +75,7 @@ function Confetti() {
   </span>;
 }
 
-function Party({ phase, hero, challenges }: { phase: WinterPhase; hero: boolean; challenges: boolean }) {
+function Party({ phase, hero, challenges, giveaway }: { phase: WinterPhase; hero: boolean; challenges: boolean; giveaway: GiveawayMode }) {
   const xmas = christmas(phase);
   const dialog = useRef<HTMLDialogElement>(null);
   const sound = useRef<HTMLAudioElement | null>(null);
@@ -105,9 +107,9 @@ function Party({ phase, hero, challenges }: { phase: WinterPhase; hero: boolean;
     character.animate(audio);
   }
   function unwrap() {
-    setMove(n => openings ? (n + 1) % moves.length : Math.floor(Math.random() * moves.length));
+    if (!giveaway) setMove(n => openings ? (n + 1) % moves.length : Math.floor(Math.random() * moves.length));
     setOpenings(n => n + 1);
-    if (!dialog.current?.open) dialog.current?.showModal();
+    if (!giveaway && !dialog.current?.open) dialog.current?.showModal();
     sound.current?.pause();
     setPlays(0);
     character.reset();
@@ -116,7 +118,8 @@ function Party({ phase, hero, challenges }: { phase: WinterPhase; hero: boolean;
     );
     audio.currentTime = 0;
     void audio.play().catch(() => { /* the move and animation still work */ });
-    gift.animate(audio, present);
+    if (giveaway) gift.animate(audio);
+    else gift.animate(audio, present);
   }
 
   return <div className={styles.scene} data-season={phase} data-theme={xmas ? "christmas" : "gold"}>
@@ -137,10 +140,14 @@ function Party({ phase, hero, challenges }: { phase: WinterPhase; hero: boolean;
       <button type="button" className={styles.gift} {...gift.controls} onClick={unwrap} aria-haspopup="dialog">
         <span ref={gift.art} aria-hidden="true" />
         <svg aria-hidden="true" width="13" height="13" viewBox="0 0 20 20" fill="currentColor"><path d="M2 7h4l5-4v14l-5-4H2z"/><path d="M14 7q3 3 0 6m2-9q6 6 0 12" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round"/></svg>
-        {xmas ? "Open me" : "Surprise!"}
+        {giveaway ? "Win a lesson" : xmas ? "Open me" : "Surprise!"}
       </button>
     </div>
-    <dialog className={styles.dialog} ref={dialog} aria-labelledby={heading} onClose={() => {
+    {giveaway ? (openings > 0 && <GoldenTicket preview={giveaway === "preview"} key={openings} onDismiss={() => {
+      giftSound.current?.pause();
+      gift.reset();
+      setOpenings(0);
+    }} />) : <dialog className={styles.dialog} ref={dialog} aria-labelledby={heading} onClose={() => {
       giftSound.current?.pause();
       gift.reset();
     }}>
@@ -158,15 +165,20 @@ function Party({ phase, hero, challenges }: { phase: WinterPhase; hero: boolean;
         <button type="button" onClick={unwrap}>Another move</button>
         <button type="button" onClick={() => dialog.current?.close()}>Close</button>
       </div>
-    </dialog>
+    </dialog>}
   </div>;
 }
 
-export function WinterCelebration({ hero = false, challenges = false }: { hero?: boolean; challenges?: boolean }) {
-  const phase = useSyncExternalStore(subscribe, snapshot, serverSnapshot);
+function campaignPhase() {
+  if (ticketDay() > drawDay) return snapshot();
+  return hidden ? "hidden" : (snapshot() ?? "new-year");
+}
+
+export function WinterCelebration({ hero = false, challenges = false, giveaway = false }: { hero?: boolean; challenges?: boolean; giveaway?: GiveawayMode }) {
+  const phase = useSyncExternalStore(subscribe, giveaway ? campaignPhase : snapshot, serverSnapshot);
   if (!phase) return null;
   return <div className={hero ? styles.hero : styles.footer} data-visible={phase !== "hidden"}>
-    {phase !== "hidden" && <Party key={phase} phase={phase} hero={hero} challenges={challenges} />}
+    {phase !== "hidden" && <Party key={giveaway || phase} phase={phase} hero={hero} challenges={challenges} giveaway={giveaway} />}
     {!hero && <button className={styles.toggle} type="button" onClick={toggle}>
       {phase === "hidden" ? "Show decorations" : "Hide decorations"}
     </button>}

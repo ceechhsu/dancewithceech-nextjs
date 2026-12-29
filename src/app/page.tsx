@@ -1,3 +1,5 @@
+import { giveawayMode } from "@/lib/golden-ticket-window";
+import { beatFirstAccountsEnabled, isBeatFirstStaging } from "@/lib/beatfirst-engagement-config";
 import approvedStyles from "@/components/approved-pages/PageScope.module.css";
 import Image from "next/image";
 import Link from "next/link";
@@ -26,15 +28,18 @@ export const metadata = {
 };
 
 export default async function Home() {
+  const giveaway = giveawayMode();
   const reviewSummary = await getReviewSummary();
-  return <HalloweenSeason className={approvedStyles.scope}><a href="#main-content" className={approvedStyles.skipLink}>Skip to content</a><Nav position="sticky" /><main id="main-content">
+  // Isolated previews without an account database block /api/auth/* in the proxy.
+  const accountsEnabled = !isBeatFirstStaging() || beatFirstAccountsEnabled();
+  return <HalloweenSeason className={approvedStyles.scope}><a href="#main-content" className={approvedStyles.skipLink}>Skip to content</a><Nav position="sticky" accountsEnabled={accountsEnabled} /><main id="main-content">
     <a href="#groove-district" className={approvedStyles.grooveUpdate}>
       <strong>Groove District <span>Beta</span></strong>
       <span>Practice your rhythm in a free 3D dance game.</span>
       <b>Watch gameplay <span aria-hidden="true">↓</span></b>
     </a>
     <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(homepageSchema).replace(/</g, "\\u003c") }} />
-    <VideoHero />
+    <VideoHero giveaway={giveaway} />
     <StatsBar />
     <HomePrivateCoaching uniformHeading />
       {/* CREDIBILITY */}
@@ -116,5 +121,5 @@ export default async function Home() {
       </div>
     </section>
     <HomeSocialLinks />
-  </main><Footer promoteDanceFloorReady /></HalloweenSeason>;
+  </main><Footer promoteDanceFloorReady giveaway={giveaway} /></HalloweenSeason>;
 }

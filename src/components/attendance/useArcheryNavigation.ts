@@ -7,6 +7,8 @@ export default function useArcheryNavigation(email?: string | null) {
   const [access, setAccess] = useState<{ email: string; href: string } | null>(null)
   const account = email?.trim().toLowerCase() || ''
   useEffect(() => {
+    // Without an account there is no membership to check on focus or session events.
+    if (!account) return
     const controller = createArcheryNavigation({
       session: async () => {
         const user = (await getSession({ broadcast: false }))?.user
@@ -25,7 +27,7 @@ export default function useArcheryNavigation(email?: string | null) {
     window.addEventListener('focus', refresh)
     const visibility = () => { if (document.visibilityState === 'visible') refresh() }
     document.addEventListener('visibilitychange', visibility)
-    if (account) refresh()
+    refresh()
     return () => {
       controller.dispose()
       channel?.close()

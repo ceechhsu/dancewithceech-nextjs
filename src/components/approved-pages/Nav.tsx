@@ -27,16 +27,19 @@ type NavUser = {
 type Props = {
   user?: NavUser | null;
   position?: "fixed" | "sticky";
+  accountsEnabled?: boolean;
 };
 
-export default function Nav({ user: initialUser, position = "fixed" }: Props = {}) {
-  const [user, setUser] = useState<NavUser | null>(initialUser ?? null);
+export default function Nav({ user: initialUser, position = "fixed", accountsEnabled = true }: Props = {}) {
+  const [sessionUser, setUser] = useState<NavUser | null>(initialUser ?? null);
+  const user = accountsEnabled ? sessionUser : null;
   useEffect(() => {
     // Older routes use their own main wrappers; make the shared skip link work
     // without changing article content or replacing an existing target.
     const main = document.querySelector<HTMLElement>("main");
     if (main && !document.getElementById("main-content")) main.id = "main-content";
     if (main && !main.hasAttribute("tabindex")) main.tabIndex = -1;
+    if (!accountsEnabled) return;
     let active = true;
     const refresh = () => { void getSession().then(session => {
       if (active) setUser(session?.user ?? null);
@@ -44,7 +47,7 @@ export default function Nav({ user: initialUser, position = "fixed" }: Props = {
     refresh();
     window.addEventListener('focus', refresh);
     return () => { active = false; window.removeEventListener('focus', refresh); };
-  }, []);
+  }, [accountsEnabled]);
   const showAttendance = canSeeAttendance(user);
   const archeryHref = useArcheryNavigation(user?.email);
   return (
@@ -63,15 +66,15 @@ export default function Nav({ user: initialUser, position = "fixed" }: Props = {
         <Link href="/private-lessons#booking" prefetch={false} className={styles.booking}>Book a Free Call</Link>
       </div>
       <ChallengeBell user={user} />
-      <div className="hidden text-xs xl:block">
+      {accountsEnabled && <div className="hidden text-xs xl:block">
         {user ? (
           <UserMenu name={user.name} email={user.email} image={user.image} />
         ) : (
           <SignInButton />
         )}
-      </div>
+      </div>}
       {/* Mobile: fluid hamburger menu */}
-      <MobileMenu user={user} showAttendance={showAttendance} archeryHref={archeryHref} />
+      <MobileMenu user={user} showAttendance={showAttendance} archeryHref={archeryHref} accountsEnabled={accountsEnabled} />
     </nav>
   );
 }

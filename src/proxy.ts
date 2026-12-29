@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { protectBeatFirstPreview } from "./lib/beatfirst-preview-access";
 import { archeryPreviewPath } from './lib/archery/preview-access';
+import { ticketPreview } from "./lib/golden-ticket-window";
 import { beatFirstAccountsEnabled, beatFirstStagingPathAllowed, beatFirstStudioEnabled, isBeatFirstStaging } from './lib/beatfirst-engagement-config';
 
 const WORDPRESS_SEARCH_PLACEHOLDER = "{search_term_string}";
@@ -95,6 +96,9 @@ export function proxy(request: NextRequest) {
     return NextResponse.next({headers:{'Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow'}})
   }
   if (isBeatFirstStaging()) {
+    if (ticketPreview() && pathname === '/api/golden-ticket') {
+      return NextResponse.next({headers:{'Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow'}})
+    }
     if (pathname === '/groove' || pathname.startsWith('/groove/')) return NextResponse.next({ headers: studioHeaders(true) });
     if (process.env.GROOVE_HOME_PREVIEW === '1' && process.env.VERCEL_ENV === 'preview' &&
         (['/', '/hero-mobile.mp4', '/hero-mobile-poster.jpg', '/api/teaching-lessons'].includes(pathname) ||

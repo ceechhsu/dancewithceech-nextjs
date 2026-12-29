@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import type { GiveawayMode } from "@/lib/golden-ticket-window";
 import { WinterCelebration } from "@/components/WinterCelebration";
 import Link from "next/link";
 
@@ -102,13 +103,13 @@ function HeroContent() {
   );
 }
 
-export default function VideoHero({ challenges = false }: { challenges?: boolean }) {
+export default function VideoHero({ challenges = false, giveaway = false }: { challenges?: boolean; giveaway?: GiveawayMode }) {
   return (
     <section aria-label="Dance With Ceech introduction" style={{ position: "relative", overflow: "hidden", backgroundColor: "#0A0A0A" }}>
       <HeroVideo />
       <div style={{ position: "absolute", inset: 0, background: "linear-gradient(to bottom, rgba(0,0,0,0.42) 0%, rgba(0,0,0,0.16) 50%, rgba(0,0,0,0.76) 100%)" }} />
       <div style={{ position: "absolute", inset: 0, background: "radial-gradient(ellipse at center, transparent 40%, rgba(0,0,0,0.9) 100%)" }} />
-      <WinterCelebration hero challenges={challenges} />
+      <WinterCelebration hero challenges={challenges} giveaway={giveaway} />
       <HeroContent />
     </section>
   );
