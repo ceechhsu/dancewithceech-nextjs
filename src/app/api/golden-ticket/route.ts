@@ -1,30 +1,14 @@
 import { createHash, createHmac, randomBytes, randomInt } from 'node:crypto'
 import { createClient } from '@supabase/supabase-js'
 import { NextResponse } from 'next/server'
-import { beatFirstStagingDatabase, productionDatabaseHost } from '@/lib/beatfirst-engagement-config'
+import { liveCampaign, liveDatabase, production, ticketSender } from '@/lib/golden-ticket-database'
+import { beatFirstStagingDatabase } from '@/lib/beatfirst-engagement-config'
 import { readBody } from '@/lib/beatfirst-studio-service'
 import { giveawayMode, isEntryOpen, ticketDay } from '@/lib/golden-ticket-window'
 
 export const runtime = 'nodejs'
 
 const staging = 'https://rpqzxwqylxoewhckcknp.supabase.co'
-const production = 'https://' + productionDatabaseHost
-
-// Use only the site's server credentials paired with the exact production host.
-function liveDatabase() {
-  const env = process.env
-  const pairs = [
-    [env.ATTENDANCE_SUPABASE_URL, env.ATTENDANCE_SUPABASE_SERVICE_ROLE_KEY],
-    [env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SECRET_KEY || env.SUPABASE_SERVICE_ROLE_KEY],
-  ]
-  for (const [url, key] of pairs) {
-    if (key?.trim() && (url?.trim() === production || url?.trim() === production + '/')) {
-      return { url: production, key: key.trim() }
-    }
-  }
-  return null
-}
-
 const cookieName = 'dwc_golden_ticket'
 const cookiePattern = new RegExp('(?:^|;\\s*)' + cookieName + '=([a-f0-9]{64})(?:;|$)')
 const token = () => randomBytes(32).toString('hex')
@@ -56,7 +40,7 @@ async function sendCode(key: string, email: string, code: string, id: string, pr
     method: 'POST', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(10000),
     headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json', 'Idempotency-Key': 'ticket-' + id },
     body: JSON.stringify({
-      from: 'Dance With Ceech <noreply@dancewithceech.com>', to: [email],
+      from: ticketSender, to: [email],
       subject: 'Your Dance With Ceech verification code',
       text: (preview ? 'Your Golden Ticket preview code is ' : 'Your Golden Ticket code is ') + code + '.\n\n' +
         'Enter it in the same browser within 10 minutes.\n\nIf you didn’t request this code, you can ignore this email.',
@@ -69,7 +53,7 @@ export async function POST(request: Request) {
   const mode = giveawayMode()
   if (!mode) return fail('Not found.', 404)
   const preview = mode === 'preview'
-  const campaignId = preview ? 'new-year-2027-preview' : 'new-year-2027'
+  const campaignId = preview ? 'new-year-2027-preview' : liveCampaign
   // Next can use an internal hostname for the URL behind the preview proxy.
   const url = new URL(request.url)
   const host = request.headers.get('host') || url.host

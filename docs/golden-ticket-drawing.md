@@ -1,72 +1,26 @@
 # Golden Ticket drawing · January 6, 2027
 
-At **noon Pacific on Wednesday, January 6**, open the **production** Dance With Ceech Supabase SQL Editor as the database owner. Run the drawing below, then look up the three winners and email each one privately. The site collects entries. The drawing and winner emails are manual.
+Open [Golden Ticket in the owner dashboard](https://dancewithceech.com/admin/golden-ticket) and select **Refresh** for current counts and email status. The form collects email addresses only. Entries run from December 30, 2026 through January 5, 2027, Pacific time. A verified visitor can claim one ticket per day. Gmail aliases share a mailbox.
 
-## Draw once
+## Automatic drawing
 
-Run the **whole block** together. The database clock prevents an early draw. The transaction locks this drawing, shuffles every eligible ticket once and keeps the first appearance of each mailbox. Someone with seven tickets gets seven chances. They can win only one prize. The saved order includes alternates. Running the block again preserves that order, even for an empty drawing.
+Vercel calls the protected production route at **noon Pacific on Wednesday, January 6** (20:00 UTC). The application and database both enforce the 2027 window. The database commits the draw marker and randomized order together, even when there are no entries. Each eligible ticket has a chance. Only the first occurrence of each mailbox counts toward the prize order. The report shows the latest email for each entrant and the exact winning address for each prize.
 
-```sql
-begin;
-set local search_path = pg_catalog;
-select pg_advisory_xact_lock(291203, 20270106);
-do $draw$
-begin
-  if now() < timestamptz '2027-01-06 12:00:00 America/Los_Angeles' then
-    raise exception 'Wait until January 6, 2027 at noon Pacific.';
-  end if;
+The first three places receive individual emails offering 60, 30 and 10 minutes of coaching. Replies go to dancewithceech@gmail.com. Each winner has 72 hours from their notification to reply with a video or a private link.
 
-  create schema if not exists golden_ticket_owner;
-  revoke all on schema golden_ticket_owner from public, anon, authenticated, service_role;
-  if to_regclass('golden_ticket_owner.draw_2027') is null then
-    create table golden_ticket_owner.draw_2027 (
-      place bigint primary key,
-      ticket_id uuid unique not null references public.golden_tickets(id),
-      request_id uuid not null references public.golden_ticket_requests(id),
-      drawn_at timestamptz not null default now()
-    );
-    revoke all on golden_ticket_owner.draw_2027 from public, anon, authenticated, service_role;
-    alter table golden_ticket_owner.draw_2027 enable row level security;
+The scheduler checks again every five minutes through 11:55 p.m. Pacific. Only pending emails are eligible for retries. Each selected ticket has a stable Resend idempotency key. The automatic retry window ends before those keys expire. The UTC schedule also covers some hours outside the drawing window. Those calls do nothing. Remove the Golden Ticket cron after this campaign in a routine deployment. Leave the Running Man cron in place.
 
-    insert into golden_ticket_owner.draw_2027 (place, ticket_id, request_id)
-    with shuffled as materialized (
-      select t.id, t.request_id, t.mailbox, gen_random_uuid() as draw_key
-      from public.golden_tickets t
-      join public.golden_ticket_requests r
-        on r.id = t.request_id and r.mailbox = t.mailbox and r.campaign = t.campaign
-      where t.campaign = 'new-year-2027'
-        and t.ticket_day between date '2026-12-30' and date '2027-01-05'
-        and (t.claimed_at at time zone 'America/Los_Angeles')::date = t.ticket_day
-        and r.verified_at is not null and r.verified_at <= t.claimed_at
-    ), first_per_mailbox as (
-      select distinct on (mailbox) id, request_id, draw_key
-      from shuffled
-      order by mailbox, draw_key, id
-    )
-    select row_number() over (order by draw_key, id), id, request_id
-    from first_per_mailbox;
-  end if;
-end
-$draw$;
-commit;
-```
+## What the owner checks
 
-## Look up the winners
+1. After noon, refresh the report. Email acceptance means the provider accepted the request. Check for bounces in Resend. If the report still shows a pending notice, check the provider before contacting anyone manually. If a send succeeded before the receipt was recorded, use the actual send time to calculate the deadline.
+2. Verify eligibility and track replies in the private inbox. If someone entered under multiple addresses, award only one prize. Keep private videos and contact information out of the code repository.
+3. If a winner declines or misses their deadline, offer that same prize to the next unused alternate in the saved order. Alternates are manual because the system cannot judge a video or read your inbox. Give each alternate their own 72 hours. Record the next unused place privately. Never run a second drawing.
 
-Run this read-only query after the transaction commits. It returns the verified delivery address associated with each selected ticket. Keep results private. If there are fewer than three eligible people, contact only those available and record the shortfall. Leave the saved order intact.
+To check the next alternate as the owner in the production Supabase SQL Editor, start with place 4. Increase the place for subsequent alternates. If there are no more eligible alternates the query returns no rows.
 
 ```sql
-select d.place, d.ticket_id, r.email,
-       d.drawn_at at time zone 'America/Los_Angeles' as drawn_pacific
-from golden_ticket_owner.draw_2027 d
+select d.place, r.email
+from public.golden_ticket_draw_2027 d
 join public.golden_ticket_requests r on r.id = d.request_id
-where d.place between 1 and 3
-order by d.place;
+where d.place = 4;
 ```
-
-## Notify and track replies
-
-1. Award **60 minutes** of online coaching and a practice plan to first place, **30 minutes** of focused coaching to second, and a **10-minute** tune-up to third. Check eligibility and one prize per person. If the same person appears under different emails, keep their highest place and move down the saved order.
-2. Email each winner separately from an inbox you monitor. Include their prize, the exact response deadline with time zone, and instructions to reply with a dance video of themselves or a private link you can open. Give them **72 hours from the time you send their notification**. A notice sent January 6 at 12:15 p.m. Pacific has a January 9 deadline at 12:15 p.m. Pacific.
-3. Keep a private log of place, prize, time sent, deadline and response. Check link access promptly. Review each video privately before coaching. Keep contact details, videos and links out of the repository.
-4. If someone declines or misses the deadline, fill that prize from the next unused place. For the first alternate, replace `where d.place between 1 and 3` in the lookup with `where d.place = 4`. Continue in order, skipping anyone already selected. Give each alternate their own 72 hours. If the lookup returns no more rows, record the unfilled prize.
