@@ -292,6 +292,8 @@ dialog.exhibition[open]{display:flex;flex-direction:column}
 .editor #nameEdit div{font-size:11px;margin:4px 0;font-weight:500}
 .editor #info{color:#ffcd7b;text-align:center;padding:0}
 .editor #info:empty{display:none}
+.editor .editGuide{flex:none;color:#ffde81;font:650 12px/1.3 system-ui;text-align:left;text-wrap:pretty}
+@media(max-height:340px){.editor .editGuide{font-size:11px}}
 .editor .editActions{margin-top:auto;border-top:1px solid var(--rule);padding-top:10px;grid-template-columns:2fr 3fr}
 .editor .editActions button{min-height:44px;padding:8px}
 .editor #wardrobe label{min-height:56px}
@@ -502,6 +504,9 @@ body[data-jazzy=move] #pad{visibility:visible;display:grid}
 #jazzyTour .jVoice{color:#87ffdc}
 #jazzyTour .jNext{flex:auto;background:#ffda54;color:#291836}
 #jazzyTour .jAlt{flex:auto;background:#3b3357;color:#fff}
+#jazzyTour .jSaveGuest{width:100%;color:#87ffdc;background:transparent;min-height:36px;padding:6px}
+#jazzyTour .jActions button{margin:0}
+#jazzyTour .jActions .jSkip{margin-left:auto}
 #jazzyTour .jSteps:not(:empty){display:flex;gap:4px;margin:7px 0 14px}
 #jazzyTour .jSteps i{height:4px;border-radius:4px;background:#ffffff32;flex:1}
 #jazzyTour .jSteps .lit{background:#6ffddb}
@@ -526,6 +531,13 @@ body[data-jazzy=travel] #jazzyTour h2{font:750 15px/1.3 system-ui;letter-spacing
  #jazzyTour .jSteps:not(:empty){margin:4px 0 10px}
  #jazzyTour .jNote{margin-bottom:9px}
 }
+@media(max-height:400px) and (orientation:landscape){
+ #jazzyTour section{width:min(53vw,440px);padding:9px 12px}
+ #jazzyTour h2{font-size:21px}
+ #jazzyTour p{line-height:1.32;margin-bottom:7px}
+ #jazzyTour .jNote{margin-bottom:7px}
+ #jazzyTour .jSteps:not(:empty){margin:2px 0 7px}
+}
 @media(prefers-reduced-motion:no-preference){
  #jazzyTour section{animation:jazzyIn .26s ease-out}
  @keyframes jazzyIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
@@ -533,7 +545,10 @@ body[data-jazzy=travel] #jazzyTour h2{font:750 15px/1.3 system-ui;letter-spacing
 
 .editor .editTabs{grid-template-columns:repeat(3,minmax(0,1fr));gap:2px}
 .editor .editTabs button{font-size:clamp(11px,3.1vw,14px);min-width:0}
-@media(max-width:440px){.editor .editTabs svg{display:none}}
+@media(max-width:440px),(orientation:landscape) and (max-width:740px){
+ .editor .editTabs svg{display:none}
+ .editor .editTabs button{font-size:clamp(11px,3.1vw,13px)}
+}
 #movesPanel{padding:6px 0 14px}
 #movesPanel .danceSummary{display:flex;justify-content:space-between;font-size:15px;color:var(--aqua)}
 #movesPanel p{font-size:13px;line-height:1.4;margin:6px 0 9px}
@@ -621,6 +636,10 @@ dialog:has(#off) :is(#off,#back){font-size:14px;padding:11px 13px;margin:7px 3px
 
 #careerBtn{display:flex;align-items:center;gap:6px;background:#291b42f7;border:1px solid #ffcf65;color:#ffdf8b;white-space:nowrap}
 #careerCount{padding:2px 6px;border-radius:12px;font-size:11px;background:#ffda54;color:#271a36;font-weight:850}
+#careerBtn[data-ghost-count]{position:relative}
+#careerBtn[data-ghost-count]::after{content:attr(data-ghost-count);position:absolute;right:-5px;top:-9px;
+ box-sizing:border-box;min-width:20px;line-height:16px;padding:0 2px;font-size:11px;font-weight:850;text-align:center;
+ color:#231332;background:#ff92bf;border:2px solid #261935;border-radius:12px;pointer-events:none}
 #careerBtn.allDone{color:#86f5d7;border-color:#86f5d7}
 #careerBtn.allDone #careerCount{background:#86f5d7}
 #careerResult{color:#ffdc79;font-size:13px;line-height:1.25;margin:4px 0}

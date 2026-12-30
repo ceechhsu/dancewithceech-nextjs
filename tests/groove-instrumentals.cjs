@@ -229,7 +229,7 @@ test('Nova and Rio replay all 36 daily street and ghost songs at native speed wi
  const canPlayLesson=()=>true,moves=[],studio=0,sound=false,box={dataset:{},classList:{remove(){}}},streetAudio={pause(){}}
  function $(id){return id==='handCuts'?{textContent:JSON.stringify(extra)}:{}}
  const readyToDance=()=>true,quiet=()=>{}
- class AudioContext{resume(){} close(){} async decodeAudioData(duration){return {duration}}}
+ class AudioContext{state='running'; get currentTime(){return performance.now()/1000} async resume(){} close(){} async decodeAudioData(duration){return {duration}}}
  async function fetch(path){
   const t=rivalTracks.find(t=>path.endsWith(t.slug+'.mp3')||path.endsWith(t.slug+'-8.mp3'))
   if(!t)throw Error('unexpected edit '+path)

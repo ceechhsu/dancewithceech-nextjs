@@ -98,9 +98,9 @@ export function openStudio(api){
   roster.find(l=>playable(l)&&!passed(l))||roster[0]
  let audio=null,frameId=0,disposed=false,keys=null,started=null
  const close=()=>box.close()
- function stop(){
+ function stop(keepAudio=false){
   cancelAnimationFrame(frameId)
-  if(audio){audio.close().catch(()=>{});audio=null}
+  if(audio&&!keepAudio){audio.close().catch(()=>{});audio=null}
   if(keys)window.removeEventListener('keydown',keys)
   keys=null
   if(started!==null){
@@ -186,30 +186,37 @@ export function openStudio(api){
   get('hsStart').onclick=play
   box.scrollTop=0
  }
+ function interrupted(){
+  stop()
+  box.innerHTML=`<div class="hs-retry"><small>Level ${current.level}</small><h2>Let’s try that again</h2>
+   <p class="hs-info" role="alert">The lesson was interrupted. No stamina spent.</p>
+   <div class="hs-actions"><button id="hsLevels">Levels</button><button id="hsStart" class="gold">Retry Level ${current.level}</button></div></div>`
+  get('hsLevels').onclick=()=>menu()
+  get('hsStart').onclick=play
+ }
  async function play(){
   if(disposed||!box.open)return
   if(!playable(current))return menu('Pass the preceding lesson to unlock this level.')
   stop()
-  api.onLoad?.()
   const lesson=current,track=trackFor(lesson),beat=60/track.bpm
   box.innerHTML=`<small>Level ${lesson.level}</small><h2>Getting ready…</h2><button id="hsCancel">Back to levels</button>`
   get('hsCancel').onclick=()=>menu()
   let ctx=null
   try{
+   api.onLoad?.()
    ctx=audio=new AudioContext()
    const move=moveFor(lesson.level)
    const loadMove={'Top Rock':api.loadTopRock,Tutting:api.loadTutting,'Party Machine':api.loadPartyMachine}[move]
-   const [music,words,clip]=await Promise.all([
+   const [music,words,clip]=await api.prepareLessonAudio(ctx,Promise.all([
     api.sound?api.readEdit(ctx,track):null,api.sound?api.loadCount(ctx):null,
-    clips.get(move)??loadMove?.(),ctx.resume(),api.ensembleReady
-   ])
+    clips.get(move)??loadMove?.(),api.ensembleReady
+   ]))
    if(disposed||!box.open||audio!==ctx)return
    if(clip)clips.set(move,clip)
    await run(ctx,lesson,track,beat,music,words,clip)
   }catch{
    if(disposed||!box.open||audio!==ctx)return
-   api.retryCount()
-   menu('The lesson couldn’t load. Check your connection and try again.')
+   interrupted()
   }
  }
  async function run(ctx,lesson,track,beat,music,words,clip){
@@ -249,7 +256,7 @@ export function openStudio(api){
   // Give slower GPUs time to compile the studio scene. A long initial
   // frame resets the warm-up, but a slow device can still start the round.
   prompt.textContent='Ready'
-  await new Promise(ready=>{
+  await api.lessonDeadline(new Promise(ready=>{
    let start=performance.now(),prev=start,frames=0
    const warm=now=>{
     if(now-prev>140)frames=0
@@ -258,7 +265,7 @@ export function openStudio(api){
     else requestAnimationFrame(warm)
    }
    requestAnimationFrame(warm)
-  })
+  }),5000)
   if(ctx!==audio||!box.open||disposed)return
   // Begin only after assets and the first frame are ready. Closing during
   // load must not start a scored attempt or consume stamina.
@@ -327,8 +334,10 @@ export function openStudio(api){
    if(!e.repeat)strike(lanes[side],e)
   }
   window.addEventListener('keydown',keys)
+  const stalled=api.watchLessonClock(ctx)
   function step(){
    if(audio!==ctx||!box.open||disposed)return
+   if(stalled())return interrupted()
    const u=clock()
    if(u>=bars*4){review(lesson,lanes,beat);return}
    shown.push({at:performance.now(),u})
@@ -370,7 +379,8 @@ export function openStudio(api){
  }
  function review(lesson,lanes,beat){
   started=null
-  stop()
+  // Use this same output for feedback instead of opening two audio contexts on Start.
+  stop(integrated)
   const total=roundScore(lanes.flatMap(scoredPoints)),won=total.score>=pass
   bests.set(lesson.level,Math.max(bests.get(lesson.level)??0,total.score))
   const scores=lanes.map(l=>roundScore(scoredPoints(l)))
@@ -388,10 +398,13 @@ export function openStudio(api){
   const secondary=nextMove?'Explore on My Own':'Levels'
   const weaker=scores[0].score===scores[1].score?null:scores[0].score<scores[1].score?lanes[0]:lanes[1]
   const extra=lanes.reduce((sum,l)=>sum+l.extras.size,0)
-  const tip=extra?extra+' extra tap'+(extra===1?'':'s')+'. Rest when your lane is empty. Tap both only when two notes line up.':weaker?names[weaker.hand]+' hand · '+api.coaching(weaker.hits):api.coaching(lanes.flatMap(l=>l.hits))
+  const reviewData={pts:total.score,pass,won,extra,hand:weaker?names[weaker.hand]:null,
+   hits:weaker?weaker.hits:lanes.flatMap(l=>l.hits),twoHands:true,next,
+   travelTo:nextMove?api.studio+1:null,finished:integrated&&won&&!next&&!nextMove,
+   practice:!integrated}
   box.classList.add('hs-review')
   box.innerHTML=`<div class="hs-head"><div><small>Level ${lesson.level} · ${lesson.title}</small>
-   <h2>${total.score}<span>/100</span> · ${won?'Passed!':'Try again'}</h2></div>
+   <h2>${total.score}<span>/100</span> · <strong id="hsVerdict">${won?'Passed!':'Try again'}</strong></h2></div>
    <button id="hsClose" class="hs-exit" aria-label="${integrated?'Return to studio':'Close studio'}">×</button></div>
    ${integrated?`<div class="hs-credit" role="status">
     ${unlocked?`<b class="hs-unlocked">✦ New move unlocked · ${moveFor(lesson.level)}</b>`:''}
@@ -433,7 +446,6 @@ export function openStudio(api){
    }
    grid.append(cell)
   }
-  get('hsTip').textContent=tip
   get('hsClose').onclick=close
   get('hsLevels').onclick=()=>nextMove?api.leaveStudio(api.studio+1,false):menu()
   get('hsAgain').onclick=()=>{
@@ -447,7 +459,13 @@ export function openStudio(api){
    else menu()
   }
   box.scrollTop=0
-  if(integrated)api.finishLesson(lesson.level-1,total.score,{L:lanes[0].taps,R:lanes[1].taps})
+  const review=integrated
+   ?api.finishLesson(lesson.level-1,total.score,{L:lanes[0].taps,R:lanes[1].taps},reviewData,audio)
+   :api.lessonFeedback(reviewData.hits,reviewData)
+  if(review){
+   get('hsVerdict').textContent=review.headline
+   get('hsTip').textContent=review.tip
+  }
  }
  menu()
  return {dispose}

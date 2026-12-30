@@ -106,16 +106,30 @@ export async function careerRequest(body:Body,id:string,device:string,guest:bool
  const {action,visitor}=body
  if(!device||guest&&!uuid(visitor))return 403
  const who=guest?guestId(visitor as string):id
+ if(action==='ghostCheck')return guest?403:(await rpc(who,'ghostCheck',{})??409)
  if(action==='peers'){
   const peers=body.peers
   if(!Array.isArray(peers)||peers.length>20||peers.some(p=>typeof p!=='string'||!/^[0-9a-f]{16}$/.test(p)))return 400
   return await rpc(id,'peers',{peers})??409
  }
- const call=(op:string,payload:Body={})=>rpc(who,op,payload)
+ // Guest saves live in this tab. Pass only valid lesson indices as hints.
+ // Authenticated accounts use Supabase progress. No client chooses the task or its score.
+ const lessonCount=extendedStudios&&bpms.length?36:studioCharts.length
+ const local=guest&&body.progress&&typeof body.progress==='object'?body.progress as Body:null
+ const indices=(list:unknown)=>Array.isArray(list)&&list.length<=lessonCount?
+  list.filter((n):n is number=>Number.isInteger(n)&&n>=0&&n<lessonCount):[]
+ const progress=local?{passes:indices(local.passes),stars:indices(local.stars)}:undefined
+ const call=(op:string,payload:Body={})=>rpc(who,op,op==='get'?payload:
+  {...payload,lessonCount,...(progress?{progress}:{})})
  // The same order must be used for every player, regardless of lesson unlocks.
  const handCuts=extendedStudios&&bpms.length?[...previewCuts].sort((a,b)=>a.level-b.level):[]
  const result=(data:Body|null)=>data?withPractice(data,bpms,handCuts):409
  if(action==='read')return result(await call('read'))
+ if(action==='dismissAlert'){
+  if(guest)return 403
+  if(!uuid(body.alertId))return 400
+  return result(await call('dismissAlert',{alertId:body.alertId}))
+ }
  if(action==='remove')return guest?403:result(await call('remove'))
  if(action==='import'){
   if(guest||!uuid(visitor))return 403

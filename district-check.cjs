@@ -51,6 +51,7 @@ const studioClient=()=>({
  }
  if(_==='groove_welcome_import')return {data:{revision:args.args.revision+1,welcome:{item:'neon',saved:true}}}
  if(_==='groove_welcome_meet'){
+  if(args.args.zone==='private')return {data:{peers:[],onlineCount:7}}
   const outfit={...empty.style,hat:15,hair:11}
   return {data:{peers:[{outfit:{...outfit},welcome:'cap'}],duel:{outfit:{...outfit}}}}
  }
@@ -408,7 +409,7 @@ await checkGallery('')
 assert.doesNotMatch(signedBeta,/groove-test-shop/)
 for(const prefix of ['','guest/']){
  assert.match(await (await req(undefined,prefix+'index.html')).text(),/<meta name="groove-tour">/)
- for(const key of ['welcome','move','gift','studio','battle','market','cafe','finish']){
+ for(const key of ['welcome','move','gift','studio','avatar','battle','market','cafe','cafe-missions','finish']){
   const clip=await req(undefined,prefix+'music/jazzy-'+key+'.mp3')
   assert.equal(clip.status,200)
   assert.equal(clip.headers.get('Content-Type'),'audio/mpeg')
@@ -442,6 +443,14 @@ const rookie=(await (await req()).json()).ownerKey
 assert.equal((await req({...ranking,ownerKey:'another'},'ranking')).status,403)
 assert.equal((await req({...ranking,ownerKey:rookie},'ranking')).status,200)
 assert.equal(rpcArgs.who,rookie)
+// Solo activities send heartbeats but cannot initiate a social action.
+for(const file of ['guest/meet','meet']){
+ const body={...guestPoll,area:'private',...(file==='meet'?{ownerKey:rookie,appearance:undefined}:{})}
+ const res=await req(body,file)
+ assert.equal(res.status,200)
+ assert.deepEqual(await res.json(),{peers:[],onlineCount:7})
+ for(const cmd of ['invite','wave','accept'])assert.equal((await req({...body,cmd},file)).status,400)
+}
 const saveTour=(tour,revision=0,extra={})=>req({ownerKey:rookie,revision,state:{...empty,tour,...extra}})
 for(const v of [0,-1,1.5,3,100,'2',true,null,{},[]]){
  assert.equal((await saveTour(v)).status,400)

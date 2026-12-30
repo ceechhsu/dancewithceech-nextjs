@@ -4,12 +4,17 @@ The Next.js build serves the checked-in district directory directly. The release
 
 ## Daily Missions, Reputation and Ghost Battles
 
-Apply `20261230010000_groove_career.sql` to the matching Supabase project before deploying the game. Preview and live progress remain separate. The API issues one round ticket at a time, validates the chart, and scores submitted taps. Only the server role can use the career tables and functions.
+Apply `20261230010000_groove_career.sql`, `20261230034819_groove_online.sql`, `20261230174106_groove_dynamic_missions.sql`, `20261230181215_groove_ghost_notifications.sql` and `20261230183103_groove_private_mission_upgrade.sql` in order to the matching Supabase project before deploying the game. Preview and live progress remain separate. The API issues one round ticket at a time, validates the chart, and scores submitted taps. Only the server role can use the career tables and functions.
 
 - Three missions reset at midnight Pacific. They award 25, 50 and 75 coins, plus 100 for completing all three. The wallet adds these rewards separately from ordinary battle, lesson and gift earnings.
+- The first mission opens the next unpassed level at its usual passing score. After all levels are clear, it rotates through lessons without a perfect score, then through the full catalog once every lesson is perfect. The server remembers the level at the start of the attempt so saving the pass cannot change the goal mid-lesson.
+- The second mission rotates daily through Nova, Rio, Backpack Kid and Dead Fool. Add new playable opponents to the roster in `groove_mission_set(date,integer)` with their battle ID and name, and support that ID in the battle validator and mission navigation. The third mission alternates between finishing a Ghost Battle and scoring 100 on any studio lesson.
 - Finish a scored lesson or battle with at least one accepted tap to earn 10 XP, plus 10 more for a score of 90 or higher. Reputation starts at level 1 and advances every 100 XP through level 100. Earlier plays are not backfilled.
 - Nova and Rio share a daily rotation across street battles and practice ghosts. At midnight Pacific each gets a different song, excluding both of yesterday’s picks. A shuffled cycle uses all 36 tracks over 18 days, including Top Rock, Tutting and Party Machine. Each four-bar challenge repeats the same pattern on retries. Rio adds one offbeat tap per bar to Nova’s pattern.
 - Player ghosts retain the song, tempo and pattern of the recorded run. Signed-in players can enable sharing of their latest battle on this browser. A replay contains a public dancer name, avatar, medals, music reference, beat chart and tap times. Switching sharing off stops future publishing. Removing a recording prevents new challenges.
+- On Ghost Battle days, tapping the unfinished mission takes players to Ghost Battles. When sharing is off, a tip on the mission card explains how to turn it on and the tab highlights the unchecked switch. Guests can sign in or play without sharing. Sharing is never required for the mission reward.
+- In Missions → Ghost Battles, turn on Share my latest battle before a qualifying battle. A higher score against your ghost adds a private in-game notice with both scores. The game checks on sign-in and when you open Missions. While exploring with a shared ghost, it also checks for a new notice every 20 seconds. No email or device permission is needed.
+- Repeated wins from a dancer share one pending card. Up to eight appear at once. Dismiss a card to clear it across devices. Challenge ghost loads that dancer’s latest shared recording for 15 stamina, even outside the recent list. Players who have no public recording still trigger a score notice. Guest wins appear as Guest. Practice ghosts, your own ghost, ties and losses never send a notice.
 - Guests can play against ghosts. Choosing to keep guest progress during sign-in merges XP and unions completed missions for each day so rewards cannot be claimed twice.
 
 ## Checks
@@ -49,7 +54,7 @@ Set the server-only production variable `GROOVE_OWNER_UNLIMITED_COINS` to `1` an
 
 Guests and signed-in players see the tour automatically on a fresh save. They can skip it, ask Jazzy in the plaza for help, or start it again under Account. The existing save carries an optional `tour` field. A value of 1 records dismissal and 2 records completion. The wallet includes a single 100-coin credit at completion, separate from score-based gear unlocks. Importing a guest save keeps the higher tour status.
 
-Check that a direct guest visit can open a welcome gift without a prior homepage visit, and that a returning player keeps the same gift. Verify the eight `jazzy-*.mp3` voice clips and the tour on both entry routes. An older server that rejects the new save field cannot safely accept saves from players who started the tour.
+Check that a direct guest visit can open a welcome gift without a prior homepage visit, and that a returning player keeps the same gift. Verify the `jazzy-*.mp3` voice clips and seven stops on both entry routes. After the first Two-Step attempt, check that Edit Avatar opens the regular editor, closing it returns to Jazzy, and both Save look and Maybe Later continue to the practice battle. Confirm the café explains Daily Missions. View Missions should open today's list after the tour pays out, with no additional reward on replay. An older server that rejects the new save field cannot safely accept saves from players who started the tour.
 
 ## Studio and battle music
 

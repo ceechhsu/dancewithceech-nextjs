@@ -43,19 +43,25 @@
 #careerPanel .cr-nav button{position:relative;flex:auto;padding:0 4px;height:47px;font-weight:760;font-size:14px;color:#c8bddf}
 #careerPanel .cr-nav button[aria-selected=true]{color:var(--mint)}
 #careerPanel .cr-nav button[aria-selected=true]:after{content:"";height:3px;border-radius:4px;position:absolute;bottom:0;left:10%;right:10%;background:currentColor}
+#careerPanel .cr-alert-count:not([hidden]){display:inline-block;vertical-align:middle;min-width:18px;padding:0 4px;margin-left:4px;border-radius:12px;font:850 11px/18px system-ui;color:#291637;background:var(--gold)}
 #careerPanel .cr-body{padding:18px;overflow:auto;scrollbar-width:thin;scrollbar-color:#65558b transparent;overscroll-behavior:contain;outline:none;min-height:0}
 #careerPanel .cr-heading{display:flex;align-items:center;justify-content:space-between;gap:5px;flex-wrap:wrap}
 #careerPanel h2{font-size:22px}
 #careerPanel .cr-reset{display:flex;align-items:center;gap:4px;color:var(--muted);font-size:12px}
 #careerPanel .cr-reset svg{width:14px;height:14px}
 #careerPanel .cr-sub{margin:4px 0 14px;color:var(--muted);font-size:13px;font-weight:520;line-height:1.45}
-#careerPanel .cr-mission,#careerPanel .cr-replay,#careerPanel .cr-bonus{
+#careerPanel .cr-mission,#careerPanel .cr-replay,#careerPanel .cr-bonus,#careerPanel .cr-notice{
  --accent:var(--mint);width:100%;display:flex;text-align:left;align-items:center;
  gap:11px;padding:12px;border-radius:16px;background:linear-gradient(110deg,#32284b,#2c2442);
  box-shadow:inset 0 0 0 1px #ccb8ff19;margin-top:8px;min-height:72px
 }
 #careerPanel .cr-battle{--accent:#ffb378}
 #careerPanel .cr-ghost,#careerPanel .cr-replay{--accent:#ceb0ff}
+#careerPanel .cr-ghost:has(.cr-share-tip){display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;row-gap:8px}
+#careerPanel .cr-share-tip{grid-column:1/-1;display:block;border-top:1px solid #ceb0ff38;padding-top:7px;color:#e3dafa;font:530 13px/1.4 system-ui}
+#careerPanel .cr-share-tip b{color:var(--mint);font-weight:750}
+#careerPanel .cr-sharing:focus-within{border-color:var(--mint);box-shadow:0 0 0 2px #6ff5d332}
+#careerPanel .cr-sharing:focus-within label{color:var(--mint)}
 #careerPanel .cr-done{--accent:var(--mint);background:#1e353d;padding-right:36px}
 #careerPanel .cr-copy{min-width:0;flex:1;overflow-wrap:anywhere}
 #careerPanel .cr-copy b{display:block;font-size:15px;font-weight:750}
@@ -82,9 +88,23 @@
 #careerPanel .cr-score b{font:italic 900 24px Arial;color:var(--mint)}
 #careerPanel .cr-track{display:block;color:#d8caef;font-size:12px;margin-top:3px}
 #careerPanel .cr-play{display:inline-flex;align-items:center;justify-content:center;min-height:40px;background:var(--gold);padding:0 14px;border-radius:22px;color:#291637;font-size:14px;font-weight:810}
-#careerPanel .cr-sharing{border-top:1px solid #e6d2ff36;margin-top:16px}
+#careerPanel .cr-notice,#careerPanel .cr-alert{
+ grid-column:1/-1;--accent:var(--gold);background:linear-gradient(115deg,#4a3160,#302140);
+ box-shadow:inset 0 0 0 1px #ffdb6666;border-radius:16px;margin:0 0 14px;padding:12px;overflow-wrap:anywhere
+}
+#careerPanel .cr-notice{min-height:60px}
+#careerPanel .cr-notice .cr-track,#careerPanel .cr-result{color:var(--gold);font-weight:750}
+#careerPanel .cr-alert:focus-visible{outline:2px solid var(--mint);outline-offset:1px}
+#careerPanel .cr-result,#careerPanel .cr-error{font-size:13px;margin-top:5px}
+#careerPanel .cr-error{color:#ffb7c2}
+#careerPanel .cr-error:empty{display:none}
+#careerPanel .cr-actions{display:flex;flex-wrap:wrap;gap:4px;align-items:center}
+#careerPanel .cr-challenge,#careerPanel .cr-dismiss{min-height:44px}
+#careerPanel .cr-dismiss{padding:0 10px;color:#eee4ff;font-size:14px;font-weight:720;border-radius:22px}
+#careerPanel .cr-dismiss:disabled{color:var(--muted);cursor:wait}
+#careerPanel .cr-sharing{padding:0 12px 12px;margin:10px 0 14px;border-radius:14px;background:#233143;border:1px solid #6ff5d366}
 #careerPanel .cr-sharing label{display:flex;align-items:center;gap:10px;min-height:46px;cursor:pointer}
-#careerPanel .cr-sharing input{width:21px;height:21px;accent-color:var(--mint);margin:0}
+#careerPanel .cr-sharing input{flex:none;width:21px;height:21px;accent-color:var(--mint);margin:0}
 #careerPanel .cr-sharing p{margin:0}
 #careerPanel .cr-link{display:block;min-height:44px;padding:0 5px;margin:6px auto 0;color:var(--mint);font-size:14px;font-weight:720}
 #careerPanel #careerRemove{color:#ffadb9;margin-left:0;padding:0}
@@ -124,12 +144,12 @@
  #careerPanel .cr-stats{display:grid;grid-template-columns:1fr 1fr;align-items:center;column-gap:15px}
  #careerPanel .cr-progress{grid-column:2;grid-row:1/3;margin:0}
  #careerPanel .cr-nav button{height:40px}
- #careerPanel .cr-body{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;gap:6px 10px;padding:10px 14px}
+ #careerPanel .cr-body{contain:layout;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:max-content;align-content:start;gap:6px 10px;padding:10px 14px}
  #careerPanel .cr-heading,#careerPanel .cr-body>h2,#careerPanel .cr-sub,#careerPanel .cr-link,#careerPanel .cr-sharing{grid-column:1/-1}
  #careerPanel .cr-heading h2,#careerPanel .cr-body>h2,#careerPanel .cr-sub,#careerPanel .cr-mission,#careerPanel .cr-replay,#careerPanel .cr-bonus,#careerPanel .cr-link{margin:0}
  #careerPanel .cr-mission,#careerPanel .cr-replay,#careerPanel .cr-bonus{min-height:58px}
  #careerPanel .cr-icon,#careerPanel .cr-prize{width:32px;height:34px}
- #careerPanel .cr-sharing{margin-top:7px}
+ #careerPanel .cr-sharing,#careerPanel .cr-alert,#careerPanel .cr-notice{margin:0}
  #careerPanel .cr-link{min-height:39px}
 }
 

@@ -50,6 +50,8 @@ dialog.hs:not(.stage){width:min(444px,94vw);padding:clamp(13px,3.7vw,24px);borde
 .hs-key{font-size:clamp(10px,2.9vw,12px)}
 .hs-actions button{flex:1;padding:12px 4px;border-radius:14px}
 .hs-actions .gold{flex:1.75}
+.hs-retry{grid-column:1/-1;width:min(420px,100%);margin:auto}
+.hs-retry .hs-actions{margin-top:14px}
 .hs-sides{margin:12px 0 8px}
 .hs-sides>div{flex:1;background:#ffffff0d;padding:7px;border-radius:12px;color:var(--side);font-size:14px}
 .hs-sides b{font-size:20px}

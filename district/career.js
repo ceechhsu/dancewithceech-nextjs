@@ -87,6 +87,11 @@
         next.focus()
       }
     }
+    const alertCount=node(tabs.get('ghosts'),'span','cr-alert-count')
+    alertCount.setAttribute('aria-hidden','true')
+    const announcement=node(dialog,'span','cr-sr')
+    announcement.setAttribute('role','status')
+    const ghostAlerts=()=>config.guest?[]:data?.ghostAlerts??[]
     async function refresh(remove=false) {
       if(busy||ended)return
       busy=true
@@ -117,7 +122,46 @@
       node(bar,'div').style.width=(level>=100?100:progress)+'%'
       node(row,'span','',level>=100?'Max level':remaining+' XP to level '+(level+1))
     }
+    const shareLabel='Share my latest battle'
+    // A second tap on a mission or notice can land on a newly rendered battle.
+    // Ignore only that quick repeat. Keyboard clicks have no pointer detail.
+    let ghostTap=null
+    body.addEventListener('click',event=>{
+      if(!ghostTap||!event.detail)return
+      const {x,y,at}=ghostTap
+      ghostTap=null
+      if(active!=='ghosts'||event.timeStamp-at>300||Math.hypot(event.clientX-x,event.clientY-y)>16)return
+      event.preventDefault()
+      event.stopPropagation()
+    },true)
+    function showGhostTab(event){
+      ghostTap=event.detail?{x:event.clientX,y:event.clientY,at:event.timeStamp}:null
+      const tab=tabs.get('ghosts')
+      tab.click()
+      return tab
+    }
+    function openGhostMission(event){
+      // Stay in the dashboard. Show the switch without changing its value.
+      const tab=showGhostTab(event)
+      const toggle=body.querySelector('#careerShare')
+      const focus=toggle&&!toggle.checked?toggle:tab
+      focus.focus({preventScroll:true})
+    }
     function missions() {
+      const alerts=ghostAlerts()
+      if(alerts.length){
+        const note=node(body,'button','cr-notice')
+        note.id='careerGhostNotice'
+        icon(node(note,'span','cr-icon'),'ghost')
+        const copy=node(note,'span','cr-copy')
+        node(copy,'b','',alerts[0].nickname+' beat your ghost')
+        node(copy,'span','cr-track',alerts.length===1?'View Ghost Battles':'View results in Ghost Battles')
+        icon(note,'next')
+        note.onclick=event=>{
+          showGhostTab(event)
+          body.querySelector('.cr-alert')?.focus()
+        }
+      }
       const n=data.missions.filter(m=>m.done).length
       const row=node(body,'div','cr-heading')
       node(row,'h2','',n===3?'All missions clear!':'Daily missions')
@@ -148,7 +192,7 @@
         const pick=node(body,m.done?'div':'button','cr-mission cr-'+m.kind+(m.done?' cr-done':''))
         if(!m.done){
           pick.dataset.mission=m.id
-          pick.onclick=()=>close(()=>config.onMission(m))
+          pick.onclick=m.kind==='ghost'?openGhostMission:()=>close(()=>config.onMission(m))
         }
         const mark=node(pick,'span','cr-icon')
         icon(mark,m.done?'check':m.kind)
@@ -157,6 +201,13 @@
         node(copy,'b','',m.text)
         coins(pick,m.coins)
         if(!m.done)icon(pick,'next')
+        if(m.kind==='ghost'&&!m.done&&!share){
+          const tip=node(pick,'span','cr-share-tip',config.guest?
+            'Play as a guest, or sign in to turn on ':
+            'Want others to challenge you? Tap here, then turn on ')
+          node(tip,'b','',shareLabel)
+          tip.append('.')
+        }
       }
       const bonus=node(body,'div','cr-bonus')
       icon(node(bonus,'div','cr-prize'),data.bonusEarned?'check':'gift')
@@ -189,9 +240,95 @@
       const link=node(body,'button','cr-link','Sign in to save your progress')
       link.onclick=()=>close(config.onSignIn)
     }
+    function ghostSharing() {
+      const sharing=node(body,'div','cr-sharing')
+      const label=node(sharing,'label')
+      const toggle=node(label,'input')
+      toggle.type='checkbox'
+      toggle.checked=share
+      toggle.id='careerShare'
+      toggle.setAttribute('aria-describedby','careerDisclosure')
+      node(label,'b','',shareLabel)
+      node(sharing,'p','cr-sub','Optional. Share future battles so dancers can replay your taps and see your name and outfit. Each new qualifying battle replaces the last.').id='careerDisclosure'
+      toggle.onchange=()=>{
+        share=toggle.checked
+        config.onShare(share)
+      }
+      if(data.ghosts.some(g=>g.own)){
+        const remove=node(sharing,'button','cr-link','Remove my recording')
+        remove.id='careerRemove'
+        remove.onclick=()=>{
+          if(busy)return
+          remove.disabled=true
+          remove.textContent='Removing…'
+          void refresh(true)
+        }
+      }
+    }
+    async function dismissAlert(id,index,button,error) {
+      if(busy||ended)return
+      busy=true
+      button.disabled=true
+      button.textContent='Dismissing…'
+      error.textContent=''
+      body.setAttribute('aria-busy','true')
+      try{
+        const updated=await config.onDismissAlert(id)
+        if(!updated)throw new Error('No updated dashboard')
+        data=updated
+      }catch{
+        error.textContent='Couldn’t dismiss this result. Please try again.'
+        button.textContent='Dismiss'
+        button.disabled=false
+        return
+      }finally{
+        busy=false
+        body.removeAttribute('aria-busy')
+      }
+      if(ended)return
+      render()
+      if(active==='ghosts'){
+        const remaining=body.querySelectorAll('.cr-alert')
+        const next=remaining[Math.min(index,remaining.length-1)]||tabs.get('ghosts')
+        next.focus()
+      }
+    }
+    function ghostResult(alert,index) {
+      const card=node(body,'div','cr-alert')
+      card.id='careerAlert-'+alert.id
+      card.dataset.alert=alert.id
+      card.tabIndex=-1
+      card.setAttribute('role','group')
+      const title=node(card,'b','',alert.nickname+' beat your ghost')
+      title.id=card.id+'-title'
+      card.setAttribute('aria-labelledby',title.id)
+      node(card,'div','cr-result','Their score '+alert.score+' · Your ghost '+alert.target)
+      const g=alert.ghostId&&data.ghosts.find(item=>item.id===alert.ghostId)
+      node(card,'p','cr-sub',g?'Their latest ghost scored '+g.score+' · 15 stamina':'They don’t have a shared ghost right now.')
+      const controls=node(card,'div','cr-actions')
+      if(g){
+        const play=node(controls,'button','cr-play cr-challenge','Challenge ghost')
+        play.id=card.id+'-play'
+        play.onclick=()=>close(()=>config.onPlay(g))
+      }
+      const dismiss=node(controls,'button','cr-dismiss','Dismiss')
+      dismiss.id=card.id+'-dismiss'
+      const error=node(card,'div','cr-error')
+      error.setAttribute('role','alert')
+      dismiss.onclick=()=>dismissAlert(alert.id,index,dismiss,error)
+    }
     function ghosts() {
       node(body,'h2','','Ghost battles')
-      node(body,'p','cr-sub','Nova and Rio switch songs at midnight Pacific. Player recordings keep their original tracks. Each battle costs 15 stamina.')
+      if(!config.guest)ghostSharing()
+      else{
+        const link=node(body,'button','cr-link','Sign in to share your ghost')
+        link.onclick=()=>close(config.onSignIn)
+      }
+      node(body,'p','cr-sub',config.guest?
+        'Beat a player’s ghost and they’ll see “Guest” and your score. Your recording stays private.':
+        'Beat a player’s ghost and they’ll see your dancer name and score. Your recording is shared only if you opt in.')
+      ghostAlerts().forEach(ghostResult)
+      node(body,'p','cr-sub','15 stamina per battle. Nova and Rio switch songs at midnight Pacific. Player ghosts keep their tracks.')
       for(const g of data.ghosts){
         const pick=node(body,'button','cr-replay')
         pick.dataset.ghost=g.id
@@ -206,37 +343,14 @@
         node(pick,'span','cr-play','Battle')
       }
       if(!data.ghosts.length)node(body,'p','cr-sub','No recordings available yet.')
-      if(config.guest){
-        const link=node(body,'button','cr-link','Sign in to share your ghost')
-        link.onclick=()=>close(config.onSignIn)
-        return
-      }
-      const sharing=node(body,'div','cr-sharing')
-      const label=node(sharing,'label')
-      const toggle=node(label,'input')
-      toggle.type='checkbox'
-      toggle.checked=share
-      toggle.id='careerShare'
-      toggle.setAttribute('aria-describedby','careerDisclosure')
-      node(label,'b','','Share my latest battle')
-      node(sharing,'p','cr-sub','Other dancers can play your recorded taps and see your dancer name and outfit. Each new qualifying battle replaces the last. Switching this off stops future sharing.').id='careerDisclosure'
-      toggle.onchange=()=>{
-        share=toggle.checked
-        config.onShare(share)
-      }
-      if(data.ghosts.some(g=>g.own)){
-        const remove=node(sharing,'button','cr-link','Remove my recording')
-        remove.id='careerRemove'
-        remove.onclick=()=>{
-          remove.disabled=true
-          remove.textContent='Removing…'
-          void refresh(true)
-        }
-      }
     }
     function render(){
       clearInterval(timer)
       if(!tabs.has(active))active='missions'
+      const count=ghostAlerts().length
+      alertCount.hidden=!count
+      alertCount.textContent=count>99?'99+':count||''
+      tabs.get('ghosts').setAttribute('aria-label','Ghost Battles'+(count?', '+count+' new '+(count===1?'result':'results'):''))
       for(const [key,btn] of tabs) {
         btn.setAttribute('aria-selected',String(active===key))
         btn.tabIndex=active===key?0:-1
@@ -257,6 +371,25 @@
       if(active==='missions')missions()
       else if(active==='rank')reputation()
       else ghosts()
+    }
+    dialog.updateGhostInbox=next=>{
+      if(busy||ended||!next)return false
+      const scroll=body.scrollTop
+      const focus=document.activeElement
+      const inPanel=body.contains(focus)
+      data=next
+      render()
+      body.scrollTop=scroll
+      if(inPanel){
+        const target=focus.id?document.getElementById(focus.id):
+          [...body.querySelectorAll('[data-mission],[data-ghost]')].find(el=>
+            (el.dataset.mission||el.dataset.ghost)===(focus.dataset.mission||focus.dataset.ghost))
+        const restore=target||body
+        restore.focus({preventScroll:true})
+      }
+      const latest=ghostAlerts()[0]
+      announcement.textContent=latest?latest.nickname+' beat your ghost. See Ghost Battles for details.':''
+      return true
     }
     render()
     dialog.showModal()

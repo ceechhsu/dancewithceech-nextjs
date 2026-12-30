@@ -335,7 +335,7 @@ async function handle(req:Request,ctx:Context){
  if(guestMeet&&(!valid(appearance,[],[],0,empty,false,extendedStudios)||appearance.owned!==undefined||ownerKey!==undefined||(!welcomeEnabled&&appearance.tour!==undefined)))return error(400)
  let pts:number|null=null
  if(cmd&&(![4,8].includes(bars)||![1,3,5].includes(series)||!Number.isSafeInteger(attempt)||attempt<1||(!guestMeet&&ownerKey!==id)||!['poll','wave','reply','dismiss','invite','accept','cancel','score'].includes(cmd)||typeof target!=='string'||target.length>16||(cmd==='score'&&(!Array.isArray(taps)||typeof match_id!=='string'||!/^[a-f0-9-]{36}$/.test(match_id)))))return error(400)
- if(typeof tab!=='string'||!/^[a-f0-9-]{36}$/.test(tab)||!['city','club','leave'].includes(area)||![x,z,yaw].every(n=>Number.isFinite(n)&&Math.abs(n)<100))return error(400)
+ if(typeof tab!=='string'||!/^[a-f0-9-]{36}$/.test(tab)||(!['city','club','leave','private'].includes(area)||(area==='private'&&cmd!=='poll'))||![x,z,yaw].every(n=>Number.isFinite(n)&&Math.abs(n)<100))return error(400)
  if(tab!==tabHeader||!cmd)return error(423)
  if(cmd==='score'){
    const {data:round,error:failure}=await studioClient().from('groove_duels')

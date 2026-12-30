@@ -173,3 +173,65 @@ test('Daily rivals rotate together without repeating either song across Pacific 
  assert.deepEqual(seen.map(set=>set.size),[pool.length,pool.length])
 })
 }
+
+test('daily studio challenge follows the first unpassed level, including two hands, with a playable replay for graduates',async()=>{
+ const db=new PGlite()
+ const visitor=crypto.randomUUID()
+ const all=Array.from({length:36},(_,i)=>i)
+ const catalog=JSON.parse(fs.readFileSync('district/city.js','utf8').match(/const catalog=(.*)/)[1])
+ const hands=['toprock','tutting','partymachine'].flatMap(name=>require('../district/'+name+'-cuts.json'))
+ try{
+  await db.exec('create role service_role bypassrls;create role anon;create role authenticated;')
+  for(const file of fs.readdirSync('supabase/migrations').filter(f=>/_groove_|_guest_full.sql|_daily_odds.sql/.test(f)&&f.endsWith('.sql')).sort()){
+   await db.exec(fs.readFileSync('supabase/migrations/'+file,'utf8'))
+  }
+  await db.exec('set role service_role')
+  await db.query("select groove_device($1,$2,'open','{}')",[alice,phone])
+  await db.query('insert into groove_preview_saves(player_id,revision,state) values ($1,1,$2)',[alice,{passes:all.slice(0,28),stars:[]}])
+  function call(guest,progress,action='read',fields={},extended=true){
+   return careerRequest({action,visitor,progress,...fields},alice,phone,guest,bpms,async(who,op,payload)=>{
+    const res=await db.query('select groove_career($1,$2,$3,$4) as result',[who,phone,op,payload])
+    return res.rows[0].result
+   },extended,hands)
+  }
+  for(const i of all){
+   const {missions}=await call(true,{passes:all.slice(0,i),stars:[]})
+   assert.equal(missions[0].level,i)
+   assert.equal(missions[0].min,catalog[i]?.[4]??95)
+   assert.equal(missions[0].kind,'lesson')
+   assert.equal(missions[0].coins,25)
+   assert.ok([1,2,4,5].includes(missions[1].opponent))
+   assert.ok(['ghost','perfect'].includes(missions[2].id))
+  }
+  // Old saves may contain gaps. Never navigate past a locked prerequisite.
+  assert.equal((await call(true,{passes:[0,2,3],stars:[]})).missions[0].level,1)
+  assert.equal((await call(true,{passes:all,stars:all.filter(i=>i!==30)})).missions[0].level,30)
+  assert.ok((await call(true,{passes:all,stars:all},'read',{},false)).missions[0].level<24)
+  const graduate=(await call(true,{passes:all,stars:all})).missions[0]
+  assert.ok(all.includes(graduate.level))
+  assert.deepEqual((await call(true,{passes:all,stars:all})).missions[0],graduate)
+  // A signed-in player's claim about a different level cannot override the cloud save.
+  assert.equal((await call(false,{passes:[],stars:[]})).missions[0].level,28)
+  const progress={passes:all.slice(0,24),stars:[]}
+  // A perfect replay can complete the perfect-score mission on its own.
+  const warmup={level:0,opponent:0,kind:'lesson',bars:4,slug:tracks[0].slug,bpm:bpms[0],mask:scoring.studioCharts[0][1],seed:null,target:null}
+  const replay=await call(true,progress,'begin',warmup)
+  await db.exec("update groove_career_runs set started=clock_timestamp()-interval '65 seconds'")
+  const side=await call(true,progress,'finish',{ticket:replay.ticket,taps:hits(warmup)})
+  assert.equal(side.missions[0].done,false)
+  assert.equal(side.missions[2].done,side.missions[2].id==='perfect')
+  assert.equal(side.coins,side.missions[2].id==='perfect'?75:0)
+  const cut=hands.find(c=>c.level===25)
+  const {ticket}=await call(true,progress,'begin',{level:24,opponent:0,kind:'lesson',bars:8,slug:cut.slug,bpm:cut.bpm,mask:'LRLR',seed:null,target:null})
+  assert.ok(ticket)
+  await db.exec("update groove_career_runs set started=clock_timestamp()-interval '65 seconds'")
+  const taps={L:all.slice(0,16).map(n=>n*2),R:all.slice(0,16).map(n=>n*2+1)}
+  const updated={passes:all.slice(0,25),stars:[24]}
+  const done=await call(true,updated,'finish',{ticket,taps})
+  assert.equal(done.missions[0].level,24)
+  assert.ok(done.missions[0].done)
+  assert.equal(done.coins,done.missions[2].id==='perfect'?100:25)
+  assert.deepEqual((await call(true,updated)).missions,done.missions)
+  assert.equal(await call(true,updated,'finish',{ticket,taps}),409)
+ }finally{await db.close()}
+})

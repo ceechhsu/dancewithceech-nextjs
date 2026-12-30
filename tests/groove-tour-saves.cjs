@@ -83,3 +83,47 @@ test('A returning Rookie keeps historical purchases and no extra Star credit',()
  assert.equal(buyItem(repeated,1),false)
  assert.deepEqual(repeated.owned,[0,2])
 })
+
+// Exercise the tour transitions without rendering the city or playing audio.
+function guidedLesson(guest){
+ const buttons={go:{},back:{}}
+ let current,editor,phase
+ const card=(step,number,title,key,label,next,options)=>{current={step,number,next,options}}
+ const travel=(_label,_x,_z,arrive)=>arrive()
+ const tour=city.slice(city.indexOf('function toBattle(){'),city.indexOf('function market(){',city.indexOf('function toBattle(){')))
+ const review=Function('guest','$','card','set','wardrobe','travel',`
+  let afterClose
+  const box={close(){const next=afterClose;afterClose=null;next?.()}}
+  ${tour}
+  return {review,close:()=>box.close()}
+ `)(guest,id=>buttons[id],card,step=>{phase=step},options=>{editor=options},travel)
+ review.review('avatar')
+ buttons.go.onclick()
+ return {card:()=>current,edit(){
+  current.next()
+  assert.equal(phase,'editing')
+  return {cancel:review.close,save(){editor.onSaved();review.close()}}
+ }}
+}
+
+test('Jazzy returns on cancel and advances to the practice battle only after Save look',()=>{
+ const tour=guidedLesson(true)
+ assert.equal(tour.card().step,'avatar')
+ assert.equal(tour.card().number,4)
+ assert.match(tour.card().options.note,/Sign in/)
+ const first=tour.card()
+ tour.edit().cancel()
+ assert.notEqual(tour.card(),first)
+ assert.equal(tour.card().step,'avatar')
+ tour.edit().save()
+ assert.equal(tour.card().step,'battle')
+ assert.equal(tour.card().number,5)
+})
+
+test('Signed-in dancers can skip the editor and still battle Jazzy',()=>{
+ const tour=guidedLesson(false)
+ assert.doesNotMatch(tour.card().options.note,/Sign in/)
+ assert.equal(tour.card().options.alt,'Maybe Later')
+ tour.card().options.onAlt()
+ assert.equal(tour.card().step,'battle')
+})
