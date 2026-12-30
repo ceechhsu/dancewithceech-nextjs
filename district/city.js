@@ -7,6 +7,8 @@ const guest=location.pathname.startsWith('/groove/guest')
 let activity,careerSaving
 const guestKey='groove.guest.v1'
 const guestNameKey='groove.guest.name.v1'
+const reminderKey='groove.guest.reminder.v1'
+const tourInviteKey='groove.guest.tourInvite.v1'
 const visitorKey='groove.career.visitor.v1'
 const intentKey='groove.transfer.v1'
 function guestName(){
@@ -19,6 +21,8 @@ function guestName(){
 function clearGuest(){
  sessionStorage.removeItem(guestKey)
  sessionStorage.removeItem(guestNameKey)
+ sessionStorage.removeItem(reminderKey)
+ sessionStorage.removeItem(tourInviteKey)
  sessionStorage.removeItem(visitorKey)
  sessionStorage.removeItem(intentKey)
 }
@@ -108,14 +112,21 @@ function shouldWelcome(data,revision){
  return !revision&&!data.tour&&!data.passes.length&&!data.points&&!data.owned?.length
 }
 function jazzyScore(){return 50+Math.floor(16*Math.random())}
-function signInGuest(){
- if(careerSaving)return careerSaving.then(continueSignIn)
- continueSignIn()
+function resultReminder(opts,now=Date.now()){
+ if(!guest||!opts.won||opts.sample||opts.guided||opts.betweenRounds)return false
+ const last=Number(sessionStorage.getItem(reminderKey))
+ if(last>0&&now>=last&&now-last<15*60*1000)return false
+ sessionStorage.setItem(reminderKey,String(now))
+ return true
 }
-function continueSignIn(){
- activity?.convert()
- sessionStorage.setItem(intentKey,'requested')
- location.assign('/groove?switch=1')
+function signInGuest(destination){
+ function proceed(){
+  activity?.convert()
+  sessionStorage.setItem(intentKey,['avatar','tour-avatar'].includes(destination)?destination:'requested')
+  location.assign('/groove?switch=1')
+ }
+ if(careerSaving)return careerSaving.then(proceed)
+ proceed()
 }
 status.textContent=guest?'Opening guest session…':'Opening cloud save…'
 const endpoint='/groove/save'
@@ -174,6 +185,9 @@ async function start(){
  const starterStyle={look:0,skin:2,height:1,build:1,heightInches:72,weightLb:165,hair:0,hairTone:0,face:0,baseKit:1,...basics}
  const fresh={passes:[],stars:[],points:0,style:starterStyle}
  let initial=guest?{revision:0,state:JSON.parse(sessionStorage.getItem(guestKey)||'null')||fresh}:await readSave()
+ // Read this before guest startup or account import clears the one-time handoff.
+ // Returning to Play as guest from Google also resumes at the editor.
+ const resumeTour=!!(tourEnabled&&sessionStorage.getItem(intentKey)==='tour-avatar'&&sessionStorage.getItem(guestKey))
  if(guest){
   delete initial.state.owned
   sessionStorage.removeItem(intentKey)
@@ -228,10 +242,14 @@ async function start(){
  }else if(!entry.active)throw Error()
  let welcomeGift=welcomeEnabled?await giftAction('status').catch(()=>({unavailable:true})):{}
  const wearingGift=()=>welcomeGift.wearing&&(guest||welcomeGift.saved)?welcomeGift.item:null
- if(!guest&&sessionStorage.getItem(intentKey)&&sessionStorage.getItem(guestKey)){
+ const transfer=!guest&&sessionStorage.getItem(guestKey)&&sessionStorage.getItem(intentKey)
+ const returnAvatar=transfer==='avatar'||transfer==='tour-avatar'
+ if(transfer){
   const local=JSON.parse(sessionStorage.getItem(guestKey))
   const modal=document.createElement('dialog')
-  modal.innerHTML='<h2>Keep your guest progress?</h2><p style="overflow-wrap:anywhere"></p><p>Keep your XP, mission rewards, cleared lessons, stars and higher battle point total. Your dancer name stays the same.</p><label><input type="checkbox"> Use my guest outfit and appearance</label><br><button class="gold">Save to account</button><button>Skip import</button><p role="status"></p>'
+  modal.className='guestImport'
+  const nameHint=returnAvatar?'You can edit your dancer name next.':'Your dancer name stays the same.'
+  modal.innerHTML='<h2>Keep your guest progress?</h2><p style="overflow-wrap:anywhere"></p><p>Keep your XP, mission rewards, cleared lessons, stars and higher battle point total. '+nameHint+'</p><label><input type="checkbox"> Use my guest outfit and appearance</label><br><button class="gold">Save to account</button><button>Skip import</button><p role="status"></p>'
   modal.querySelector('p').textContent=local.passes.length+' lessons · '+local.stars.length+' perfect · '+local.points+' battle points → '+initial.email
   const importWelcome=!!welcomeGift.item&&!welcomeGift.saved
   if(local.tour===2&&initial.state.tour!==2)modal.querySelector('p').textContent+=' · Rookie badge and 100 Groove Coins'
@@ -290,7 +308,7 @@ async function dancerName(action,wanted=''){
 let myName=''
 const nameReady=dancerName('init').then(data=>{
  myName=data.name
- if(data.fresh){
+ if(data.fresh&&!returnAvatar){
  const welcome=document.createElement('aside')
  welcome.id='nameWelcome'
  welcome.innerHTML='<b></b><p>Other dancers see this name. Change it anytime in Account → Edit Avatar.</p><button>Got it</button>'
@@ -299,20 +317,39 @@ const nameReady=dancerName('init').then(data=>{
  document.body.append(welcome)
  }
 }).catch(()=>{})
-function editName(panel,showAppearance){
+function editName(panel,showAppearance,onSignIn){
  if(guest){
-  const label=document.createElement('div')
-  label.textContent=myName+' · Sign in to edit your dancer name.'
-  label.className='guestIdentity'
-  panel.prepend(label)
+  const card=document.createElement('div')
+  card.className='guestIdentity'
+  const name=document.createElement('strong')
+  name.id='guestDancerName'
+  name.textContent=myName||guestName()
+  const benefit=document.createElement('span')
+  benefit.id='guestBenefit'
+  benefit.textContent=onSignIn
+   ?'Sign in with Google to change your dancer name and keep your progress.'
+   :'Sign in after the tour, then go to Account → Edit Avatar to change your name.'
+  card.append(name,benefit)
+  if(onSignIn){
+   const action=document.createElement('button')
+   action.type='button'
+   action.id='guestSignIn'
+   action.textContent='Sign in to edit name'
+   action.setAttribute('aria-describedby',benefit.id)
+   action.onclick=onSignIn
+   card.append(action)
+  }
+  panel.prepend(card)
   return
  }
  document.getElementById('nameWelcome')?.remove()
  const group=document.createElement('div')
  group.id='nameEdit'
- group.innerHTML='<label>Dancer name<input autocomplete="off" maxlength="20" placeholder="Your nickname"></label><div role="status">Visible to other dancers. Save with your outfit.</div><div></div>'
+ group.innerHTML='<label>Dancer name<input autocomplete="off" maxlength="20" placeholder="Your nickname" aria-describedby="nameHint"></label><div id="nameHint" role="status"></div><div></div>'
  panel.prepend(group)
  const field=group.querySelector('input'),note=group.children[1],choices=group.children[2]
+ const hint='Type your new name, then tap Save look. Other dancers will see it.'
+ note.textContent=hint
  const save=$('save'),apply=save.onclick
  field.value=myName
  nameReady.then(()=>{if(!field.value&&!changed)field.value=myName})
@@ -327,7 +364,7 @@ function editName(panel,showAppearance){
  btn.onclick=()=>{field.value=name;field.oninput()}
  choices.append(btn)
  }
- }else note.textContent=r.invalid?'Use 3–20 letters, numbers or spaces. Start with a letter.':r.name===myName?'This is your current name.':'Available! Save to use this name.'
+ }else note.textContent=r.invalid?'Use 3–20 letters, numbers or spaces. Start with a letter.':r.name===myName?'This is your current name.':'Available! Tap Save look to use this name.'
  }
  field.oninput=()=>{
  changed=true
@@ -357,7 +394,7 @@ function editName(panel,showAppearance){
  }
  return ()=>{
   ++seq;clearTimeout(timer);changed=false;field.value=myName
-  note.textContent='Visible to other dancers. Save with your outfit.'
+  note.textContent=hint
   choices.replaceChildren()
  }
 }
@@ -4922,7 +4959,7 @@ function wardrobe({onSaved}={}){
   }
   save.textContent=library.hidden?'Save look':'Save move'
   if(guide){
-   const hint=!body.hidden?'Find Hairstyle below, then tap Wardrobe.':
+   const hint=!body.hidden?resumeTour&&!guest?'Choose your dancer name and look below.':'Find Hairstyle below, then tap Wardrobe.':
     !clothes.hidden?giftAvailable?(wear?'You’re wearing your '+rewardNames[welcomeGift.item]+'. Tap Save look.':'Try your '+rewardNames[welcomeGift.item]+', then tap Save look.'):
      'Check your outfit, then tap Save look.':
     'Pick a battle move, then tap Save move.'
@@ -4962,6 +4999,7 @@ function wardrobe({onSaved}={}){
   const msg=restriction(draft)
   info.textContent=msg
   save.disabled=!!msg||blocked
+  if(guestAction)guestAction.disabled=save.disabled
  }
  $('randomLook').onclick=()=>{randomizeAppearance(draft);update()}
  $('basicLook').onclick=()=>{Object.assign(draft,basics);wear=false;front();update()}
@@ -4981,8 +5019,10 @@ function wardrobe({onSaved}={}){
   saved={...draft};applyStyle()
   onSaved?.()
   box.close()
+  return true
  }
- const resetName=editName(body,()=>tab(0))
+ const resetName=editName(body,()=>tab(0),guide?null:()=>saveEdits(true))
+ const guestAction=body.querySelector('#guestSignIn')
  $('undoLook').onclick=()=>{
   draft={...saved};wear=!!wearingGift()
   picker.value=library.hidden?'-1':String(saved.dance??6)
@@ -4990,11 +5030,19 @@ function wardrobe({onSaved}={}){
  }
  // Name validation and gift persistence must finish before another edit or save.
  const submit=save.onclick
- save.onclick=async()=>{
+ async function saveEdits(signIn){
   if(save.disabled||rack.inert)return
   rack.inert=true
-  try{await submit()}finally{rack.inert=false;save.disabled=!!restriction(draft)||blocked}
+  try{
+   const savedLook=await submit()
+   if(savedLook&&signIn)await signInGuest('avatar')
+  }finally{
+   rack.inert=false
+   save.disabled=!!restriction(draft)||blocked
+   if(guestAction)guestAction.disabled=save.disabled
+  }
  }
+ save.onclick=()=>saveEdits(false)
  tab(0);update();box.showModal()
 }
 function previewTempo(id){return id===8?86.28/60:id===7?2:id===10?1/.57:id===11?1/.5484:1.65}
@@ -5738,9 +5786,10 @@ function showReview(times,hits,beat,opts){
   if(careerFeedback?.roundId===run){result.textContent=careerFeedback.text;result.hidden=false}
   left.insertBefore(result,tip)
  }
- if(guest&&!opts.sample&&!opts.guided){
+ if(guest&&!opts.guided)syncMessage.textContent=''
+ if(resultReminder(opts)){
   const save=document.createElement('button')
-  save.textContent=opts.stars?'Sign in to keep your star':'Sign in to save progress'
+  save.textContent=opts.stars?'Sign in to keep your star':opts.unlockDance!=null?'Sign in to keep your move':'Sign in to save progress'
   save.onclick=signInGuest
   syncMessage.replaceChildren(save)
  }
@@ -6644,7 +6693,7 @@ $('account').onclick=()=>{
  let leaving=false
  function reflect(){
  if(leaving||!box.open)return
- cloud.textContent=guest?'Progress lasts in this tab. Sign in to keep progress. Guest battles are unranked.':blocked?'Newer cloud save available. Close and reload.':pending?'Saving…':dirty?'Unsaved changes. Close and tap the save indicator to retry.':'✓ Progress saved to cloud'
+ cloud.textContent=guest?'Guest progress lasts until you close this tab. Sign in to keep it and choose your dancer name. Guest battles are unranked.':blocked?'Newer cloud save available. Close and reload.':pending?'Saving…':dirty?'Unsaved changes. Close and tap the save indicator to retry.':'✓ Progress saved to cloud'
  swap.disabled=out.disabled=blocked||pending||dirty
  }
  box.showModal();reflect()
@@ -7332,7 +7381,7 @@ function socialUpdate(data){
  popup(formatName(d.format)+' · '+d.bars+' bars · Round '+(tie?number:number-1),headline,standing,label,final?()=>box.close():startRound)
  if(!roundData)box.querySelector('p').append(document.createElement('br'),record)
  if(!final){$('back').textContent='End battle';$('back').onclick=()=>{sendSocial('cancel');panel='';box.close()}}
- if(roundData)showReview(...roundData,{pts:d.last,opponent:opponentName,record,cpu:d.otherLast,won,seriesTitle:headline})
+ if(roundData)showReview(...roundData,{pts:d.last,opponent:opponentName,record,cpu:d.otherLast,won,seriesTitle:headline,betweenRounds:!final})
  roundData=null
  return
  }
@@ -7473,6 +7522,8 @@ async function pulse(){
  if(guest&&data.guestName&&data.guestName!==myName){
   myName=data.guestName
   sessionStorage.setItem(guestNameKey,myName)
+  const label=$('guestDancerName')
+  if(label)label.textContent=myName
  }
  online(Number.isSafeInteger(data.onlineCount)&&data.onlineCount>0?'Players online: '+data.onlineCount:'Connected')
  if(social){
@@ -7727,6 +7778,7 @@ function createJazzy(){
   move:'Use the joystick or arrow keys to walk. Drag the view to look around.',
   gift:'See that gift box? Open it. This one’s on me!',
   studio:'Time for the Two-Step! Tap when the green center reaches the line.',
+  'sign-in':'Nice work! Now let’s make this dancer yours! Sign in to choose your own dancer name, save your progress, and spend your Groove Coins on fresh outfits!',
   avatar:'Before we battle, let’s make this dancer yours! Pick a hairstyle in Appearance, check your outfit in Wardrobe, then tap Save look.',
   battle:'Ready to battle me? Stay on beat. You’ve got this!',
   market:'Welcome to Market Street. Spend your Groove Coins here on clothes, shoes, and hats.',
@@ -7858,7 +7910,7 @@ function createJazzy(){
  function unpacked(){
   const item=rewardNames[welcomeGift.item]
   const text=!item?'This welcome gift has already been claimed. Let’s head to the studio.':
-   wearingGift()?guest?'You’re wearing it! Sign in after the tour to keep your gift.':'You’re wearing it! You can take it off in Account.':
+   wearingGift()?guest?'You’re wearing it! Learn your first move in the Two-Step Studio.':'You’re wearing it! You can take it off in Account.':
    'Your gift is available in Account. I’ve kept your current look.'
   card('unpacked',2,item||'Welcome gift',null,'Visit Two-Step Studio',toStudio,{text})
  }
@@ -7867,14 +7919,27 @@ function createJazzy(){
   card('studio',3,'Learn the Two-Step','studio','Start Lesson',()=>round(false),{note:'Aim for 70 to unlock level 2. Any score continues the tour.'})
  }
  function toBattle(){travel('Battle in the plaza',0,5.7,battleStop)}
+ function editAvatar(){
+  set('editing')
+  // Cancel returns to the ordinary customization step, never a second pitch.
+  afterClose=avatarStop
+  wardrobe({onSaved:()=>{afterClose=toBattle}})
+ }
+ function joinFromTour(){
+  silence()
+  host.querySelectorAll('button').forEach(button=>{button.disabled=true})
+  return signInGuest('tour-avatar')
+ }
  function avatarStop(){
-  card('avatar',4,'Make it yours','avatar','Edit Avatar',()=>{
-   set('editing')
-   // Closing without saving returns to the invitation. Save continues the tour.
-   afterClose=avatarStop
-   wardrobe({onSaved:()=>{afterClose=toBattle}})
-  },{
-   note:'Edit anytime in Account → Edit Avatar.'+(guest?' Sign in to keep your look.':''),
+  if(guest&&state.tour!==2&&!sessionStorage.getItem(tourInviteKey)){
+   sessionStorage.setItem(tourInviteKey,'shown')
+   card('join',4,'Make it yours','sign-in','Sign in with Google',joinFromTour,{
+    alt:'Continue as guest',onAlt:editAvatar
+   })
+   return
+  }
+  card('avatar',4,'Make it yours','avatar','Edit Avatar',editAvatar,{
+   note:'Edit anytime in Account → Edit Avatar.',
    alt:'Maybe Later',onAlt:toBattle
   })
  }
@@ -8022,7 +8087,7 @@ function createJazzy(){
   tag.hidden=false
  }
  return {
-  actor,begin,account,review,help,frame,silence,skip:leave,
+  actor,begin,account,review,help,frame,silence,editAvatar,skip:leave,
   get active(){return !!phase},get manual(){return manual()},get solid(){return solid()},
   closed(){const fn=afterClose;afterClose=null;fn?.()},
   pick(){
@@ -8055,7 +8120,13 @@ try{
  activity=window.startDistrictActivity?.({guest,ownerKey:initial.ownerKey,headers:gameHeaders,stopped:()=>paused||signingOut})
 }catch{ /* The game remains usable when measurement is unavailable. */ }
 
-if(!guest&&sessionStorage.getItem('groove.returnShop')!==null){
+if(resumeTour){
+ sessionStorage.removeItem('groove.returnShop')
+ tour.editAvatar()
+}else if(returnAvatar){
+ sessionStorage.removeItem('groove.returnShop')
+ wardrobe()
+}else if(!guest&&sessionStorage.getItem('groove.returnShop')!==null){
  const which=Number(sessionStorage.getItem('groove.returnShop'))
  sessionStorage.removeItem('groove.returnShop')
  shop(Number.isInteger(which)&&shopFields[which]?which:0)

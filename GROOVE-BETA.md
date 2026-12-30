@@ -52,6 +52,8 @@ Set the server-only production variable `GROOVE_OWNER_UNLIMITED_COINS` to `1` an
 
 ## Jazzy’s welcome tour
 
+After the first guided Two-Step lesson, Jazzy offers guests a choice at stop four. **Sign in with Google** uses the existing account flow. Let the player decide whether to import guest progress and appearance, then open the name editor. **Continue as guest** opens the editor without leaving the game. Test both paths and a canceled sign-in in the same tab. Saving the look should lead to Jazzy’s practice battle at stop five. The invitation plays once per guest session and is skipped for signed-in players and completed tours.
+
 Guests and signed-in players see the tour automatically on a fresh save. They can skip it, ask Jazzy in the plaza for help, or start it again under Account. The existing save carries an optional `tour` field. A value of 1 records dismissal and 2 records completion. The wallet includes a single 100-coin credit at completion, separate from score-based gear unlocks. Importing a guest save keeps the higher tour status.
 
 Check that a direct guest visit can open a welcome gift without a prior homepage visit, and that a returning player keeps the same gift. Verify the `jazzy-*.mp3` voice clips and seven stops on both entry routes. After the first Two-Step attempt, check that Edit Avatar opens the regular editor, closing it returns to Jazzy, and both Save look and Maybe Later continue to the practice battle. Confirm the café explains Daily Missions. View Missions should open today's list after the tour pays out, with no additional reward on replay. An older server that rejects the new save field cannot safely accept saves from players who started the tour.

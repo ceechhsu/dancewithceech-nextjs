@@ -264,7 +264,13 @@ dialog.exhibition[open]{display:flex;flex-direction:column}
 .editTabs button{border-radius:10px;color:var(--soft);padding:6px;background:none;font-weight:750}
 .editTabs [aria-selected=true]{color:#152638;background:var(--aqua)}
 .editor #garments{overscroll-behavior:contain;padding-right:4px;scrollbar-color:#60517d transparent}
-.guestIdentity{padding:4px 0;color:var(--soft);font-size:12px;font-weight:500}
+dialog.guestImport,dialog.guestImport *{touch-action:pan-y}
+.guestIdentity{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:6px 8px;text-align:left;margin:1px 0 10px;padding:9px 11px;border:1px solid #72ffdf60;border-radius:14px;background:linear-gradient(110deg,#213941,#2b2547)}
+.guestIdentity strong{display:block;font:800 18px/1.2 system-ui;letter-spacing:normal;text-shadow:none;color:white}
+.guestIdentity span{grid-column:1/-1;font:500 15px/1.3 system-ui;color:#e0faf6;text-wrap:pretty}
+.guestIdentity #guestSignIn{grid-column:2;grid-row:1;justify-self:end;min-width:0;max-width:100%;padding:5px 12px;min-height:44px;border-radius:12px;font:800 15px/1.15 system-ui;white-space:normal;text-wrap:balance;color:#122634;background:var(--aqua)}
+.guestIdentity #guestSignIn:active{background:#fff}
+@media(max-width:360px){.guestIdentity{padding:8px;column-gap:6px}.guestIdentity #guestSignIn{padding-inline:6px}}
 .editor .editLabel{display:flex;align-items:center;justify-content:space-between;margin:0 0 6px;font-size:13px}
 .editor .editLabel span{color:var(--soft);font-weight:500}
 .editor .editChoices{margin:9px 0}
@@ -289,7 +295,7 @@ dialog.exhibition[open]{display:flex;flex-direction:column}
 .editor .editMeasure button:disabled{opacity:.35}
 .editor .editMeasure output{text-align:right;color:var(--aqua);font-variant-numeric:tabular-nums;white-space:nowrap}
 .editor #nameEdit{padding:0;background:none}
-.editor #nameEdit div{font-size:11px;margin:4px 0;font-weight:500}
+.editor #nameEdit #nameHint{font-size:14px;margin:4px 0;font-weight:500}
 .editor #info{color:#ffcd7b;text-align:center;padding:0}
 .editor #info:empty{display:none}
 .editor .editGuide{flex:none;color:#ffde81;font:650 12px/1.3 system-ui;text-align:left;text-wrap:pretty}
@@ -507,6 +513,9 @@ body[data-jazzy=move] #pad{visibility:visible;display:grid}
 #jazzyTour .jSaveGuest{width:100%;color:#87ffdc;background:transparent;min-height:36px;padding:6px}
 #jazzyTour .jActions button{margin:0}
 #jazzyTour .jActions .jSkip{margin-left:auto}
+body[data-jazzy=join] #jazzyTour .jNext{flex:1 0 100%;background:#77ffdc;color:#14233c;min-height:46px;font-size:16px}
+body[data-jazzy=join] #jazzyTour .jAlt{flex:1;min-height:42px;font-size:14px}
+body[data-jazzy=join] #jazzyTour .jActions button:focus-visible{outline:2px solid white;outline-offset:2px}
 #jazzyTour .jSteps:not(:empty){display:flex;gap:4px;margin:7px 0 14px}
 #jazzyTour .jSteps i{height:4px;border-radius:4px;background:#ffffff32;flex:1}
 #jazzyTour .jSteps .lit{background:#6ffddb}

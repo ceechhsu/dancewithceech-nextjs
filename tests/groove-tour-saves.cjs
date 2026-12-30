@@ -85,39 +85,59 @@ test('A returning Rookie keeps historical purchases and no extra Star credit',()
 })
 
 // Exercise the tour transitions without rendering the city or playing audio.
-function guidedLesson(guest){
+function guidedLesson(guest,{seen=false,completed=false}={}){
  const buttons={go:{},back:{}}
- let current,editor,phase
- const card=(step,number,title,key,label,next,options)=>{current={step,number,next,options}}
+ let current,editor,phase,intent
+ const card=(step,number,title,key,label,next,options)=>{current={step,number,key,label,next,options}}
  const travel=(_label,_x,_z,arrive)=>arrive()
+ const storage={getItem:()=>seen?'shown':null,setItem(){seen=true}}
  const tour=city.slice(city.indexOf('function toBattle(){'),city.indexOf('function market(){',city.indexOf('function toBattle(){')))
- const review=Function('guest','$','card','set','wardrobe','travel',`
+ const review=Function('guest','$','card','set','wardrobe','travel','sessionStorage','state','signInGuest',`
   let afterClose
+  const tourInviteKey='invite',silence=()=>{},host={querySelectorAll:()=>[]}
   const box={close(){const next=afterClose;afterClose=null;next?.()}}
   ${tour}
-  return {review,close:()=>box.close()}
- `)(guest,id=>buttons[id],card,step=>{phase=step},options=>{editor=options},travel)
+  return {review,editAvatar,close:()=>box.close()}
+ `)(guest,id=>buttons[id],card,step=>{phase=step},options=>{editor=options},travel,storage,{tour:completed?2:0},value=>{intent=value})
  review.review('avatar')
  buttons.go.onclick()
- return {card:()=>current,edit(){
-  current.next()
+ return {card:()=>current,intent:()=>intent,edit(resume=false){
+  if(resume)review.editAvatar()
+  else if(current.step==='join')current.options.onAlt()
+  else current.next()
   assert.equal(phase,'editing')
   return {cancel:review.close,save(){editor.onSaved();review.close()}}
  }}
 }
 
-test('Jazzy returns on cancel and advances to the practice battle only after Save look',()=>{
+test('Jazzy offers sign-in once to guests and opens the editor without login on Continue as guest',()=>{
  const tour=guidedLesson(true)
- assert.equal(tour.card().step,'avatar')
+ assert.equal(tour.card().step,'join')
  assert.equal(tour.card().number,4)
- assert.match(tour.card().options.note,/Sign in/)
+ assert.equal(tour.card().key,'sign-in')
+ assert.equal(tour.card().label,'Sign in with Google')
+ assert.equal(tour.card().options.alt,'Continue as guest')
+ assert.ok(fs.statSync('district/music/jazzy-sign-in.mp3').size>1000)
  const first=tour.card()
  tour.edit().cancel()
+ assert.equal(tour.intent(),undefined)
  assert.notEqual(tour.card(),first)
  assert.equal(tour.card().step,'avatar')
+ assert.equal(guidedLesson(true,{seen:true}).card().key,'avatar')
+ assert.equal(guidedLesson(true,{completed:true}).card().key,'avatar')
  tour.edit().save()
  assert.equal(tour.card().step,'battle')
  assert.equal(tour.card().number,5)
+})
+
+test('Signing in from stop four reopens the editor and leads straight to the practice battle',()=>{
+ const guest=guidedLesson(true)
+ guest.card().next()
+ assert.equal(guest.intent(),'tour-avatar')
+ const signed=guidedLesson(false)
+ signed.edit(true).save()
+ assert.equal(signed.card().step,'battle')
+ assert.equal(signed.card().number,5)
 })
 
 test('Signed-in dancers can skip the editor and still battle Jazzy',()=>{
