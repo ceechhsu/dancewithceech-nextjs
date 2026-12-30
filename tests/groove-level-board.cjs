@@ -6,10 +6,12 @@ const row=i=>({level:i+1,name:'Member',score:100,style:{}})
 function fixture(studio){
  const pending=[]
  const create=Function('studio','rankRequest',`
+ let refreshes=0
+ const spotlight={refresh(){refreshes++}}
  let boardSerial=0,nextRead=0,boardRows=[],boardMsg='',time=1
  const box={open:false},studioButton={hidden:false},paintBoard=()=>{}
  ${code}
- return {showRank,recordRank,read:()=>[boardLevel,boardRows,boardMsg]}`)
+ return {showRank,recordRank,refreshes(){return refreshes},read:()=>[boardLevel,boardRows,boardMsg]}`)
  return {...create(studio,(action,level)=>new Promise(resolve=>pending.push({action,level,resolve}))),pending}
 }
 test('studio Top 10 addresses all four lessons and ignores other studios',async()=>{
@@ -53,6 +55,7 @@ test('final scores open their own level unless the player has switched tabs',asy
  assert.equal(board.pending[0].action,'finish')
  board.pending[0].resolve([row(6)])
  await tick()
+ assert.equal(board.refreshes(),1)
  assert.equal(board.pending[1].level,4)
  assert.deepEqual(board.read()[1],[])
  board.pending[1].resolve([row(4)])

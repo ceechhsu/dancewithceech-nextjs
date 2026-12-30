@@ -90,7 +90,7 @@ async function asset(file:string,req:Request,beta:boolean,guest=false){
   const photo=await readFile(path.join(process.cwd(),'district',file)).catch(()=>null)
   return photo?new Response(new Uint8Array(photo),{headers:{...headers,'Content-Type':file.endsWith('.webp')?'image/webp':'image/jpeg'}}):error(404)
  }
- if(req.method!=='GET'||(!listening&&!hands&&!wideTown&&!compressedMeshes.has(file)&&! /^(index\.html|city\.js|activity\.js|career\.js|career\.css|(?:streets|facades)\.webp|three\.js|three-license\.txt|music\/[\w-]+\.mp3)$/.test(file)))return error(404)
+ if(req.method!=='GET'||(!listening&&!hands&&!wideTown&&!compressedMeshes.has(file)&&! /^(index\.html|city\.js|activity\.js|career\.js|career\.css|spotlight(?:-scene|-audio)?\.js|spotlight\.css|(?:streets|facades)\.webp|three\.js|three-license\.txt|music\/[\w-]+\.mp3)$/.test(file)))return error(404)
  const data=await readFile(path.join(process.cwd(),'district',file)).catch(()=>null)
  if(!data)return error(404)
  if(file.endsWith('.webp'))return new Response(new Uint8Array(data),{headers:{...headers,'Content-Type':'image/webp'}})
@@ -130,7 +130,8 @@ async function handle(req:Request,ctx:Context){
  const tracking=(file==='activity'||file==='guest/activity')&&req.method==='POST'
  const career=(file==='career'||file==='guest/career')&&req.method==='POST'
  const ranking=(file==='ranking'||file==='guest/ranking')&&req.method==='POST'
- const guestMeet=(career&&file==='guest/career')||(ranking&&file==='guest/ranking')||(tracking&&file==='guest/activity')||(legends&&file==='guest/legends')||(file==='guest/meet'&&req.method==='POST')||(gift&&file==='guest/gifts')
+ const spotlight=(file==='spotlight'||file==='guest/spotlight')&&req.method==='POST'
+ const guestMeet=(spotlight&&file==='guest/spotlight')||(career&&file==='guest/career')||(ranking&&file==='guest/ranking')||(tracking&&file==='guest/activity')||(legends&&file==='guest/legends')||(file==='guest/meet'&&req.method==='POST')||(gift&&file==='guest/gifts')
  if(!guestMeet&&!welcomeRequest&&(file==='guest'||file.startsWith('guest/')))return asset(file.slice(6)||'index.html',req,beta,true)
  const config=beta?resolveStudioDatabaseConfig(process.env):beatFirstStagingDatabase()
  if(!config||new URL(config.url).origin!=='https://'+(beta?productionDatabaseHost:'rpqzxwqylxoewhckcknp.supabase.co'))return error(503)
@@ -142,13 +143,14 @@ async function handle(req:Request,ctx:Context){
  if(active.error)return error(502)
  const guests=await studioClient().from('groove_guests').select('touched',{head:true}).limit(1)
  if(guests.error)return error(502)
- const [boards,runs,lastBoard,careerCheck]=await Promise.all([
+ const [boards,runs,lastBoard,careerCheck,showCheck]=await Promise.all([
   studioClient().from('groove_studio_top').select('score',{head:true}).limit(1),
   studioClient().from('groove_studio_runs').select('started',{head:true}).limit(1),
   studioClient().rpc('groove_studio_board',{who:null,device:null,op:'read',lvl:35,ticket:null,points:null,duration_ms:null}),
-  studioClient().rpc('groove_career',{who:'guest:'+'0'.repeat(64),device:'',op:'balance',payload:{}})
+  studioClient().rpc('groove_career',{who:'guest:'+'0'.repeat(64),device:'',op:'balance',payload:{}}),
+  studioClient().from('groove_stage_clock').select('slot',{head:true}).limit(1)
  ])
- if(boards.error||runs.error||lastBoard.error||!Array.isArray(lastBoard.data)||careerCheck.error||!careerCheck.data)return error(502)
+ if(showCheck.error||boards.error||runs.error||lastBoard.error||!Array.isArray(lastBoard.data)||careerCheck.error||!careerCheck.data)return error(502)
  const gifts=await studioClient().from('groove_gifts').select('slot',{head:true}).limit(1)
  if(gifts.error)return error(502)
  if(welcomeEnabled){
@@ -158,7 +160,7 @@ async function handle(req:Request,ctx:Context){
   ])
   if(prizes.error||visitors.error)return error(502)
  }
- for(const name of ['three.js','city.js','career.js','career.css','index.html',...compressedMeshes,'streets.webp','facades.webp','town-wide.bin','streets-wide.webp','hands.js','hands.css','toprock.bin','tutting.bin','partymachine.bin'])if(!(await readFile(path.join(process.cwd(),'district',name))).length)return error(500)
+ for(const name of ['three.js','city.js','career.js','career.css','spotlight.js','spotlight-scene.js','spotlight-audio.js','spotlight.css','index.html',...compressedMeshes,'streets.webp','facades.webp','town-wide.bin','streets-wide.webp','hands.js','hands.css','toprock.bin','tutting.bin','partymachine.bin'])if(!(await readFile(path.join(process.cwd(),'district',name))).length)return error(500)
  const cuts=await studioPlaylist(beta)
  if(cuts&&cuts.handCuts.length!==handPacks.length*4)return error(503)
  return error(204)
@@ -206,6 +208,18 @@ async function handle(req:Request,ctx:Context){
  if(guestMeet&&!tabPattern.test(tabHeader))return error(403)
  const id=guestMeet?'guest:'+createHash('sha256').update('guest:'+tabHeader).digest('hex'):createHash('sha256').update('groove:'+user!.googleSub).digest('hex')
  const token=createHash('sha256').update(id+tabHeader).digest('hex')
+ if(spotlight){
+  if(!tabPattern.test(tabHeader)||req.headers.get('origin')!=='https://'+req.headers.get('host')||req.headers.get('content-type')!=='application/json')return error(403)
+  const raw=await req.text()
+  if(raw.length>256)return error(413)
+  let body
+  try{body=JSON.parse(raw)}catch{return error(400)}
+  if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>k!=='ownerKey'))return error(400)
+  if(guestMeet?body.ownerKey!==undefined:body.ownerKey!==id)return error(403)
+  // The server chooses the hour and roster. No client-supplied clock or player.
+  const {data,error:e}=await studioClient().rpc('groove_spotlight',{who:id})
+  return e||!data?error(503):Response.json(data,{headers})
+ }
  if(career){
   if(!tabPattern.test(tabHeader)||req.headers.get('origin')!=='https://'+req.headers.get('host')||req.headers.get('content-type')!=='application/json')return error(403)
   const raw=await req.text()
@@ -238,7 +252,13 @@ async function handle(req:Request,ctx:Context){
    cuts?.bpms[level]??studioCharts[level]?.[0]
   if(!chartBpm)return error(503)
   const duration_ms=Math.floor((level<12?16:32)*60000/chartBpm)
-  const {data,error:e}=await studioClient().rpc('groove_studio_board',{who:id,device:token,op:action,lvl:level,ticket,points,duration_ms})
+  // Only the already validated taps can drive stage accents. Store relative
+  // beats at millibeat precision, without wall-clock or per-hand identifiers.
+  const replay=action==='finish'?(hand?[...taps.L,...taps.R].sort((a,b)=>a-b):taps)
+   .map((v:number)=>Math.round(v*1000)/1000):undefined
+  const {data,error:e}=await studioClient().rpc('groove_studio_board',{
+   who:id,device:token,op:action,lvl:level,ticket,points,duration_ms,...(replay?{replay}:{})
+  })
   if(e||data==null)return error(e?503:409)
   return Response.json(action==='start'?{attempt:ticket}:data,{headers})
  }

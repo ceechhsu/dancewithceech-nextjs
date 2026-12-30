@@ -1,0 +1,80 @@
+/* Sunset Stage concert program */
+dialog.ssDialog,.ssDialog *{touch-action:pan-y;box-sizing:border-box}
+dialog.ssDialog{color:#fff9ee;background:#211831;border:1px solid #ffe0b34f;border-radius:23px;width:min(426px,94vw);max-height:92dvh;overflow:auto;text-align:left;padding:0;box-shadow:0 22px 70px #0e081e99}
+.ssDialog::backdrop{background:#0c0816a8;backdrop-filter:blur(4px)}
+.ssDialog button,.ssDock button,.ssWatch button,.ssInvite button{margin:0;pointer-events:auto;touch-action:manipulation;min-height:44px;font:750 15px/1.15 system-ui;border-radius:14px;color:#fff7ee}
+.ssDialog button:focus-visible,.ssDock button:focus-visible,.ssWatch button:focus-visible,.ssInvite button:focus-visible{outline:3px solid #76f4dc;outline-offset:-3px}
+.ssBar{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:9px;background:#211831f7;padding:6px 9px 4px 17px}
+.ssKicker,.ssBill small,.ssTalk small,.ssBanner small{color:#ffce79;font:900 11px/1.1 system-ui;letter-spacing:1.65px;text-transform:uppercase}
+.ssKicker:before{content:'✦';margin-right:6px;font-size:16px}
+.ssBar .ssClose,.ssInvite .ssClose{margin-left:auto;padding:0;min-width:44px;background:#ffffff12;font-size:23px}
+.ssDialog .ssText{padding:8px 10px;background:#ffffff0c;color:#8deada}
+.ssBody{padding:0 18px 19px}
+.ssDialog .ssBody h2,.ssDialog .ssBody h3{margin:0 0 12px;color:#fff6e9;text-wrap:balance;font:950 clamp(24px,6.8vw,31px)/1.05 system-ui;letter-spacing:-.9px}
+.ssDialog .ssBody h3{margin:22px 0 8px;font-size:19px;letter-spacing:-.35px}
+.ssBody p{font:550 15px/1.43 system-ui;color:#f2e5f9;margin:10px 0 14px}
+.ssBody .ssTimes{color:#ffc371}
+.ssBill{position:relative;isolation:isolate;overflow:hidden;display:grid;gap:4px;justify-items:start;padding:14px 15px;border-radius:15px;background:radial-gradient(ellipse at 99% 135%,#ffb653,transparent 57%),linear-gradient(118deg,#672056,#bc3663)}
+.ssBill:after{content:"";position:absolute;z-index:-1;right:-13px;top:9px;width:104px;height:104px;background:linear-gradient(#ffe4a0,#ff8c65);border-radius:50%;mask-image:linear-gradient(black 45%,transparent 45% 48%,black 48% 56%,transparent 56% 60%,black 60% 66%,transparent 66% 71%,black 71% 75%,transparent 75%);opacity:.54}
+.ssBill b{font:italic 950 25px/1.03 system-ui;letter-spacing:-.7px;text-shadow:0 2px 5px #722448}
+.ssBill span{font-size:14px;text-shadow:0 1px 3px #631832}
+.ssBill small{color:#fff1ab}
+.ssRanks{list-style:none;margin:8px 0 5px;padding:0}
+.ssRanks li,.ssAward{display:flex;gap:10px;align-items:center;border-bottom:1px solid #ffebef1c;font-size:15px;padding:6px 0;text-align:left}
+.ssRanks li span,.ssAward span{flex:1;overflow-wrap:anywhere}
+.ssRanks li i,.ssAward i{display:grid;place-items:center;width:26px;height:26px;background:#ffd873;color:#21152c;font:900 14px system-ui;border-radius:50%}
+.ssRanks li:nth-child(2) i{background:#d6e7f9}
+.ssRanks li:nth-child(3) i{background:#ffb787}
+.ssRanks li.ssEmpty{opacity:.66}
+.ssRanks em{color:#61ffe2;margin:0 6px;font:700 13px system-ui}
+.ssRanks li b,.ssAward b{font-size:18px;font-variant-numeric:tabular-nums}
+.ssBody .ssNote{display:block;font:500 13px/1.3 system-ui;color:#cdbeec;text-transform:none;letter-spacing:0}
+.ssAward i{width:36px;border-radius:8px}
+.ssActions{display:grid;gap:7px;margin:13px 0 9px}
+.ssBody .ssPrimary,.ssDock .ssPrimary{color:#211633;background:#73f6dd;padding:12px 15px}
+.ssBody .ssPrimary{width:100%;font-size:16px}
+.ssBody .ssRow{display:flex;align-items:center;justify-content:space-between;padding:11px 14px;background:#ffffff0e;width:100%;text-align:left;margin:5px 0}
+.ssRow:after{content:'›';font-size:23px;line-height:1;color:#fcbf84}
+.ssDialog button:hover,.ssDock button:hover,.ssWatch button:hover,.ssInvite button:hover{filter:brightness(1.12)}
+.ssDock,.ssInvite,.ssReactions{display:flex;align-items:center;gap:5px;position:fixed;left:50%;transform:translateX(-50%);max-width:96vw;width:max-content;pointer-events:none;z-index:15;border:1px solid #ffe1b840;border-radius:19px;background:#22182ff2;padding:4px;box-shadow:0 5px 20px #140a22a3}
+.ssDock,.ssInvite{top:var(--ss-top,96px)}
+.ssTalk{display:grid;gap:2px;text-align:left;padding:5px 10px;background:none}
+.ssTalk small{font-size:10px}
+.ssWatch{position:fixed;inset:0;pointer-events:none;background:linear-gradient(#170d2c88,transparent 21% 75%,#150b2c96);z-index:45}
+.ssBanner{position:absolute;top:max(13px,env(safe-area-inset-top));left:max(16px,env(safe-area-inset-left));text-align:left;max-width:calc(100vw - 145px);color:white;text-shadow:0 2px 5px #181127}
+.ssBanner b{display:block;font:italic 900 clamp(18px,5vw,26px)/1.04 system-ui}
+.ssWatch .ssExit{position:absolute;right:max(12px,env(safe-area-inset-right));top:max(12px,env(safe-area-inset-top));background:#21152ce0}
+.ssReactions{bottom:max(14px,env(safe-area-inset-bottom));border-radius:40px;gap:2px;padding:4px 9px}
+.ssWatch .ssReact{font-size:23px;width:52px;padding:0;background:none}
+.ssReact:active{transform:scale(1.22)}
+.ssInvite .ssNotice{background:none;padding:6px 10px;color:#ffe1a0;max-width:calc(95vw - 61px)}
+:is(.ssWatch,.ssInvite,.ssDock,.ssDock button)[hidden]{display:none!important}
+body.ssWatching #ui,body.ssWatching #districtStatus,body.ssWatching .peerName,body.ssWatching canvas{pointer-events:none}
+body.ssWatching>button,body.ssWatching>#ui,body.ssWatching .peerName{visibility:hidden}
+@media(max-height:480px){.ssBar{padding-block:0}.ssBody{padding-bottom:12px}.ssWatch .ssReact{min-height:39px;font-size:20px}.ssReactions{bottom:6px;padding:1px 5px}.ssDock{left:auto;right:12px;transform:none}.ssBanner{top:9px}.ssDock .ssTalk{padding-block:3px}}
+
+.ssRecord{display:none}
+@media(max-aspect-ratio: 4/5){
+ .ssWatch{background:linear-gradient(0deg,#130e22 0%,#190f2d 18%,#21132fda 25%,transparent 38%,transparent 86%,#130e22b0)}
+ .ssRecord{display:grid;gap:4px;position:absolute;bottom:calc(max(14px,env(safe-area-inset-bottom)) + 10%);left:50%;transform:translateX(-50%);width:min(80vw,338px);text-align:center;color:#fffbef;text-shadow:0 2px 6px #100a22}
+ .ssRecord small{font:850 11px/1.15 system-ui;letter-spacing:1.15px;color:#ffcd90;text-transform:uppercase}
+ .ssRecord b{font:800 clamp(15px,2.1dvh,20px)/1.2 system-ui;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+ .ssRecord i,.ssRecord:after{display:block;position:absolute;bottom:-12px;height:3px;border-radius:3px;width:100%;background:#ffffff33;transform-origin:left}
+ .ssRecord i{background:#6efee0}
+ .ssRecord:after{content:''}
+ .ssReactions{bottom:max(12px,env(safe-area-inset-bottom))}
+}
+@media(max-height:680px){.ssRecord{bottom:95px}}
+
+.ssRecord.ssCall b{white-space:normal;overflow-wrap:anywhere;text-wrap:balance}
+.ssRecord.ssCall small{color:#ffcf74}
+@media(min-aspect-ratio:4/5){
+ .ssBanner.ssReplace{display:none}
+ .ssRecord.ssCall{position:absolute;bottom:auto;display:grid;gap:3px;top:max(12px,env(safe-area-inset-top));left:max(16px,env(safe-area-inset-left));max-width:calc(100vw - 149px);text-align:left;color:#fff9ef;text-shadow:0 2px 4px #160d30}
+ .ssCall small{font:900 12px/1.1 system-ui;letter-spacing:1.4px;text-transform:uppercase}
+ .ssCall b{font:italic 900 clamp(17px,3vw,25px)/1.05 system-ui}
+}
+
+.ssWatch .ssTrain{padding:6px 12px;margin-left:3px;font-size:14px;background:#73f6dd;color:#241731;white-space:nowrap;border-radius:40px}
+.ssWatch .ssTrain[hidden]{display:none}
+@media(max-width:370px){.ssWatch .ssReact{width:41px}.ssWatch .ssTrain{font-size:13px;padding-inline:8px}}

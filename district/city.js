@@ -179,7 +179,7 @@ async function openGuest(){
 async function start(){
  if(guest)await openGuest()
  const tourEnabled=!!document.querySelector?.('meta[name="groove-tour"]')
- let tour=null
+ let tour=null,spotlight=null
  // Only new dancers start in the basics. Old saves and NPCs keep their original numeric clothing IDs.
  const basics={hat:1,outfit:22,bottom:5,shoes:8,chain:0,kitTone:0}
  const starterStyle={look:0,skin:2,height:1,build:1,heightInches:72,weightLb:165,hair:0,hairTone:0,face:0,baseKit:1,...basics}
@@ -290,6 +290,7 @@ async function start(){
   paused=true
   handSession?.dispose()
   tour?.silence()
+  spotlight?.hush()
   clearTimeout(nextPoll)
   window.onkeydown=null
   tap=null
@@ -2696,6 +2697,7 @@ function recordRank(level,attempt,taps){
   boardLevel=level;boardRows=[];boardMsg='Posting score…';paintBoard()
  }
  job.then(rows=>{
+  if(Array.isArray(rows))spotlight?.refresh()
   if(postingRank!==job)return
   postingRank=null
   if(idx!==studio||studioButton.hidden||boardLevel!==level)return
@@ -2843,7 +2845,7 @@ function interact(i,teach=false,refreshed=false){
  popup('Street battle · 15 stamina · '+tempoLabel(tempo),'You vs. '+name,'Listen to the rhythm. After 5, 6, 7, 8, repeat the pattern for four bars.','Start battle',()=>lesson(0,i,tempo))
  if(song)box.querySelector('p').prepend(['♫ Today',song.title,song.artist].filter(Boolean).join(' · '),document.createElement('br'))
 }
-act.onclick=()=>near===-3?tour?.help():near===-2?challengeDeal():near===-1?challengeFlux():inHall&&near===null?readExhibit(0):interact(near)
+act.onclick=()=>near===-4?spotlight?.open():near===-3?tour?.help():near===-2?challengeDeal():near===-1?challengeFlux():inHall&&near===null?readExhibit(0):interact(near)
 const player=new Audio()
 player.loop=true
 const clubClassics=[
@@ -2969,6 +2971,7 @@ toolbar.append(compass)
 let menuHeight=0
 const watchMenu=new ResizeObserver(()=>{
  menuHeight=toolbar.offsetHeight+(compass.hidden?0:8+compass.offsetHeight)
+ document.body.style.setProperty('--ss-top',(toolbar.getBoundingClientRect().bottom+menuHeight-toolbar.offsetHeight+9)+'px')
 })
 watchMenu.observe(toolbar)
 watchMenu.observe(compass)
@@ -3269,7 +3272,7 @@ function districtMap(origin){
  const icon=id=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="'+icons[id]+'"/></svg>'
  const glyphs=['record','mirror','cafe','top','shoe','hat','pants','hall','fountain','tree','stage']
  const labels=[...names,...landmarks.map(p=>p.name)]
- const other=['Vinyl listening station','Appearance and wardrobe','Free fruit bowl · +40 stamina','Tops and jackets','Shoes','Hats','Pants and shorts','Six crew galleries · Under construction','Roundabout fountain','Garden paths','Open-air dance floor']
+ const other=['Vinyl listening station','Appearance and wardrobe','Free fruit bowl · +40 stamina','Tops and jackets','Shoes','Hats','Pants and shorts','Six crew galleries · Under construction','Roundabout fountain','Garden paths','MC Hype · Top 3 on the hour']
  const category=j=>j<clubStop?0:j>=editStop&&j<hallStop?1:2
  const first=studioNames.findIndex((_,j)=>count(j)<4)
  const current=inHall?hallStop:room?club?clubStop:studio:goalStudio??(first===-1?xs.length:first)
@@ -3381,6 +3384,7 @@ function districtMap(origin){
   moving('B','Backpack Kid',mint,fluxVisit,challengeFlux)
   moving('D','Dead Fool','#ff949e',dealVisit,challengeDeal)
  }
+ if(spotlight)extra(2,'♫','Ask MC Hype<small>Sunset Stage Spotlight</small>',()=>spotlight.open())
  if(tour)extra(2,'?','Ask Jazzy',()=>tour.help())
  if(visits&&!room)for(const {crew} of walkers)extra(2,'★',tributeNames[crew],()=>visitBattle(crew))
  function pick(j){
@@ -3405,6 +3409,7 @@ function districtMap(origin){
   go.textContent=locked?'Find next lesson':k===clubStop&&club?'Return to club':'Take Me There'
   go.onclick=()=>{
    atlas.close()
+   if(spotlight&&k===hallStop+3)return reachSunset(false,()=>spotlight.open())
    if(k>hallStop)return travel({x,z,name:labels[k],landmark:true})
    walkToStop(k)
   }
@@ -4290,7 +4295,10 @@ async function putAwayGift(button){
 }
 function applyStyle(){
  for(const actor of [you,cast[0]])welcomeFit(actor,wearingGift())
- walkDress(saved);battleDress(saved)
+ const shows=spotlight?.honors||0
+ const look=shows?window.stageHonorStyle(saved,shows):saved
+ walkDress(look);battleDress(look)
+ for(const actor of [you,cast[0]])window.attachHonors?.(T,actor,shows)
 }
 applyStyle()
 function restriction(o){
@@ -4393,6 +4401,7 @@ function cafe(){
  tea.textContent='🍵  Matcha';tea.onclick=()=>sip('Matcha')
  $('go').after(tea)
  const food=document.createElement('button')
+ box.dataset.stageShop='cafe'
  $('go').before(food)
  function updateFood(){
   const now=Date.now(),n=energyNow(state.energy,now),wait=Math.ceil(((state.energy?.meal||0)+60000-now)/1000)
@@ -6298,10 +6307,12 @@ function resetLessonDialog(){
 }
 box.onclose=()=>{
  if(box.open)return // The previous dialog closed after this one opened.
+ delete box.dataset.stageShop
  resetLessonDialog()
  tour?.closed()
 }
 onkeydown=e=>{
+ if(spotlight?.watching||document.querySelector('.ssDialog[open]'))return
  if(tour?.active&&!box.open){
   if(e.code==='Escape'){tour.skip();return}
   if(!tour.manual||!['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))return
@@ -6340,6 +6351,7 @@ surface.onpointerup=e=>{
   const hit=ray.intersectObjects(exhibitPanels,false)[0]
   if(hit){const i=exhibitPanels.indexOf(hit.object);dest={x:wallX(i),z:.1,action:firstPanel+i};return}
  }
+ if(!room&&!tour?.active&&spotlight?.hit(ray))return spotlight.open()
  if(!tour?.active&&(pickPeer()||pickLegend()||tour?.pick()))return
  if(!room&&!tour?.active){
   const slot=parcels3D.findIndex(p=>p.visible&&ray.intersectObject(p,true).length&&!blocks.some(b=>crosses(pos,p.position,b)))
@@ -6386,6 +6398,7 @@ function fixedDancers(){
 }
 function streetBodies(){
  const bodies=fixedDancers()
+ if(!room&&typeof spotlight!=='undefined'&&spotlight)bodies.push(...spotlight.bodies())
  if(tour?.solid)bodies.push(tour.actor.base.position)
  for(const dancer of [flux,deal,...walkers.map(w=>w.actor)])if(dancer.base.visible&&!danceClock)bodies.push(dancer.base.position)
  return bodies
@@ -6481,6 +6494,10 @@ function renderStudio(w,h,split){
 }
 function loop(){
  streetMusic()
+ if(spotlight&&(paused||signingOut||danceClock||document.hidden||box.open&&!$('itemView')&&!box.dataset.stageShop)){
+  spotlight.hush()
+  if(spotlight.watching)spotlight.stopWatch()
+ }
  for(const g of parcels3D)if(g.visible){
   g.position.y=.21+.12*Math.sin(time*3)
   g.rotation.y=time*.85
@@ -6540,6 +6557,9 @@ function loop(){
    nearest=d;near=id;act.hidden=false;act.textContent=title
   }
  }
+ if(spotlight&&!room&&!tour?.active&&Math.hypot(pos.x-spotlight.mc.x,pos.z-spotlight.mc.z)<Math.min(2.45,nearest)){
+  near=-4;act.hidden=false;act.textContent='Ask MC Hype →'
+ }
  act.classList.toggle('mirrorLabel',near===avatarPoint)
  const traveled=walk?Math.hypot(pos.x-oldX,pos.z-oldZ):0
  const oldPlant=footPlant(strideTime)
@@ -6571,8 +6591,22 @@ function loop(){
  cam.lookAt(pos.x-sn*3.8+followX*.128,1.54,pos.z-cs*3.8+followZ*.128)
  cam.near=room?d-1.05:Math.max(.4,d*.54);cam.updateProjectionMatrix();cam.updateMatrixWorld()
  tour?.frame(dt)
+ if(spotlight){
+  if(spotlight.watching){
+   const range=Math.max(9.5,4.93/(Math.tan(cam.fov*pi/360)*cam.aspect))
+   cam.position.set(15.5,3.05,74.6+range)
+   cam.lookAt(15.5,2.05,73.4)
+   cam.near=range*.52;cam.updateProjectionMatrix();cam.updateMatrixWorld()
+  }
+  const indoor=room||box.open&&!!($('itemView')||box.dataset.stageShop)
+  const sleep=paused||signingOut||document.hidden
+  const quiet=!!(sleep||tour?.active||battle||danceClock||room||box.open&&!indoor)
+  spotlight.update({pos,cam,yaw,time,x:pos.x,z:pos.z,indoor,sleep,quiet,
+   nearMC:near===-4,clear:!room&&!box.open&&!document.querySelector('dialog[open]'),
+   sound,music:streetEnabled,distance:Math.hypot(pos.x-15.5,pos.z-73)})
+ }
  showTown()
- if(!room&&!battle)drawCommons?.(pos,cam.position,reduceMotion?0:plazaBeat)
+ if(!room&&!battle)drawCommons?.(spotlight?.viewpoint||pos,cam.position,reduceMotion?0:plazaBeat)
  positionLessons()
  if(!studioButton.hidden)rankFrame()
  tags.forEach((b,i)=>{
@@ -6636,7 +6670,13 @@ function loop(){
  const w=innerWidth,h=innerHeight
  if(battle)streetView(w,h,danceClock());else{
  renderStudio(w,h,false)}
- }else if(box.open&&box.classList.contains("closet"))showMirror();else r.render(s,cam)
+ }else if(box.open&&box.classList.contains("closet"))showMirror()
+ else if(spotlight?.watching){
+  const obscuring=[you,flux,deal,...Array.from(peers.values(),p=>p.actor)].filter(a=>a.base.visible)
+  for(const a of obscuring)a.base.visible=false
+  r.render(s,cam)
+  for(const a of obscuring)a.base.visible=true
+ }else r.render(s,cam)
  requestAnimationFrame(loop)
 }
 $('account').onclick=()=>{
@@ -8104,6 +8144,37 @@ if(!guest){
 }
 document.addEventListener('visibilitychange',refreshCareer)
 if(tourEnabled)tour=createJazzy()
+function reachSunset(immediate=false,arrive){
+ goalStudio=null
+ if(room)change(false)
+ const point={x:17.1,z:77.8,arrive:()=>{
+  yaw=0;you.base.rotation.y=pi
+  if(arrive)arrive()
+ }}
+ if(immediate&&testShop){pos.set(point.x,0,point.z);point.arrive()}
+ else navigate(point,true)
+}
+if(extendedStudios&&rivalTracks.length===36&&window.SunsetStage&&window.createStageScene&&window.SunsetSound){
+ const folder=guest?'/groove/guest/':'/groove/'
+ const scene=window.createStageScene({T,world,dancer,customize,defaults,ensembleReady,bindEnsemble,performMove,loadStudy,studyRig,practiceDance,painted,reduceMotion,studioNames})
+ const stageAudio=window.SunsetSound.mixStage({context:()=>stepContext,folder,street:streetAudio})
+ spotlight=window.SunsetStage.create({
+  scene,stageAudio,guest,identity:guest?tabId:initial.ownerKey,tracks:rivalTracks,studioNames,
+  anchor:new V(),labels:$('labels'),preview:testShop,unlock:prepareSteps,hasAudio:()=>stepContext?.state==='running',
+  rosterSamples:[3,0,4].map((k,i)=>({name:starters[k].name,style:starters[k].style,score:100-i})),
+  stop:()=>{dest=null;keys={};stick=[0,0];gesture=null},
+  navigate:reachSunset,wear:()=>applyStyle(),
+  destination:key=>walkToStop(({hall:hallStop,tops:marketStart+1,bottoms:marketStart+4,shoes:marketStart+2,hats:marketStart+3})[key]),
+  lesson:level=>travel(Math.floor(level/4),()=>openLessonMenu(level)),
+  available:()=>!paused&&!signingOut,readBoard:()=>rankRequest('read',0),
+  async request(){
+   const response=await fetch(folder+'spotlight',{method:'POST',headers:gameHeaders,
+    body:JSON.stringify({ownerKey:initial.ownerKey}),signal:AbortSignal.timeout(8500)})
+   if(!response.ok)throw Error('Spotlight unavailable')
+   return response.json()
+  }
+ })
+}
 pulse()
 
 ensembleReady.then(library=>{
@@ -8137,7 +8208,9 @@ if(resumeTour){
  $('info').textContent=canceled?'Checkout canceled.':'Verified purchases show as Owned. Select one to wear it.'
 }
 const handLink=location.hash.match(/^#two-hands(?:-(2[5-9]|3[0-6]))?$/)
-if(testShop&&handLink&&!box.open&&instrumentals.length)openHands(Number(handLink[1])||25)
+if(testShop&&spotlight&&location.hash==='#sunset-stage'&&!box.open&&!resumeTour&&!returnAvatar){
+ reachSunset(true,()=>spotlight.open())
+}else if(testShop&&handLink&&!box.open&&instrumentals.length)openHands(Number(handLink[1])||25)
 else if(location.hash==='#results')resultExample(0)
 else if(tour&&!box.open&&shouldWelcome(state,initial.revision))tour.begin(true)
 
