@@ -91,7 +91,7 @@ async function asset(file:string,req:Request,beta:boolean,guest=false){
   const photo=await readFile(path.join(process.cwd(),'district',file)).catch(()=>null)
   return photo?new Response(new Uint8Array(photo),{headers:{...headers,'Content-Type':file.endsWith('.webp')?'image/webp':'image/jpeg'}}):error(404)
  }
- if(req.method!=='GET'||(!listening&&!hands&&!wideTown&&!compressedMeshes.has(file)&&! /^(index\.html|city\.js|activity\.js|career\.js|career\.css|spotlight(?:-scene|-audio)?\.js|spotlight\.css|(?:streets|facades)\.webp|three\.js|three-license\.txt|music\/[\w-]+\.mp3)$/.test(file)))return error(404)
+ if(req.method!=='GET'||(!listening&&!hands&&!wideTown&&!compressedMeshes.has(file)&&! /^(index\.html|city\.js|activity\.js|victory\.(?:js|css)|career\.js|career\.css|spotlight(?:-scene|-audio)?\.js|spotlight\.css|(?:streets|facades)\.webp|three\.js|three-license\.txt|music\/[\w-]+\.mp3)$/.test(file)))return error(404)
  const data=await readFile(path.join(process.cwd(),'district',file)).catch(()=>null)
  if(!data)return error(404)
  if(file.endsWith('.webp'))return new Response(new Uint8Array(data),{headers:{...headers,'Content-Type':'image/webp'}})
@@ -161,7 +161,7 @@ async function handle(req:Request,ctx:Context){
   ])
   if(prizes.error||visitors.error)return error(502)
  }
- for(const name of ['three.js','city.js','career.js','career.css','spotlight.js','spotlight-scene.js','spotlight-audio.js','spotlight.css','index.html',...compressedMeshes,'streets.webp','facades.webp','town-wide.bin','streets-wide.webp','hands.js','hands.css','toprock.bin','tutting.bin','partymachine.bin'])if(!(await readFile(path.join(process.cwd(),'district',name))).length)return error(500)
+ for(const name of ['three.js','city.js','victory.js','victory.css','music/victory-tally.mp3','music/victory-jackpot.mp3','music/victory-roar.mp3','music/victory-coin.mp3','career.js','career.css','spotlight.js','spotlight-scene.js','spotlight-audio.js','spotlight.css','index.html',...compressedMeshes,'streets.webp','facades.webp','town-wide.bin','streets-wide.webp','hands.js','hands.css','toprock.bin','tutting.bin','partymachine.bin'])if(!(await readFile(path.join(process.cwd(),'district',name))).length)return error(500)
  const cuts=await studioPlaylist(beta)
  if(cuts&&cuts.handCuts.length!==handPacks.length*4)return error(503)
  return error(204)
@@ -261,6 +261,16 @@ async function handle(req:Request,ctx:Context){
    who:id,device:token,op:action,lvl:level,ticket,points,duration_ms,...(replay?{replay}:{})
   })
   if(e||data==null)return error(e?503:409)
+  // A nickname can be reused. Confirm the winning actor privately and
+  // return only a boolean on this player's finish, never a player ID.
+  if(action==='finish'&&Array.isArray(data)&&data[0]?.score===points){
+   try{
+    const top=await studioClient().from('groove_studio_top').select('actor,score').eq('lesson',level)
+     .order('score',{ascending:false}).order('finished',{ascending:false}).order('placement',{ascending:false})
+     .limit(1).maybeSingle()
+    if(!top.error&&top.data?.actor===id&&top.data?.score===points)data[0].firstPlace=true
+   }catch{ /* The score is already posted if the optional crown lookup is unavailable. */ }
+  }
   return Response.json(action==='start'?{attempt:ticket}:data,{headers})
  }
  if(tracking){

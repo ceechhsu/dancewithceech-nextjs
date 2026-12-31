@@ -1,0 +1,137 @@
+/* A stage over the existing timing review. Its canvas reuses the game's dancer. */
+#gdVictory {
+ --sun:#ffd059;--aqua:#69fbd6;--wash:#6a2e9a;--ice:#faedff;
+ --face:system-ui,"Arial Black",sans-serif;
+ position:fixed;inset:0;margin:auto;border:none;border-radius:0;
+ width:100%;max-width:100%;height:100dvh;max-height:100dvh;
+ padding:max(9px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(9px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));
+ background:radial-gradient(ellipse 68% 66% at 50% 35%,var(--wash),#301556 58%,#110c25 100%);
+ overflow:hidden;isolation:isolate;color:#fff;overscroll-behavior:contain;touch-action:manipulation
+}
+#gdVictory[open]{display:grid;place-items:center}
+#gdVictory::backdrop{background:#100b25;backdrop-filter:none}
+#gdVictory [hidden]{display:none!important}
+#gdVictory[data-tier=perfect]{--sun:#ffdf69;--wash:#9e3a8e}
+#gdVictory[data-tier=pass]{--wash:#3b3997}
+#gdVictory::before,#gdVictory::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none}
+#gdVictory::before{
+ background:radial-gradient(circle,#ebcdff44 1px,transparent 1.5px) 0 0/10px 10px;
+ mask-image:linear-gradient(100deg,#000,transparent 30%,transparent 70%,#000)
+}
+#gdVictory::after{
+ background:linear-gradient(68deg,transparent 30%,#e0c0ff24 47%,transparent 47.2%) left top/54% 120% no-repeat,
+ linear-gradient(-68deg,transparent 30%,#e0c0ff24 47%,transparent 47.2%) right top/54% 120% no-repeat
+}
+#gdVictory .gvRays{position:absolute;left:50%;top:34%;z-index:-1;width:max(120vw,105vh);aspect-ratio:1;
+ background:repeating-conic-gradient(#eeb0ff1c 0deg 7deg,transparent 7.5deg 20deg);transform:translate(-50%,-50%);
+ mask-image:radial-gradient(circle,#000 0%,#000b 25%,transparent 68%)}
+#gdVictory .gvBoard{
+ position:relative;width:min(100%,480px);height:min(100%,800px);min-height:0;
+ display:grid;grid-template-rows:minmax(0,1fr) auto;align-items:center
+}
+#gdVictory .gvHero,#gdVictory .gvContent{display:flex;flex-direction:column;justify-content:center;align-items:center;width:100%;min-width:0}
+#gdVictory .gvHero{height:100%;min-height:0;justify-content:center}
+#gdVictory .gvEyebrow{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;color:var(--aqua);text-transform:uppercase;letter-spacing:.14em;font-size:clamp(10px,1.7vh,14px);font-weight:850}
+#gdVictory .gvEyebrow i{height:2px;width:23px;background:currentColor;box-shadow:5px 4px currentColor;transform:skewX(-30deg)}
+#gdVictory #gvTitle{font:italic 950 clamp(25px,min(9.8vw,6.3dvh),54px)/1.04 var(--face);
+ margin:.22em auto .45em;text-transform:uppercase;letter-spacing:-.045em;position:relative;
+ text-shadow:0 3px #9c4bc8,0 6px #4b206b,0 7px 11px #190d37;z-index:1;transform:rotate(-3deg)}
+#gdVictory .gvScene{position:relative;height:min(36dvh,303px);min-height:0;flex-shrink:1;width:100%;display:grid;place-items:center;isolation:isolate}
+#gdVictory .gvScene::before,#gdVictory .gvScene::after{
+ content:"";position:absolute;height:93%;aspect-ratio:1;border:1px solid #f6c6fd88;border-radius:50%;z-index:-1}
+#gdVictory .gvScene::after{height:102%;border:2px dashed #ffde9945}
+#gdVictory .gvHalo{position:absolute;height:91%;aspect-ratio:1;border-radius:50%;border:3px solid #fcdbff;box-shadow:0 0 13px 3px #ff71f2,inset 0 0 30px #ac59e3;background:#30234b}
+#gdVictory[data-tier=perfect] .gvHalo,#gdVictory.gvLeader .gvHalo{box-shadow:0 0 21px #ffb34d,inset 0 0 28px #f18139;border-color:var(--sun)}
+#gdVictory .gvDancer{position:absolute;height:100%;aspect-ratio:1;mask-image:radial-gradient(circle,#000 53%,transparent 64%)}
+#gdVictory .gvDancer canvas{display:block}
+#gdVictory .gvChampion{display:flex;gap:6px;align-items:center;justify-content:center;position:absolute;bottom:-3%;padding:5px 14px;
+ transform:rotate(-3deg);border-radius:20px;color:#391938;font:900 12px/1.15 system-ui;text-transform:uppercase;letter-spacing:.04em;
+ background:linear-gradient(#fff5ac,#ffbc32);box-shadow:0 3px #ac5116,0 5px 14px #211236}
+#gdVictory svg{width:20px;height:20px;fill:currentColor}
+#gdVictory .gvNumbers{display:flex;align-items:baseline;justify-content:center;font:italic 950 clamp(64px,11.7dvh,110px)/1 var(--face);
+ font-variant-numeric:tabular-nums;letter-spacing:-.012em;white-space:nowrap;min-width:2.8em}
+#gdVictory .gvScore{color:var(--sun);display:inline-block;background:linear-gradient(#fffbd0 15%,#ffda49 48%,#ffad1e 92%);padding:0 .12em .09em 0;
+ background-clip:text;-webkit-text-fill-color:transparent;filter:drop-shadow(0 4px 0 #a44b1f) drop-shadow(0 3px 0 #591a50)}
+#gdVictory .gvUnit{font:bold italic .3em/1 system-ui;color:#e4d6ff;letter-spacing:-.055em;margin-left:-.05em}
+#gdVictory .gvPrize{display:flex;align-items:center;justify-content:center;gap:6px;min-height:21px;color:var(--ice);font-weight:750;font-size:clamp(13px,2dvh,17px);overflow-wrap:anywhere}
+#gdVictory .gvGold{color:#ffdf6b}
+#gdVictory .gvSilver svg{color:#def1ff}
+#gdVictory .gvTally{width:min(97%,345px);display:flex;align-items:center;justify-content:space-evenly;padding:clamp(6px,1.3dvh,14px) 0;
+ margin:clamp(7px,1.5dvh,16px) auto 0;border:1px solid #d8bcff4a;border-radius:18px;background:linear-gradient(#160f3099,#0e0924c4);
+ box-shadow:inset 0 1px #ffffff14;font-variant-numeric:tabular-nums}
+#gdVictory .gvMoney,#gdVictory .gvXp{flex:1;display:flex;gap:9px;align-items:center;justify-content:center}
+#gdVictory .gvMoney:not([hidden])+.gvXp{border-left:1px solid #d6b3ff50}
+#gdVictory .gvTally b{color:var(--sun);font-weight:900;font-size:clamp(18px,3dvh,25px);line-height:1.1}
+#gdVictory .gvTally span{display:block;color:#e0d5fc;font:700 12px/1.4 system-ui}
+#gdVictory .gvCoin{display:grid;place-items:center;width:32px;height:32px;border-radius:50%;border:2px solid #fff39f;background:linear-gradient(130deg,#fff07b,#f29413);box-shadow:inset 0 0 0 3px #dc7708,0 3px #b85b0a;transform:rotate(-13deg)}
+#gdVictory .gvCoin svg{color:#af5509;width:16px;height:16px}
+#gdVictory .gvXp{flex-direction:column;gap:5px}
+#gdVictory .gvXp>div:first-child{display:flex;align-items:baseline;gap:7px;flex-wrap:wrap;justify-content:center}
+#gdVictory .gvXp b,#gdVictory .gvLevelUp span{color:var(--aqua)}
+#gdVictory .gvMeter{width:76%;height:6px;border-radius:20px;background:#554371;overflow:hidden}
+#gdVictory .gvMeter div{height:100%;width:100%;background:var(--aqua);transform-origin:left;border-radius:20px}
+#gdVictory .gvFooter{width:min(100%,360px);min-height:110px;display:grid;align-items:center;margin-top:6px}
+#gdVictory button{touch-action:manipulation;min-height:44px;color:#f6efff;background:transparent;font:700 14px/1.2 system-ui;padding:8px 12px;margin:0;box-shadow:none}
+#gdVictory button:focus-visible{outline:2px solid #b1fff6;outline-offset:2px}
+#gdVictory #victorySkip{font-weight:650;color:#d4bce9;letter-spacing:.02em}
+#gdVictory #victorySkip span{font-size:21px;vertical-align:-1px;margin-left:5px}
+#gdVictory #victoryPlay{width:100%;min-height:50px;color:#211538;font-size:19px;letter-spacing:-.02em;font-weight:900;
+ background:linear-gradient(165deg,#ffe984,#ffc235);border:1px solid #fff0b0;box-shadow:0 4px #ae591d,0 7px 22px #0a042a80;border-radius:16px}
+#gdVictory .gvReady>div{margin-top:7px;display:flex;align-items:center;justify-content:space-around}
+#gdVictory .gvReady>div button{min-width:44%;font-size:clamp(12px,3.6vw,14px)}
+#gdVictory button:active{transform:translateY(2px)}
+#gdVictory .gvFx{pointer-events:none;position:absolute;inset:0;width:100%;height:100%;z-index:3}
+#gdVictory.gvDone .gvFx{display:none}
+#gdVictory .gvXp .gvUp{color:var(--aqua)}
+#gdVictory .gvTally .gvBalance{color:#f5deaa;font-size:11px;font-weight:700;line-height:1.2}
+#gdVictory #victorySkip:focus-visible{outline:none;text-decoration:underline;text-underline-offset:5px}
+#gdVictory .gvContent{position:relative}
+@media(orientation:portrait) and (min-height:720px){
+ #gdVictory .gvScene{margin-bottom:10px}
+}
+@media(max-width:340px) {
+ #gdVictory .gvTally b{font-size:17px}
+ #gdVictory .gvCoin{width:25px;height:25px}
+ #gdVictory .gvXp>div:first-child{gap:4px}
+}
+@media(max-height:690px){
+ #gdVictory .gvFooter{min-height:98px}
+ #gdVictory #victoryPlay{min-height:44px;font-size:17px}
+ #gdVictory .gvScene{height:min(31dvh,220px)}
+}
+@media(orientation:landscape) and (max-height:660px){
+ #gdVictory .gvBoard{grid-template-columns:47% 53%;grid-template-rows:100%;width:min(100%,885px)}
+ #gdVictory .gvHero{justify-content:center}
+ #gdVictory .gvScene{height:min(59dvh,275px)}
+ #gdVictory .gvChampion{font-size:10px;bottom:-6%;padding:4px 10px}
+ #gdVictory #gvTitle{font-size:clamp(20px,min(5.1vw,8.4dvh),40px);margin:6px auto}
+ #gdVictory .gvNumbers{font-size:clamp(46px,17dvh,90px)}
+ #gdVictory .gvTally{padding:6px 0;margin-top:7px}
+ #gdVictory .gvTally b{font-size:18px}
+ #gdVictory .gvTally span{font-size:11px}
+ #gdVictory .gvCoin{width:26px;height:26px}
+ #gdVictory .gvFooter{min-height:94px}
+ #gdVictory .gvEyebrow{letter-spacing:.05em}
+ #gdVictory .gvEyebrow i{width:10px}
+ #gdVictory .gvPrize{font-size:13px}
+}
+@media(max-height:315px),(max-width:310px){
+ #gdVictory{overflow-y:auto}
+ #gdVictory .gvBoard{height:auto}
+}
+@media(prefers-reduced-motion:no-preference){
+ #gdVictory .gvRays{animation:gvTurn 38s linear infinite}
+ #gdVictory .gvChampion,#gdVictory .gvReady,#gdVictory #gvTitle,#gdVictory .gvFinal{animation:gvPop .42s cubic-bezier(.19,1.55,.43,1)}
+ #gdVictory #gvTitle{animation-name:gvTitle}
+ #gdVictory .gvScene{animation:gvEntrance .5s ease-out}
+ #gdVictory .gvTally{animation:gvEntrance .27s ease-out}
+ #gdVictory:not(.gvDone) .gvScene::after{animation:gvSpin 18s linear infinite}
+ #gdVictory.gvDone .gvRays{animation-play-state:paused}
+ #moveAward[open] .moveStage::after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(65deg,transparent 30%,#ffd77057 45%,transparent 47%),linear-gradient(-65deg,transparent 30%,#ff7ada52 45%,transparent 47%);animation:gvBeam 1.65s ease-in-out infinite alternate}
+ @keyframes gvTurn{to{transform:translate(-50%,-50%) rotate(360deg)}}
+ @keyframes gvSpin{to{transform:rotate(-360deg)}}
+ @keyframes gvPop{from{scale:.73;opacity:.24}}
+ @keyframes gvTitle{from{transform:rotate(-11deg) scale(.4);opacity:.15}}
+ @keyframes gvEntrance{from{transform:translateY(10px);opacity:0}}
+ @keyframes gvBeam{from{opacity:.3;transform:scaleX(.7)}to{opacity:.85;transform:scaleX(1.35)}}
+}

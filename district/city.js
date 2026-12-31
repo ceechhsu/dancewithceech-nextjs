@@ -2712,6 +2712,7 @@ function recordRank(level,attempt,taps){
    refreshRank()
   }
  })
+ return job
 }
 topButton.onclick=()=>{
  if(box.open)return
@@ -3550,14 +3551,18 @@ function studioSession(group,charts){
    if(!attempt||attempt.i!==i||paused||signingOut||!canPlay(i))return
    const {career,rank}=attempt
    attempt=null
-   const won=score>=95,earned=won&&!cleared.has(i)&&count(group)===3
+   const won=score>=95,first=won&&!cleared.has(i),earned=first&&count(group)===3
    changeEnergy(-10)
    const stars=commitLesson(i,won,score)
-   recordRank(i,rank,taps)
+   const ranking=recordRank(i,rank,taps)
    finishCareer(career,taps)
    const review=lessonFeedback(reviewData.hits,{...reviewData,stars,unlock:earned})
-   studioReaction(ctx,review,won)
-   if(earned){
+   if(won&&window.GrooveVictory){
+    welcomeFit(model,wearingGift());dress(saved)
+    celebrateWin({...reviewData,stars,level:i,coins:first?25:0,ranking,
+     nextLevel:reviewData.next?i+2:null,unlockDance:earned?group+3:null},ctx,()=>studioReaction(ctx,review,false))
+   }else studioReaction(ctx,review,won)
+   if(earned&&!window.GrooveVictory){
     welcomeFit(model,wearingGift());dress(saved);celebrationStart=time
     moveAward(group+3)
    }
@@ -5694,6 +5699,29 @@ function clip(ctx,key){
  }))
  return clips.get(key)
 }
+// Both scored studio formats and battles use the same presentation. The
+// original buttons still own stamina, progression, tour and rematch behavior.
+function celebrateWin(opts,ctx,voice){
+ const id=run,hand=opts.twoHands
+ const play=$(hand?'hsAgain':'go'),levels=$(hand?'hsLevels':'back')
+ celebrationStart=time;celebrate=true
+ const finish=action=>{
+  if(run!==id||!box.open||!play?.isConnected)return
+  if(opts.unlockDance!=null){moveAward(opts.unlockDance);return}
+  if(action==='play')play.click()
+  else if(action==='levels')levels?.click()
+  else play.focus({preventScroll:true})
+ }
+ try{
+  window.GrooveVictory.play({...opts,run:id,box,avatar:view.domElement,
+   studioName:studioNames[studio],newMove:danceNames[opts.unlockDance],wallet:coins(),unlimited:unlimitedCoins,
+   ctx:sound?ctx:null,receipt:careerFeedback,voice,finish})
+ }catch{
+  window.GrooveVictory.cancel()
+  if(!hand)$('mini')?.append(view.domElement)
+  voice();finish('review')
+ }
+}
 let celebrationStart=0,celebrate=false
 function moveAward(id){
  const panel=document.createElement('dialog')
@@ -5737,11 +5765,18 @@ function sparkle(el,n){
  }
 }
 function danceResult(){
- const node=document.querySelector('#moveAward .moveSpot')||$('mini'),w=node.clientWidth,h=node.clientHeight
+ const stage=document.querySelector('#gdVictory[open] .gvDancer')
+ const node=stage||document.querySelector('#moveAward .moveSpot')||$('mini')
+ if(!node)return
+ const w=node.clientWidth,h=node.clientHeight
  if(!w||!h)return
  if(view.domElement.style.width!==w+'px'||view.domElement.style.height!==h+'px')view.setSize(w,h)
  const t=Math.min(2.3,Math.max(0,time-celebrationStart)),motion=!matchMedia('(prefers-reduced-motion: reduce)').matches
  glass.aspect=w/h;glass.position.set(0,1.42,Math.max(5.35,4.6*h/w)*Math.max(1,model.base.scale.y));glass.lookAt(0,1.33,0);glass.updateProjectionMatrix()
+ if(stage){
+  glass.position.set(0,1.45,5.46*Math.max(1,model.base.scale.y))
+  glass.lookAt(0,1.48,0);glass.updateProjectionMatrix()
+ }
  model.base.rotation.y=0
  if(node.dataset.move!==undefined){
   const id=Number(node.dataset.move)
@@ -5753,11 +5788,11 @@ function danceResult(){
   return
  }
  performMove(model,activeDance(state),motion?(time-celebrationStart)*1.65:.5)
- if(motion&&celebrate){
+ if(motion&&celebrate&&(!stage||t<1.35)){
  const hop=Math.abs(Math.sin(t*pi*2))*Math.max(0,1-t/2)
  model.base.position.y=hop*.29;model.body.rotation.z=.13*Math.sin(t*9)
  for(const {arm,i} of model.limbs)arm.rotation.z=i*(2.36+hop*.37)
- }else if(motion)model.body.rotation.x=.22*Math.sin(Math.min(2,t)*pi*2)
+ }else if(motion&&!celebrate)model.body.rotation.x=.22*Math.sin(Math.min(2,t)*pi*2)
  view.render(mirror,glass);model.base.position.y=0;model.body.rotation.x=0
 }
 function battleFeedback(hits,opts){
@@ -5856,7 +5891,8 @@ function showReview(times,hits,beat,opts){
  bit.style.left=Math.random()*100+'%';bit.style.background=[mint,gold,pink,cream][i%4];layer.append(bit)
  bit.animate([{transform:'translateY(-20px)'},{transform:'translateY('+distance+'px) rotate(540deg)',opacity:0}],{duration:1200+Math.random()*850,delay:Math.random()*350,fill:'both'}).onfinish=()=>bit.remove()
  }}
- burst()
+ opts.victory=won&&!sample&&!!window.GrooveVictory
+ if(!opts.victory)burst()
  let busy=false,reaction=null
  function stop(){quiet();busy=false;feedback.textContent='🔊 Replay feedback'}
  async function speak(full=false){
@@ -5901,14 +5937,15 @@ function showReview(times,hits,beat,opts){
  }catch(e){if(token===playback){stop();feedback.textContent='🔊 Retry feedback'}}
  }
  feedback.onclick=()=>busy?stop():speak()
- if(sound&&!sample)speak(true)
+ if(sound&&!sample&&!opts.victory)speak(true)
  if(sample){
  const replay=document.createElement('button');replay.textContent='Play example'
  replay.onclick=()=>speak(true)
  actions.prepend(replay)
  }
  box.scrollTop=0
- if(opts.unlockDance!=null)moveAward(opts.unlockDance)
+ if(opts.victory)celebrateWin(opts,ac,()=>{if(sound)speak()})
+ else if(opts.unlockDance!=null)moveAward(opts.unlockDance)
 }
 function resultExample(which){
  if(box.open)return
@@ -6051,6 +6088,7 @@ async function lesson(i,opponent=0,tempo,duel=null,legend=null,guided=false){
    return
   }
  }
+ if(sound)globalThis.GrooveVictory?.warm(audio)
  if(!legend&&!rookie&&!ghost)activity?.count(opponent?'battle'+opponent:'start'+i)
  box.classList.add('stage')
  box.innerHTML='<div class=readout><small>'+moves[studio]+' · Level '+(i+1)+'</small><h2 id=cue>Listen</h2><div id=meter>'+'<i></i>'.repeat(times.length)+'</div></div><button id=quit aria-label="Leave lesson">×</button><div id=lane><div id=line></div></div><div id=feet>Step right</div><p id=feedback>Tap when notes reach the line</p><button class=gold id=tap>Tap · Space</button>'
@@ -6204,7 +6242,7 @@ async function lesson(i,opponent=0,tempo,duel=null,legend=null,guided=false){
   box.querySelector('small').textContent=replayTitle+' · '+name
   $('back').textContent='Ghost battles'
   $('back').onclick=()=>{box.close();openCareer('ghosts')}
-  showReview(times,hits,beat,{pts,opponent:duel.house?'Daily score':'Recorded score',cpu:target,won,seriesTitle:pts===target?'Tie game':won?'You beat the ghost!':'Keep going!'})
+  showReview(times,hits,beat,{pts,opponent:duel.house?'Daily score':'Recorded score',cpu:target,won,ghost:true,coins:won?25:0,seriesTitle:pts===target?'Tie game':won?'You beat the ghost!':'Keep going!'})
   return
  }
  if(duel){
@@ -6232,9 +6270,9 @@ async function lesson(i,opponent=0,tempo,duel=null,legend=null,guided=false){
   $('back').hidden=true
   box.querySelector('small').textContent=special?name+' · Street battle':exhibits[legend.k].name+' · Daily battle'
  }
- showReview(times,hits,beat,{pts,opponent:name,cpu,won:pts>cpu,rivalId:legend?null:opponent,unlockDance})
+ showReview(times,hits,beat,{pts,opponent:name,cpu,won:pts>cpu,coins:pts>cpu?25:0,rivalId:legend?null:opponent,unlockDance})
  return}
- recordRank(i,rankingAttempt,acceptedTaps)
+ const ranking=recordRank(i,rankingAttempt,acceptedTaps)
  const won=canPlayLesson(i)&&pts>=pass,first=won&&!cleared.has(i),newPass=won&&!cleared.has(i)&&count(studio)===3
  const stars=commitLesson(i,won,pts)
  const route=advance(i,won,newPass,cleared,studioNames.length)
@@ -6244,7 +6282,7 @@ async function lesson(i,opponent=0,tempo,duel=null,legend=null,guided=false){
  const unlock=newPass?(onward?studioNames[route.travelTo]+' Studio unlocked! Let’s head over.':'All six studios complete!'):''
  const prompt=onward?'Let’s head over to '+studioNames[route.travelTo]+' Studio!':route.finished?'All six studios complete!':'Let’s try Level '+(route.target+1)+'!'
  popup(moves[studio]+' · '+name,won?'Passed!':'Try again',(first?'+25 Groove Coins · ':'')+(newPass?'Outfit earned · ':'')+count(studio)+'/4 cleared',route.label,proceed)
- showReview(times,hits,beat,{pts,pass,won,stars,guided,unlockDance:newPass?studio:null,next:!guided&&route.target!=null,unlock,prompt:guided?'Next, pick your look for the practice battle.':prompt,travelTo:route.travelTo,finished:route.finished})
+ showReview(times,hits,beat,{pts,pass,won,stars,guided,level:i,ranking,coins:first?25:0,nextLevel:!guided&&route.target!=null?route.target+1:null,unlockDance:newPass?studio:null,next:!guided&&route.target!=null,unlock,prompt:guided?'Next, pick your look for the practice battle.':prompt,travelTo:route.travelTo,finished:route.finished})
  if(guided){tour.review('avatar');return}
  $('back').textContent=onward?'Explore on My Own':'Levels'
  $('back').onclick=onward?explore:lessons;return}
@@ -6298,6 +6336,7 @@ document.addEventListener('visibilitychange',streetMusic)
 window.addEventListener('pagehide',()=>streetAudio.pause())
 
 function resetLessonDialog(){
+ globalThis.GrooveVictory?.cancel()
  handSession?.dispose();handSession=null
  delete box.dataset.browsing
  quiet();box.classList.remove('results','closet');endStage()
@@ -6505,7 +6544,7 @@ function loop(){
  if(paused)return
  let dt=Math.min(.05,clock.getDelta());time+=dt
  for(const effect of welcomeEffects.values())effect.frame(motionSafe.matches?0:time)
- if(box.open&&(box.classList.contains("results")||$('moveAward')?.open)){danceResult();requestAnimationFrame(loop);return}
+ if(box.open&&(box.classList.contains("results")||$('gdVictory')?.open||$('moveAward')?.open)){danceResult();requestAnimationFrame(loop);return}
  // While practicing, skip offscreen city movement, projections and NPC animations.
  if(danceClock&&box.classList.contains('handStage')){
   // Keep the lanes on every display frame. Limit the background avatar to
@@ -7422,6 +7461,11 @@ function socialUpdate(data){
  if(!roundData)box.querySelector('p').append(document.createElement('br'),record)
  if(!final){$('back').textContent='End battle';$('back').onclick=()=>{sendSocial('cancel');panel='';box.close()}}
  if(roundData)showReview(...roundData,{pts:d.last,opponent:opponentName,record,cpu:d.otherLast,won,seriesTitle:headline,betweenRounds:!final})
+ else if(won&&window.GrooveVictory){
+  // A resumed match has a score but no local taps to review.
+  welcomeFit(model,wearingGift());dress(saved)
+  celebrateWin({pts:d.last,opponent:opponentName,cpu:d.otherLast,betweenRounds:!final},ac,()=>{})
+ }
  roundData=null
  return
  }
@@ -7656,9 +7700,10 @@ function beginCareer(chart){
 }
 function finishCareer(round,taps){
  const roundId=run
- const note=text=>{
+ const note=(text,receipt={})=>{
   if(run!==roundId)return
-  careerFeedback={roundId,text}
+  careerFeedback={roundId,text,...receipt}
+  globalThis.GrooveVictory?.update(careerFeedback)
   const target=$('careerResult')
   if(target){target.textContent=text;target.hidden=false}
   else if(!box.open&&!danceClock)toast(text)
@@ -7679,7 +7724,8 @@ function finishCareer(round,taps){
   if(round.allowShare&&after.ghosts.some(g=>g.own))lines.push('Ghost shared')
   if(added>0)lines.push(walletLabel()+' available')
   if(!lines.length)lines.push('Level '+rank.level+' · '+after.xp+' XP')
-  note(lines.join(' · '))
+  note(lines.join(' · '),{earned:Math.max(0,earned),added:Math.max(0,added),total:after.xp,
+   level:rank.level,up:before&&rank.level>rankFor(before.xp).level})
  })().catch(()=>note('XP update unavailable · Check Missions'))
 }
 function tagRank(tag,xp){

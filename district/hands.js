@@ -278,6 +278,7 @@ export function openStudio(api){
     return menu(status||'This lesson isn’t available yet.')
    }
   }
+  if(integrated&&api.sound)globalThis.GrooveVictory?.warm(ctx)
   base=ctx.currentTime+.25+lead*beat
   demo.dataset.ready='yes'
   if(music){

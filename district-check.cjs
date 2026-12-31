@@ -18,10 +18,17 @@ const from=()=>{
  return {data:row?{revision:row.revision}:files[id]}
  }}
 }
-let rpcArgs,dailyCalls=0,missingTable,careerRun
+let rpcArgs,dailyCalls=0,missingTable,careerRun,leaderActor
 const welcomeCalls=[]
 const studioClient=()=>({
  from(name){
+  if(name==='groove_studio_top'&&leaderActor){
+   return {select(){return this},eq(){return this},order(){return this},limit(){return this},
+    async maybeSingle(){
+     if(leaderActor==='unavailable')throw Error('Offline')
+     return {data:{actor:leaderActor==='self'?rpcArgs.who:'other',score:rpcArgs.points}}
+    }}
+  }
   if(name!=='groove_duels')return {...from(),limit:()=>({error:name===missingTable})}
   return {select(){return this},eq(){return this},async maybeSingle(){
    return {data:{a:require('crypto').createHash('sha256').update(testKey+tab).digest('hex'),seed:0,round_bars:4,expires:new Date(Date.now()+120000).toISOString()}}
@@ -42,6 +49,7 @@ const studioClient=()=>({
   // The old function returns null for level 36 even though both tables exist.
   if(missingTable==='groove_studio_board'&&args.op==='read'&&args.lvl===35)return {data:null}
   rpcArgs=args
+  if(leaderActor&&args.op==='finish')return {data:[{score:args.points,name:'Guest0001',level:args.lvl+1}]}
   return {data:args.op==='start'?true:[]}
  }
  if(_==='groove_welcome'){
@@ -240,6 +248,16 @@ assert.equal((await req(finishRun,'guest/ranking')).status,200)
 assert.equal(rpcArgs.points,25)
 assert.equal(rpcArgs.duration_ms,Math.floor(16*60000/(hasPack?studioTracks[0].bpm:92)))
 assert.equal((await req({...finishRun,taps:[0,0]},'guest/ranking')).status,400)
+// Only the top actor gets the crown. Ties, duplicate names and a failed
+// optional lookup must not change a posted score or expose an identifier.
+for(leaderActor of ['self','other','unavailable']){
+ assert.deepEqual(await (await req(finishRun,'guest/ranking')).json(),
+  [{name:'Guest0001',level:1,score:25,...(leaderActor==='self'?{firstPlace:true}:{})}])
+}
+leaderActor=undefined
+for(const asset of ['victory.js','victory.css',...['roar','tally','coin','jackpot'].map(key=>'music/victory-'+key+'.mp3')]){
+ assert.equal((await req(undefined,'guest/'+asset)).status,200,asset)
+}
 const beat={visit:tab,visitor:tab,previous:null,bucket:tab,seq:1,ms:30000,counters:{start0:1}}
 assert.equal((await req(undefined,'guest/activity.js')).status,200)
 assert.equal((await req(beat,'activity')).status,401)
