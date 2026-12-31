@@ -18,7 +18,7 @@ export async function loadGrooveReport(params:{days?:string;end?:string}){
  const rows:Activity[]=[]
  for(;;){
    const {data,error}=await db.from('groove_activity')
-    .select('started,updated,person,visit,guest,label,active_ms,converted,counters')
+    .select('started,updated,person,visit,guest,label,active_ms,converted,counters,country_code,region,city')
     .gte('started',shift(today,-59)+'T00:00:00Z').lte('started',now)
     .order('started').order('segment').range(rows.length,rows.length+499)
    if(error||!data)throw Error('Activity unavailable')

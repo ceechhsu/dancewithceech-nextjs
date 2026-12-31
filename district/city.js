@@ -7559,6 +7559,7 @@ async function pulse(){
  const data=await res.json()
  if(seq!==sequence||areaNow()!==area||area==='leave')return
  if(action&&action===queue){queue=null;if(action.cmd==='wave'||action.cmd==='reply'){ownWave=time+2.3;toast('👋 Wave sent')}}
+ if(guest&&data.guestName)activity?.named?.()
  if(guest&&data.guestName&&data.guestName!==myName){
   myName=data.guestName
   sessionStorage.setItem(guestNameKey,myName)

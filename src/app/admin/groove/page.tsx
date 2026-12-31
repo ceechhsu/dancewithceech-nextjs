@@ -7,12 +7,11 @@ import { loadGrooveReport } from '@/lib/owner-dashboard/groove-server'
 import { shift,type GrooveReport } from '@/lib/owner-dashboard/groove'
 import base from '@/components/owner-dashboard/Dashboard.module.css'
 import s from './groove.module.css'
-import Players from './Players'
+import PlayerGeography from './PlayerGeography'
+import { playTime as time,shortDate as short } from './locations'
 
 export const dynamic='force-dynamic'
 export const metadata={title:'Groove District Analytics | Dance With Ceech',robots:{index:false,follow:false}}
-const short=(day:string)=>new Date(day+'T12:00Z').toLocaleDateString('en-US',{timeZone:'UTC',month:'short',day:'numeric'})
-const time=(n:number)=>n>=3600000?Math.floor(n/3600000)+'h '+Math.floor(n/60000%60)+'m':n>=60000?Math.floor(n/60000)+'m '+Math.floor(n/1000%60)+'s':Math.floor(n/1000)+'s'
 const pct=(num:number,den:number)=>den?Math.round(num*100/den)+'%':'—'
 const hour=(h:number)=>(h%12||12)+(h<12?' AM':' PM')
 const link=(day:string)=>'/admin/groove?end='+day
@@ -53,7 +52,7 @@ function Report({report:r,preview,now}:{report:GrooveReport;preview:boolean;now:
   <div className={s.scroll}><table><thead><tr>{['Date','Guests','Signed in','Sessions','Avg. play','Total play'].map(x=><th key={x}>{x}</th>)}</tr></thead>
    <tbody>{[...r.daily].reverse().map(d=><tr key={d.day}><td><a href={link(d.day)}>{short(d.day)} ↗</a></td><td>{d.guests}</td><td>{d.accounts}</td><td>{d.sessions}</td><td>{time(d.avg)}</td><td>{time(d.ms)}</td></tr>)}</tbody></table></div>
   </section>
-  <Players rows={r.people.map(p=>({...p,play:time(p.ms),last:new Date(p.last).toLocaleString('en-US',{timeZone:'America/Los_Angeles',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}))}/>
+  <PlayerGeography key={r.first+r.end} days={days} places={r.geography} rows={r.people.map(p=>({...p,play:time(p.ms),last:new Date(p.last).toLocaleString('en-US',{timeZone:'America/Los_Angeles',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}))}/>
   <div className={s.two}>
    <Ranking title="Most visited studios" rows={r.studios} unit="Studio entries"/>
    <Ranking title="Battle opponents" rows={r.opponents} unit="Rounds started per player, including rematches"/>

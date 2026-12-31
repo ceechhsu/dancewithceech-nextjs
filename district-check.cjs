@@ -67,7 +67,8 @@ const studioClient=()=>({
 const tab='11111111-1111-4111-8111-111111111111'
 let testKey
 const crypto=require('node:crypto')
-const app=load('app/groove/[[...file]]/route',{'node:crypto':{...crypto,createHash(...args){
+const app=load('app/groove/[[...file]]/route',{
+ '@/lib/groove-geolocation':load('lib/groove-geolocation'),'node:crypto':{...crypto,createHash(...args){
  const hash=crypto.createHash(...args)
  return {update(value){return value==='approved@example.org'?{digest:()=>fs.readFileSync('src/app/groove/[[...file]]/route.ts','utf8').match(/invited=new Set\(\['([a-f0-9]+)'/)[1]}:hash.update(value)}}
 }},'@/lib/groove-store':{storeStatus:async()=>({rare:[]}),openCheckout:async()=>null},'@/lib/groove-score':scoring,'@/lib/groove-career':load('lib/groove-career',{'@/lib/groove-score':scoring}),'@/lib/groove-login':load('lib/groove-login'),'@/auth':{auth:async()=>({user})},'@/lib/owner-dashboard/access':access,'@/lib/district':{empty,valid,purchaseTotal},'@/lib/beatfirst-engagement-config':{productionDatabaseHost:'prod.example.org',beatFirstStudioEnabled:()=>true,isBeatFirstStaging:()=>true,beatFirstStagingDatabase:()=>({url:'https://rpqzxwqylxoewhckcknp.supabase.co'})},'@/lib/beatfirst-studio-store':{studioClient,resolveStudioDatabaseConfig:()=>({url:'https://prod.example.org'})}})

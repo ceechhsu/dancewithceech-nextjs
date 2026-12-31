@@ -1,4 +1,5 @@
 import {openCheckout,storeStatus} from '@/lib/groove-store'
+import {activityGeography} from '@/lib/groove-geolocation'
 import {guestLogin} from '@/lib/groove-login'
 import {auth} from '@/auth'
 import {ownerAccess} from '@/lib/owner-dashboard/access'
@@ -278,9 +279,10 @@ async function handle(req:Request,ctx:Context){
    if((!/^(?:(?:start|fail|pass)(?:[0-9]|[12][0-9]|3[0-5])|studio[0-8]|shop[0-3]|buy(?:[0-9]|10|V2_(?:[7-9]|1[0-9]|2[0-3])|V3_9)|(?:battle|round)[1-5])$/.test(key))||
     typeof n!=='number'||!Number.isInteger(n)||n<1||n>10000||(key.startsWith('buy')&&(guestMeet||n!==1)))return error(400)
   }
-  const {error:failure}=await studioClient().rpc('groove_track',{who:id,device:token,
+  const {error:failure}=await studioClient().rpc('groove_track_geo',{who:id,device:token,
    visitor:guestMeet?createHash('sha256').update('district-visitor:'+visitor).digest('hex'):null,
-   session_key:visit,bucket,sequence_no:seq,elapsed:ms,stats:counters,previous_guest:previous})
+   session_key:visit,bucket,sequence_no:seq,elapsed:ms,stats:counters,previous_guest:previous,
+   ...await activityGeography(req.headers,bucket,payload.locationReceipt)})
   return error(failure?503:204)
  }
  if(legends){

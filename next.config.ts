@@ -146,6 +146,14 @@ const nextConfig: NextConfig = {
         source: "/:path*",
         headers: securityHeaders,
       },
+      // Permit only Groove District to collect a coarse location directly
+      // from this project's Vercel endpoint when Cloudflare fronts the site.
+      ...(process.env.VERCEL_ENV === 'production' ? [{
+        source: '/groove/:path*',
+        headers: [{key:'Content-Security-Policy',value:DEFAULT_CONTENT_SECURITY_POLICY.replace(
+          "connect-src 'self'", "connect-src 'self' https://dancewithceech-nextjs.vercel.app/api/groove/location"
+        )}],
+      }] : []),
       {
         source: "/",
         headers: homepageCacheHeaders,

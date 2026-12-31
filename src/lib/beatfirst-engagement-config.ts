@@ -59,7 +59,7 @@ export function beatFirstAccountsEnabled(environment: Environment = process.env)
 }
 
 export function beatFirstStagingPathAllowed(pathname: string, accountsEnabled: boolean) {
-  if (pathname === '/beat-first' || pathname.startsWith('/beatfirst-v2/') ||
+  if (pathname === '/privacy' || pathname === '/beat-first' || pathname.startsWith('/beatfirst-v2/') ||
       pathname === '/favicon.ico' || pathname === '/favicon.png' || pathname === '/logo-mark.png' ||
       pathname === '/_next/image' || pathname.startsWith('/_next/static/') || pathname.startsWith('/images/')) return true
   return accountsEnabled && (pathname.startsWith('/api/auth/') || pathname === '/auth/retry' ||

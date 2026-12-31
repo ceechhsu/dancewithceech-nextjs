@@ -27,14 +27,41 @@ window.startDistrictActivity = function ({guest, ownerKey, headers, stopped}) {
   let last = performance.now(), input = last, visible = !document.hidden
   let hour = Math.floor(Date.now()/3600000), bucket = uuid(), seq = 0, ms = 0, counters = {}
   let dirty = visible, ended = false
+  let locationReceipt, guestNamed = false, retryLocationAt = Infinity
+  // Never wait for location to start play or to record a visit. The first
+  // verified response can fill the original segment without adding time twice.
+  async function locate(segment, retry) {
+    if (!['https://dancewithceech.com','https://www.dancewithceech.com'].includes(window.location?.origin)) return
+    try {
+      const res = await fetch('https://dancewithceech-nextjs.vercel.app/api/groove/location', {
+        method:'POST', credentials:'omit', redirect:'error', referrerPolicy:'no-referrer',
+        body:segment, signal:AbortSignal.timeout(5000)
+      })
+      if (res.status >= 500) throw Error()
+      if (res.status !== 200) return
+      const value = await res.text()
+      if (ended || stopped() || bucket !== segment || !value || value.length > 1500) return
+      locationReceipt = value
+      dirty = true
+      flush()
+    } catch {
+      // Retry once on a later heartbeat after a temporary network failure.
+      if (!retry && !ended && segment === bucket) retryLocationAt = performance.now()+15000
+    }
+  }
   function send() {
     if (!dirty || ended) return
     dirty = false
-    const body = JSON.stringify({ownerKey, visit, visitor, previous, bucket, seq: ++seq, ms: Math.min(3600000, Math.floor(ms)), counters})
-    const sent = bucket, n = seq
+    const body = JSON.stringify({ownerKey, visit, visitor, previous, bucket, locationReceipt, seq: ++seq, ms: Math.min(3600000, Math.floor(ms)), counters})
+    const sent = bucket, n = seq, proof = locationReceipt
+    if (n === 1 || performance.now() >= retryLocationAt) {
+      retryLocationAt = Infinity
+      void locate(sent, n !== 1)
+    }
     fetch(endpoint, {method:'POST', headers, body, keepalive:true}).then(res => {
       if (!res.ok) throw Error()
       previous = null
+      if (proof && sent === bucket && proof === locationReceipt) locationReceipt = undefined
     }).catch(() => { if (sent === bucket && n === seq) dirty = true })
   }
   function advance() {
@@ -47,6 +74,7 @@ window.startDistrictActivity = function ({guest, ownerKey, headers, stopped}) {
     if (next !== hour) {
       send()
       hour = next; bucket = uuid(); seq = 0; ms = tail; counters = {}; dirty = tail>0
+      locationReceipt = undefined
     }
     last = now
   }
@@ -69,6 +97,12 @@ window.startDistrictActivity = function ({guest, ownerKey, headers, stopped}) {
   const timer = setInterval(flush,30000)
   send()
   return {
+    named() {
+      if (!guest || guestNamed || ended) return
+      guestNamed = true
+      dirty = true
+      flush()
+    },
     count(key) {
       if (ended || stopped()) return
       advance()
