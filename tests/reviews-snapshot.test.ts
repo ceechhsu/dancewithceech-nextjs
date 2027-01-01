@@ -6,9 +6,9 @@ test('review totals remain available without network access or provider credenti
   const fetchMock = t.mock.method(globalThis, 'fetch', () => { throw new Error('Review summaries must not call a provider'); });
   const summary = await getReviewSummary();
   assert.deepEqual(summary, {
-    google: { rating: 5, reviewCount: 62 },
+    google: { rating: 5, reviewCount: 67 },
     yelp: { rating: 5, reviewCount: 29 },
   });
-  assert.equal(formatReviewProof(summary), '5.0 on Yelp from 29 reviews. 5.0 on Google from 62 reviews. All earned, all from real students.');
+  assert.equal(formatReviewProof(summary), '5.0 on Yelp from 29 reviews. 5.0 on Google from 67 reviews. All earned, all from real students.');
   assert.equal(fetchMock.mock.callCount(), 0);
 });

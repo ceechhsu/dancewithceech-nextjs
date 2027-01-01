@@ -32,8 +32,8 @@ test('shared and homepage footers use the official spaced business name', () => 
   }
 });
 
-test('review summary reflects the verified December 1 Google snapshot', () => {
-  assert.match(read('src/lib/reviews.ts'), /google: \{ rating: 5, reviewCount: 62 \}/);
+test('review summary reflects the verified January 1 Google snapshot', () => {
+  assert.match(read('src/lib/reviews.ts'), /google: \{ rating: 5, reviewCount: 67 \}/);
 });
 
 test('legacy courses keep their intentional older YouTube channel links', () => {

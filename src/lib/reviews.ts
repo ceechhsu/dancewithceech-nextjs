@@ -11,9 +11,9 @@ export type ReviewSummary = {
 };
 
 const reviewSnapshot: ReviewSummary = {
-  // Verified on the public Google and Yelp business pages on December 1, 2026.
+  // Verified on the public Google and Yelp business pages on January 1, 2027.
   // Maintained by the monthly review check; no provider API is called by the site.
-  google: { rating: 5, reviewCount: 62 },
+  google: { rating: 5, reviewCount: 67 },
   yelp: { rating: 5, reviewCount: 29 },
 };
 
