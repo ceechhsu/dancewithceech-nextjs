@@ -444,6 +444,7 @@ function create(options){
  window.addEventListener('pageshow',wake)
  sync()
  return {open,update,refresh:sync,stopWatch,
+  districtTime:()=>data?now():Date.now(),
   get watching(){return watch},get viewpoint(){return watch?audienceView:null},get active(){return show?.active},get mc(){return scene.mc},
   hit:ray=>!watch&&scene.hitMC(ray),bodies:()=>scene.bodies(),hush:()=>stageAudio.hush(),
   get honors(){return wearing?claim():0},

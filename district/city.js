@@ -179,7 +179,7 @@ async function openGuest(){
 async function start(){
  if(guest)await openGuest()
  const tourEnabled=!!document.querySelector?.('meta[name="groove-tour"]')
- let tour=null,spotlight=null
+ let tour=null,spotlight=null,theater=null,theaterFacade=null
  // Only new dancers start in the basics. Old saves and NPCs keep their original numeric clothing IDs.
  const basics={hat:1,outfit:22,bottom:5,shoes:8,chain:0,kitTone:0}
  const starterStyle={look:0,skin:2,height:1,build:1,heightInches:72,weightLb:165,hair:0,hairTone:0,face:0,baseKit:1,...basics}
@@ -291,6 +291,7 @@ async function start(){
   handSession?.dispose()
   tour?.silence()
   spotlight?.hush()
+  theater?.close()
   clearTimeout(nextPoll)
   window.onkeydown=null
   tap=null
@@ -679,7 +680,8 @@ for(const [x0,x1,z0,z1] of outerLots)blocks.push({x0:x0-.63,x1:x1+.63,z0:z0-.65,
 const landmarks=extendedStudios?[
  {name:'Pulse Circle',x:53,z:40.5},
  {name:'Groove Park',x:6.5,z:54},
- {name:'Sunset Stage',x:15.5,z:73}
+ {name:'Sunset Stage',x:15.5,z:73},
+ {name:'Dance Theater',x:-8.5,z:30.3}
 ]:[]
 const gardens=[]
 const barriers=blocks.slice()
@@ -839,6 +841,7 @@ async function loadTown(){
    blocks[slot].meshes.push(mesh)
    const tenant=westStudios.find(b=>b.slot===slot)
    if(tenant)dressStudio(mesh,tenant)
+   if(extendedStudios&&slot===6)theaterFacade=window.GrooveTheaterScene?.(T,mesh)
   }
  }
  return function showTown(practice=false){
@@ -2846,7 +2849,7 @@ function interact(i,teach=false,refreshed=false){
  popup('Street battle · 15 stamina · '+tempoLabel(tempo),'You vs. '+name,'Listen to the rhythm. After 5, 6, 7, 8, repeat the pattern for four bars.','Start battle',()=>lesson(0,i,tempo))
  if(song)box.querySelector('p').prepend(['♫ Today',song.title,song.artist].filter(Boolean).join(' · '),document.createElement('br'))
 }
-act.onclick=()=>near===-4?spotlight?.open():near===-3?tour?.help():near===-2?challengeDeal():near===-1?challengeFlux():inHall&&near===null?readExhibit(0):interact(near)
+act.onclick=()=>near===-5?theater?.open():near===-4?spotlight?.open():near===-3?tour?.help():near===-2?challengeDeal():near===-1?challengeFlux():inHall&&near===null?readExhibit(0):interact(near)
 const player=new Audio()
 player.loop=true
 const clubClassics=[
@@ -3267,13 +3270,14 @@ function districtMap(origin){
   fountain:'M12 16V5M12 11Q8 1 3 7M12 11q4-10 9-4M5 11q5-1 7 6M19 11q-5-1-7 6 M3 17h18l-4 4H7Z',
   tree:'M12 2 5 11h3l-5 6h18l-5-6h3ZM12 17v5',
   stage:'M2 12h4l3-8 5 16 3-8h5',
+  theater:'M2 4h20v16H2Z M2 9h20 M2 15h20 M7 4v5 M12 4v5 M17 4v5 M7 15v5 M12 15v5 M17 15v5',
   lock:'M6 10h12v10H6Z M8 10V7a4 4 0 0 1 8 0v3',
   check:'M4 12l5 5L20 6'
  }
  const icon=id=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="'+icons[id]+'"/></svg>'
- const glyphs=['record','mirror','cafe','top','shoe','hat','pants','hall','fountain','tree','stage']
+ const glyphs=['record','mirror','cafe','top','shoe','hat','pants','hall','fountain','tree','stage','theater']
  const labels=[...names,...landmarks.map(p=>p.name)]
- const other=['Vinyl listening station','Appearance and wardrobe','Free fruit bowl · +40 stamina','Tops and jackets','Shoes','Hats','Pants and shorts','Six crew galleries · Under construction','Roundabout fountain','Garden paths','MC Hype · Top 3 on the hour']
+ const other=['Vinyl listening station','Appearance and wardrobe','Free fruit bowl · +40 stamina','Tops and jackets','Shoes','Hats','Pants and shorts','Six crew galleries · Under construction','Roundabout fountain','Garden paths','MC Hype · Top 3 on the hour','Free screenings · Market Street']
  const category=j=>j<clubStop?0:j>=editStop&&j<hallStop?1:2
  const first=studioNames.findIndex((_,j)=>count(j)<4)
  const current=inHall?hallStop:room?club?clubStop:studio:goalStudio??(first===-1?xs.length:first)
@@ -3344,7 +3348,7 @@ function districtMap(origin){
    control.classList.toggle('routeLocked',locked)
    control.setAttribute('aria-label',title+(locked?' locked':done?' cleared':''))
   }
-  const slot=j>=xs.length&&isStudio?westStudios[j-xs.length].slot:j===hallStop?7:j===hallStop-1?8:j>=marketStart&&j<hallStop?j-marketStart+1:null
+  const slot=j>=xs.length&&isStudio?westStudios[j-xs.length].slot:j===hallStop+4?6:j===hallStop?7:j===hallStop-1?8:j>=marketStart&&j<hallStop?j-marketStart+1:null
   const building=slot==null?null:blocks[slot]
   // Offset the mirror label along Market Street to clear the café marker.
   // Navigation still uses the actual storefront coordinates.
@@ -3385,6 +3389,7 @@ function districtMap(origin){
   moving('B','Backpack Kid',mint,fluxVisit,challengeFlux)
   moving('D','Dead Fool','#ff949e',dealVisit,challengeDeal)
  }
+ if(theater)extra(2,'▶','Showtimes<small>Dance Theater</small>',()=>theater.open(true))
  if(spotlight)extra(2,'♫','Ask MC Hype<small>Sunset Stage Spotlight</small>',()=>spotlight.open())
  if(tour)extra(2,'?','Ask Jazzy',()=>tour.help())
  if(visits&&!room)for(const {crew} of walkers)extra(2,'★',tributeNames[crew],()=>visitBattle(crew))
@@ -3410,6 +3415,7 @@ function districtMap(origin){
   go.textContent=locked?'Find next lesson':k===clubStop&&club?'Return to club':'Take Me There'
   go.onclick=()=>{
    atlas.close()
+   if(theater&&k===hallStop+4)return reachTheater()
    if(spotlight&&k===hallStop+3)return reachSunset(false,()=>spotlight.open())
    if(k>hallStop)return travel({x,z,name:labels[k],landmark:true})
    walkToStop(k)
@@ -6317,7 +6323,7 @@ const studioLoops=['two-step','roger-rabbit','running-man','twirl-lock','leo-wal
 let playingArea='',playAttempt=0
 function streetMusic(event){
  const browsing=room&&box.dataset.browsing==='lessons'
- const active=streetEnabled&&sound&&!document.hidden&&!club&&(!box.open||browsing)&&!paused&&!signingOut&&!danceClock
+ const active=streetEnabled&&sound&&!theater?.active&&!document.hidden&&!club&&(!box.open||browsing)&&!paused&&!signingOut&&!danceClock
  if(!active){if(!streetAudio.paused)streetAudio.pause();return}
  if(!event&&!requested)return
  // Give each new room a different instrumental from the existing game library.
@@ -6351,7 +6357,7 @@ box.onclose=()=>{
  tour?.closed()
 }
 onkeydown=e=>{
- if(spotlight?.watching||document.querySelector('.ssDialog[open]'))return
+ if(theater?.active||spotlight?.watching||document.querySelector('.ssDialog[open]'))return
  if(tour?.active&&!box.open){
   if(e.code==='Escape'){tour.skip();return}
   if(!tour.manual||!['KeyW','KeyS','KeyA','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))return
@@ -6533,6 +6539,12 @@ function renderStudio(w,h,split){
 }
 function loop(){
  streetMusic()
+ // Preserve heartbeats and the shared clock. Don't render an unseen city behind the screening.
+ if(theater?.seated&&!paused){
+  clock.getDelta()
+  requestAnimationFrame(loop)
+  return
+ }
  if(spotlight&&(paused||signingOut||danceClock||document.hidden||box.open&&!$('itemView')&&!box.dataset.stageShop)){
   spotlight.hush()
   if(spotlight.watching)spotlight.stopWatch()
@@ -6596,9 +6608,13 @@ function loop(){
    nearest=d;near=id;act.hidden=false;act.textContent=title
   }
  }
+ if(theater&&!room&&!tour?.active&&Math.hypot(pos.x+8.5,pos.z-30.3)<Math.min(2.45,nearest)){
+  near=-5;act.hidden=false;act.textContent='Showtimes →'
+ }
  if(spotlight&&!room&&!tour?.active&&Math.hypot(pos.x-spotlight.mc.x,pos.z-spotlight.mc.z)<Math.min(2.45,nearest)){
   near=-4;act.hidden=false;act.textContent='Ask MC Hype →'
  }
+ act.toggleAttribute('data-theater',near===-5)
  act.classList.toggle('mirrorLabel',near===avatarPoint)
  const traveled=walk?Math.hypot(pos.x-oldX,pos.z-oldZ):0
  const oldPlant=footPlant(strideTime)
@@ -6619,7 +6635,8 @@ function loop(){
  const mobile=cam.aspect<1
  const wideShot=mobile&&!room&&onStage(pos)?2.65:0
  stagePull=reduceMotion||room?wideShot:stagePull+(wideShot-stagePull)*(1-Math.exp(-dt*4))
- const d=(mobile?10.4:8.3)+stagePull
+ const cinemaView=theater&&!room&&cs<-.84?clamp((5-Math.hypot(pos.x+8.5,pos.z-30.3))/2,0,1):0
+ const d=(mobile?10.4:8.3)+stagePull+(mobile?cinemaView:0)
  // Damped chase camera, including a small look into the direction of travel.
  const moving=!reduceMotion&&!room&&traveled>0&&traveled<.4,blend=1-Math.exp(-dt*6.8)
  if(room||traveled>.4){followX=followZ=0}
@@ -6627,7 +6644,7 @@ function loop(){
  followZ+=((moving?(pos.z-oldZ)/Math.max(.001,dt):0)-followZ)*blend
  const pull=.101*Math.hypot(followX,followZ)
  cam.position.set(pos.x+sn*(d+pull)-followX*.042,(mobile?6:5.05)+pull*.22,pos.z+cs*(d+pull)-followZ*.042)
- cam.lookAt(pos.x-sn*3.8+followX*.128,1.54,pos.z-cs*3.8+followZ*.128)
+ cam.lookAt(pos.x-sn*3.8+followX*.128,1.54+cinemaView*(mobile ? .3 : 1.25),pos.z-cs*3.8+followZ*.128)
  cam.near=room?d-1.05:Math.max(.4,d*.54);cam.updateProjectionMatrix();cam.updateMatrixWorld()
  tour?.frame(dt)
  if(spotlight){
@@ -6639,7 +6656,7 @@ function loop(){
   }
   const indoor=room||box.open&&!!($('itemView')||box.dataset.stageShop)
   const sleep=paused||signingOut||document.hidden
-  const quiet=!!(sleep||tour?.active||battle||danceClock||room||box.open&&!indoor)
+  const quiet=!!(sleep||theater?.active||tour?.active||battle||danceClock||room||box.open&&!indoor)
   spotlight.update({pos,cam,yaw,time,x:pos.x,z:pos.z,indoor,sleep,quiet,
    nearMC:near===-4,clear:!room&&!box.open&&!document.querySelector('dialog[open]'),
    sound,music:streetEnabled,distance:Math.hypot(pos.x-15.5,pos.z-73)})
@@ -6660,6 +6677,17 @@ function loop(){
  b.hidden=(!room&&(Math.hypot(pos.x-px,pos.z-pz)>19||blocks.some(b=>crosses(pos,{x:px,z:pz},b))))||unavailable(i)||v.z< -1||v.z>1||Math.abs(v.x)>1.18||Math.abs(v.y)>.86||near===i
  b.style.left=clamp((1+v.x)*innerWidth/2,70,innerWidth-70)+'px';b.style.top=clamp((1-v.y)*innerHeight/2,innerHeight<510?99:112,innerHeight-90)+'px'
  })
+ if(theater){
+  const distance=Math.hypot(pos.x+8.5,pos.z-30.3)
+  if(time>=nextMarquee&&!room){theater.street();nextMarquee=time+.5}
+  theaterTag.hidden=room||box.open||tour?.active||distance<5||distance>21||theater.active||spotlight?.watching
+  if(!theaterTag.hidden){
+   const v=theaterAnchor.set(-8.5,7.1,30.3).project(cam)
+   theaterTag.hidden=v.z< -1||v.z>1||Math.abs(v.x)>1||Math.abs(v.y)>.89||blocks.some(b=>crosses(pos,landmarks[3],b))
+   theaterTag.style.left=(1+v.x)*innerWidth/2+'px'
+   theaterTag.style.top=(1-v.y)*innerHeight/2+'px'
+  }
+ }
  updateLegends(dt)
  renderPeer(dt)
  if(!room&&!box.open&&!danceClock&&!tour?.active){
@@ -7503,7 +7531,7 @@ function online(text){
  if(live.textContent!==text)live.textContent=text
 }
 // Solo rooms keep a heartbeat without advertising an avatar or accepting challenges.
-const areaNow=()=>document.hidden?'leave':tour?.active||room&&!club?'private':club?'club':'city'
+const areaNow=()=>document.hidden?'leave':theater?.active||tour?.active||room&&!club?'private':club?'club':'city'
 function newPeer(){
  const actor=dancer(0,0,gold,'#af6349','#2a1724',extendedStudios),fit=customize(actor),badge=jacket(actor)
  const halo=new T.Mesh(haloShape,haloPaint)
@@ -7802,8 +7830,8 @@ function renderPeer(dt){
  if(!selfTag.hidden){
   if(selfTag.textContent!==myName)selfTag.textContent=myName
   tagRank(selfTag,careerData?.xp)
-  // Keep the overhead tag clear of the Sunset Stage marquee on narrow screens.
-  const tagHeight=!room&&cam.aspect<1&&onStage(pos)?2.49:2.85
+  // Keep the overhead tag just above the dancer at both marquee entrances.
+  const tagHeight=near===-5||(!room&&cam.aspect<1&&onStage(pos))?2.49:2.85
   selfAnchor.set(pos.x,pos.y+tagHeight*you.base.scale.y,pos.z).project(cam)
   const sx=(1+selfAnchor.x)*innerWidth/2,sy=(1-selfAnchor.y)*innerHeight/2
   const crowded=!studioButton.hidden&&Math.abs(sx-lessonX)<180&&sy>lessonY-4&&sy<lessonY+84
@@ -8201,6 +8229,17 @@ function reachSunset(immediate=false,arrive){
  if(immediate&&testShop){pos.set(point.x,0,point.z);point.arrive()}
  else navigate(point,true)
 }
+let nextMarquee=0,theaterTag
+const theaterAnchor=new V()
+function reachTheater(immediate=false){
+ if(!theater||paused||signingOut||box.open||match||inDuel)return
+ goalStudio=null
+ if(room)change(false)
+ const {x,z}=landmarks[3]
+ const arrive=()=>{yaw=pi;you.base.rotation.y=0;if(!immediate)theater.open()}
+ if(immediate&&testShop){pos.set(x,0,z);arrive()}
+ else navigate({x,z,arrive},true)
+}
 if(extendedStudios&&rivalTracks.length===36&&window.SunsetStage&&window.createStageScene&&window.SunsetSound){
  const folder=guest?'/groove/guest/':'/groove/'
  const scene=window.createStageScene({T,world,dancer,customize,defaults,ensembleReady,bindEnsemble,performMove,loadStudy,studyRig,practiceDance,painted,reduceMotion,studioNames})
@@ -8221,6 +8260,25 @@ if(extendedStudios&&rivalTracks.length===36&&window.SunsetStage&&window.createSt
    return response.json()
   }
  })
+}
+if(theaterFacade&&window.DanceTheater){
+ theaterTag=document.createElement('button')
+ theaterTag.textContent='Dance Theater'
+ theaterTag.style.setProperty('--c','#ffcf72')
+ theaterTag.hidden=true
+ theaterTag.onclick=()=>reachTheater()
+ $('labels').append(theaterTag)
+ theater=window.DanceTheater.create({
+  now:()=>spotlight?.districtTime?.()??Date.now(),marquee:data=>theaterFacade.update(data),
+  canOpen:()=>!paused&&!signingOut&&!box.open&&!match&&!inDuel&&!tour?.active&&!danceClock,
+  mute:()=>!sound,visit:()=>reachTheater(),
+  hush:()=>{
+   dest=null;keys={};stick=[0,0];gesture=null;throttle=0
+   spotlight?.hush();streetAudio.pause()
+  },
+  resume:()=>{if(!paused&&!signingOut)streetMusic(true)}
+ })
+ theater.street()
 }
 pulse()
 
@@ -8255,7 +8313,9 @@ if(resumeTour){
  $('info').textContent=canceled?'Checkout canceled.':'Verified purchases show as Owned. Select one to wear it.'
 }
 const handLink=location.hash.match(/^#two-hands(?:-(2[5-9]|3[0-6]))?$/)
-if(testShop&&spotlight&&location.hash==='#sunset-stage'&&!box.open&&!resumeTour&&!returnAvatar){
+if(testShop&&theater&&location.hash==='#dance-theater'&&!box.open&&!resumeTour&&!returnAvatar){
+ reachTheater(true)
+}else if(testShop&&spotlight&&location.hash==='#sunset-stage'&&!box.open&&!resumeTour&&!returnAvatar){
  reachSunset(true,()=>spotlight.open())
 }else if(testShop&&handLink&&!box.open&&instrumentals.length)openHands(Number(handLink[1])||25)
 else if(location.hash==='#results')resultExample(0)

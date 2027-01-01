@@ -11,7 +11,7 @@ function client(guest){
  const live={style:{}},roster={},peers=new Map(),requests=[],timers=[],social=[]
  const context={
   guest,document:{hidden:false,createElement:()=>live},status:{contains:()=>true},
-  box:{open:false},panel:'',tour:{active:false},room:false,club:false,paused:false,signingOut:false,
+  box:{open:false},panel:'',theater:{active:false},tour:{active:false},room:false,club:false,paused:false,signingOut:false,
   state:{},initial:{ownerKey:guest?undefined:'test'},tabId:'test',gameHeaders:{},queue:null,
   time:10,pos:{x:0,z:0},you:{base:{rotation:{y:0}}},reserve:[],peers,roster,
   async fetch(url,options){
@@ -58,6 +58,12 @@ for(const guest of [false,true]){
   assert.equal(requests.at(-1)[1].area,'private')
   assert.equal(social.length,2)
   context.tour.active=false
+  context.theater.active=true
+  await context.pulse()
+  assert.equal(requests.at(-1)[1].area,'private')
+  assert.equal(live.textContent,'Players online: 8')
+  assert.equal(social.length,2)
+  context.theater.active=false
   context.result={onlineCount:4,peers:[],duel:{phase:'play'}}
   await context.pulse()
   assert.equal(social.at(-1).duel.phase,'play')

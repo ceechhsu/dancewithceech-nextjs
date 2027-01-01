@@ -255,7 +255,7 @@ for(leaderActor of ['self','other','unavailable']){
   [{name:'Guest0001',level:1,score:25,...(leaderActor==='self'?{firstPlace:true}:{})}])
 }
 leaderActor=undefined
-for(const asset of ['victory.js','victory.css',...['roar','tally','coin','jackpot'].map(key=>'music/victory-'+key+'.mp3')]){
+for(const asset of ['theater.js','theater-scene.js','theater.css','victory.js','victory.css',...['roar','tally','coin','jackpot'].map(key=>'music/victory-'+key+'.mp3')]){
  assert.equal((await req(undefined,'guest/'+asset)).status,200,asset)
 }
 const beat={visit:tab,visitor:tab,previous:null,bucket:tab,seq:1,ms:30000,counters:{start0:1}}

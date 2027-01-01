@@ -1,0 +1,117 @@
+/* Dance Theater. The listings stay in the street. Only seated viewers load a player. */
+#gdTheater{
+ --gilt:#ffdb89;--ivory:#fff3d8;--red:#a61838;--muted:#c6b8b2;
+ width:min(480px,94vw);height:min(760px,94dvh);max-width:100vw;max-height:100dvh;
+ padding:0;border:1px solid #d2a353;border-radius:24px;color:var(--ivory);
+ background:#1e101a;overflow:hidden;box-shadow:0 22px 92px #15070eca,inset 0 0 0 4px #160910;
+ text-align:left;font:600 15px/1.3 system-ui,sans-serif;isolation:isolate
+}
+#gdTheater::backdrop{background:#10091da1;backdrop-filter:blur(4px)}
+#gdTheater [hidden]{display:none!important}
+#gdTheater *{touch-action:pan-y}
+#gdTheater button,#gdTheater a{touch-action:manipulation}
+#gdTheater button{margin:0;min-height:42px;padding:8px 14px;border-radius:12px;background:#38232e;border:1px solid #ffe7b529;color:var(--ivory);font:750 14px system-ui;letter-spacing:0}
+#gdTheater :focus-visible{outline:3px solid #76ffed;outline-offset:2px}
+#gdTheater button:disabled{opacity:.55}
+#gdTheater button:active{transform:translateY(1px)}
+.dtHouse{height:100%;display:flex;flex-direction:column}
+.dtHeader{position:relative;flex:none;display:flex;align-items:center;justify-content:center;padding:17px 54px 14px;background:linear-gradient(115deg,#290e1c,#511322 52%,#290e1c);border-bottom:1px solid #cc934b}
+.dtTitleBlock{text-align:center}
+#gdTheater h2{margin:4px 0 0;font:900 clamp(19px,5.6vw,26px)/1.03 Georgia,serif;text-transform:uppercase;letter-spacing:.03em;color:#ffe2a4;text-shadow:0 2px 0 #78221f}
+.dtBrand{display:flex;align-items:center;gap:8px;justify-content:center;font:bold 10px/1.2 system-ui;text-transform:uppercase;letter-spacing:.19em;color:#ffca75}
+.dtBrand:before,.dtBrand:after{content:"";border:solid currentColor;border-width:1px 0;height:4px;flex:1;max-width:34px;transform:skewX(30deg)}
+.dtBrand:after{transform:skewX(-30deg)}
+#gdTheater #dtExit{position:absolute;right:11px;top:50%;transform:translateY(-50%);font:400 26px/1 system-ui;width:42px;height:42px;border-radius:50%;padding:0 0 3px;background:#1207124f;border:1px solid #f2c57b60}
+.dtLobby{min-height:0;flex:1;display:flex;flex-direction:column}
+.dtFeature{flex:none;position:relative;isolation:isolate;overflow:hidden;text-align:center;
+ background:radial-gradient(ellipse at 50% -32%,#9b3a37,#511422 56%,#230e1d 87%);
+ padding:22px 18px 18px;border-bottom:1px solid #d5a14e7a}
+.dtFeature:before,.dtFeature:after,.dtScreenSpace:before,.dtScreenSpace:after{
+ content:"";position:absolute;inset:0 auto 0 0;width:16%;z-index:-1;pointer-events:none;
+ background:repeating-linear-gradient(90deg,#310718 0%,#8e1029 14%,#53091c 22%,#330818 32%);
+ clip-path:polygon(0 0,100% 0,43% 28%,23% 69%,40% 100%,0 100%)}
+.dtFeature:after,.dtScreenSpace:after{left:auto;right:0;transform:scaleX(-1)}
+.dtBeams{position:absolute;inset:0;pointer-events:none;z-index:-2;background:conic-gradient(from -33deg at 4% -10%,transparent 0deg 153deg,#ffe39513 153deg 184deg,transparent 184deg),conic-gradient(from 33deg at 96% -10%,transparent 0deg 176deg,#ffe39513 176deg 207deg,transparent 207deg)}
+.dtBeams:after{content:"";position:absolute;inset:4px 6% auto;height:5px;background:radial-gradient(circle,#fffbd8 1.2px,#ffcd6d 1.5px,transparent 2.5px) center/15px 5px;filter:drop-shadow(0 0 3px #ffc056)}
+#dtLabel,#dtSlate span{display:inline-flex;align-items:center;gap:7px;color:#ffdb89;letter-spacing:.19em;font-size:10px;text-transform:uppercase;font-weight:850}
+#dtLabel:before{content:"";width:7px;height:7px;background:#ffe38d;border-radius:50%;box-shadow:0 0 10px #ffb053}
+#gdTheater #dtName{font:900 clamp(23px,7vw,34px)/1.07 Georgia,serif;letter-spacing:-.025em;margin:7px 0 5px}
+#dtFeatureDetail{font-size:13px;font-weight:550;color:#ffe9d8}
+#dtProgress{overflow:hidden;margin:15px auto 7px;width:76%;height:4px;border-radius:6px;background:#f8bc9c42}
+#dtProgress div{height:100%;background:linear-gradient(to right,#d79746,#ffe8a7);transform-origin:left}
+#dtRemaining{font-size:12px;font-variant-numeric:tabular-nums;color:#f8d8a5}
+.dtBill{min-height:0;display:flex;flex:1;flex-direction:column;background:#1b1019}
+.dtListHead{display:flex;justify-content:space-between;align-items:center;padding:15px 19px 7px;gap:8px}
+.dtListHead b{font-size:17px}
+.dtListHead span{font-size:11px;color:var(--muted)}
+#gdTheater #dtShows{margin:0;min-height:0;padding:0 10px 6px;list-style:none;overflow:auto;scrollbar-width:thin;scrollbar-color:#876154 transparent;overscroll-behavior:contain}
+#dtShows li{display:grid;align-items:center;grid-template-columns:6.1em 1fr auto;gap:8px;padding:11px 9px;font-size:13px;border-bottom:1px solid #fff1e015}
+#dtShows li[aria-current]{border:1px solid #97604170;background:#40202b;border-radius:11px;padding:10px 8px;color:#ffe09b}
+#dtShows time,#dtShows li>span{font-size:12px;font-variant-numeric:tabular-nums;color:var(--gilt);font-weight:675}
+#dtShows li>span{color:#cbbfc5;font-weight:500}
+#dtShows li b{font-size:14px}
+#gdTheater small{font:500 12px/1.32 system-ui;color:var(--muted);letter-spacing:0;display:block;text-transform:none;margin-top:3px}
+.dtTicket{flex:none;text-align:center;background:linear-gradient(#301923,#21101b);padding:13px 19px 12px;border-top:1px solid #c28e5663}
+#gdTheater #dtEnter{display:flex;align-items:center;justify-content:center;gap:7px;min-height:48px;font-weight:850;font-size:16px;width:100%;background:linear-gradient(#ffe9a0,#ffbb58);color:#321016;border:1px solid #ffdc85;box-shadow:0 3px 0 #a85225}
+#dtEnter svg{width:17px;height:17px}
+#gdTheater #dtHint{font-size:11px;font-weight:500;color:#ead8cd;margin:10px auto 0;line-height:1.3}
+#gdTheater.dtWatching{width:100vw;height:100dvh;border:0;border-radius:0;background:#100912;box-shadow:none;overflow:auto}
+.dtWatching .dtHouse{min-height:100%;height:auto;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+.dtWatching .dtHeader{padding:12px 54px}
+#dtHouseScreen{display:flex;flex-direction:column;flex:1;min-height:0}
+.dtScreenSpace{display:grid;place-items:center;position:relative;isolation:isolate;flex:1;min-height:200px;min-width:200px;background:radial-gradient(ellipse at 50% 0,#652034,#140c17 70%)}
+.dtScreenSpace:before,.dtScreenSpace:after{width:12%;opacity:.64}
+#gdTheater #dtFrame{position:absolute;inset:0;margin:auto;width:100%;height:100%;max-width:1440px;min-height:200px;min-width:200px;background:#030204;touch-action:auto}
+#gdTheater #dtFrame iframe{display:block;width:100%;height:100%;border:0;touch-action:auto}
+#dtSlate{text-align:center;padding:24px}
+#dtSlate b{display:block;margin:6px 0;font:900 clamp(24px,5.8vw,45px)/1.2 Georgia,serif}
+.dtTransport{display:flex;align-items:center;gap:10px;padding:13px max(14px,3vw);border-top:1px solid #daa65473;background:#24101c}
+.dtCredit{flex:1;min-width:0}
+#gdTheater .dtCredit strong{display:block;font:800 17px/1.15 system-ui;letter-spacing:0;color:var(--ivory);text-shadow:none}
+#gdTheater #dtSync{color:#ffda87}
+#dtMessage:not(:empty){text-align:center;font-size:13px;color:#f8e8d0;padding:7px}
+#dtMessage a{color:#ffda87}
+@media(max-width:540px) and (orientation:portrait){
+ .dtTransport{flex-wrap:wrap;gap:9px}
+ .dtCredit{text-align:center;flex-basis:100%}
+ .dtTransport button{flex:1}
+}
+@media(max-height:660px){
+ .dtHeader{padding:9px 48px}
+ #gdTheater .dtHeader h2{font-size:19px}
+ .dtFeature{padding:15px 13px 10px}
+ #dtProgress{margin:8px auto 4px}
+ .dtTicket{padding:10px 14px}
+ .dtListHead{padding:7px 15px 4px}
+ #gdTheater #dtEnter{min-height:42px}
+}
+@media(orientation:landscape) and (max-height:620px){
+ #gdTheater{width:min(850px,97vw);height:min(455px,96dvh);border-radius:16px}
+ .dtLobby{display:grid;grid-template-columns:43% 57%;grid-template-rows:1fr auto}
+ .dtFeature{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:10px}
+ #gdTheater #dtName{font-size:clamp(20px,3.6vw,28px)}
+ #dtFeatureDetail,#dtRemaining{font-size:11px}
+ .dtTicket{padding:10px 11px}
+ #gdTheater #dtHint{font-size:10px}
+ .dtBill{grid-area:1/2/3/3;border-left:1px solid #c28e5655}
+ #dtShows li{padding:7px;grid-template-columns:5.9em 1fr auto}
+ .dtTransport{padding:5px 12px}
+ .dtHeader,.dtWatching .dtHeader{padding:6px 53px;min-height:46px}
+ #gdTheater .dtBrand{display:none}
+ #gdTheater .dtCredit strong{font-size:13px}
+ #gdTheater .dtCredit small{margin:0;font-size:11px}
+}
+@media(orientation:landscape) and (max-height:350px){
+ .dtBeams,#gdTheater .dtTicket #dtHint{display:none}
+ .dtFeature{padding:4px}
+ .dtTransport{padding:3px 10px}
+}
+
+
+@media(orientation:portrait) and (max-height:800px){
+ #ui footer:has(#act[data-theater]){bottom:max(8%,calc(65px + env(safe-area-inset-bottom)))}
+}
+
+@media(max-height:680px){
+ body:has(#act[data-theater]) #selfName[data-rank]::after{display:none}
+}
