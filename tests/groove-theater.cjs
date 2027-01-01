@@ -5,10 +5,12 @@ const fs=require('node:fs')
 const env={}
 vm.runInNewContext(fs.readFileSync('district/theater.js','utf8'),env)
 const {schedule,cycle,time}=env.DanceTheater
-const base=Date.UTC(2027,0,1,23,30)
-const ids=['IoMbeDhG9fU','Fm_BSZA6ghM','NqVhYKynIIo','-w8_n0t9lLM','GDoV9aDyNlU','CauNjt2j-BM','vl96KAUBGDU','N8HWGYxM4dI','AMbHzabzSGc']
-test('Dance Theater schedules nine embeddable films every half hour',()=>{
- assert.equal(cycle,1800)
+// Use the cycle containing midnight, even when the loop doesn't divide an hour.
+const midnight=Date.UTC(2027,0,2)
+const base=Math.floor(midnight/(cycle*1000))*cycle*1000
+const ids=['IoMbeDhG9fU','Fm_BSZA6ghM','NqVhYKynIIo','-w8_n0t9lLM','GDoV9aDyNlU','CauNjt2j-BM','vl96KAUBGDU','tDYJKTLgD8o','N8HWGYxM4dI','AMbHzabzSGc']
+test('Dance Theater schedules ten embeddable films each cycle',()=>{
+ assert.equal(cycle,2250)
  const slots=schedule(base).program()
  assert.deepEqual(Array.from(slots,c=>c.id),ids)
  assert.ok(!slots.some(c=>c.id==='weKkAF9NdCI'))
@@ -49,4 +51,21 @@ test('Marquee uses local 12-hour times, including short film start seconds',()=>
  assert.equal(time(new Date(2027,0,2,0,0).getTime()),'12:00 AM')
  assert.equal(time(new Date(2027,0,2,12,6,20).getTime()),'12:06:20 PM')
  assert.equal(time(new Date(2027,0,2,15,6,20).getTime(),true),'3:06:20')
+})
+
+test('The full Playboys Inc. reunion runs after Jabbawockeez, including late joins',()=>{
+ const slots=schedule(base).program()
+ const reunion=slots.find(c=>c.id==='tDYJKTLgD8o')
+ assert.equal(reunion.title,'Playboys Inc.')
+ assert.match(reunion.detail,/4th Annual.*Reunion BBQ/)
+ assert.equal(slots[reunion.i-1].title,'Jabbawockeez')
+ assert.equal(reunion.end-reunion.start,439000)
+ assert.equal(schedule(reunion.start-1).next.id,reunion.id)
+ const late=schedule(reunion.start+120000)
+ assert.equal(late.current.id,reunion.id)
+ assert.equal(late.remaining,319)
+ assert.equal(late.next.title,'The D Soraki')
+ assert.equal(schedule(reunion.end).current,null)
+ assert.equal(schedule(reunion.end).remaining,6)
+ assert.equal(schedule(reunion.end).program().at(-1).start,reunion.start+cycle*1000)
 })

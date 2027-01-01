@@ -1,8 +1,8 @@
-// The order and offsets are in seconds from each half-hour. No player or
+// Offsets are seconds from the start of each shared program. No player or
 // third-party asset is requested while browsing the street or the listings.
 ;(function(root){
  'use strict'
- const cycle=1800
+ const cycle=2250
  const shows=[
   [0,353,'IoMbeDhG9fU','Nicholas Brothers','Stormy Weather · With Cab Calloway'],
   [360,16,'Fm_BSZA6ghM','Sammy Davis Jr.','Early footwork · Short'],
@@ -11,8 +11,9 @@
   [820,60,'GDoV9aDyNlU','Jeffrey Daniel','The moonwalk and the backslide'],
   [885,297,'CauNjt2j-BM','Michael Jackson','Billie Jean · Motown 25'],
   [1190,494,'vl96KAUBGDU','Jabbawockeez','Freestyle without masks'],
-  [1690,40,'N8HWGYxM4dI','The D Soraki','Red Bull Dance Your Style · Short'],
-  [1735,60,'AMbHzabzSGc','MT Pop','Red Bull Dance Your Style · Short']
+  [1690,439,'tDYJKTLgD8o','Playboys Inc.','4th Annual Original Boogaloo Reunion BBQ'],
+  [2135,40,'N8HWGYxM4dI','The D Soraki','Red Bull Dance Your Style · Short'],
+  [2180,60,'AMbHzabzSGc','MT Pop','Red Bull Dance Your Style · Short']
  ].map(([offset,length,id,title,detail],i)=>Object.freeze({offset,length,id,title,detail,i}))
  const pad=n=>String(n).padStart(2,'0')
  function time(ms,compact=false){
@@ -99,7 +100,7 @@
     row.querySelector('span').textContent=duration(clip.length)
     return row
    }))
-   text(q('#dtHint'),remote?'Free admission · The program repeats every 30 minutes.':'Free · No stamina needed. YouTube loads when you sit.')
+   text(q('#dtHint'),remote?'Free · Repeats every '+Math.floor(cycle/60)+' min '+cycle%60+' sec.':'Free · No stamina needed. YouTube loads when you sit.')
   }
   function stop(){
    playing=null
